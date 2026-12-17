@@ -1,0 +1,85 @@
+name: Desktop app and Windows package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "packaging/**"
+      - "src/**"
+      - "checks/**"
+      - "pyproject.toml"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    # Builds the React screens and opens them in the Electron window against the real engine.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: pip install -e ".[desktop,pdf]"
+      - name: Build the screens
+        working-directory: desktop
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run build
+      - name: Electron smoke test
+        working-directory: desktop
+        env:
+          BCFEE_ELECTRON_SMOKE: "1"
+          BCFEE_PYTHON: python
+        run: npx electron .
+
+  windows-package:
+    # Builds the portable zip, installs nothing, and runs it end to end on synthetic data.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Build the screens
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run build
+      - name: Build the package
+        run: python packaging/build_windows.py
+      - name: Self-check and end-to-end smoke test of the package
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem build/windows/BCFee-*-windows-x64.zip | Select-Object -First 1
+          $dest = Join-Path $env:RUNNER_TEMP "pkg"
+          Expand-Archive $zip.FullName $dest
+          $pkg = Get-ChildItem $dest -Directory | Select-Object -First 1
+          & "$($pkg.FullName)\python\python.exe" "$($pkg.FullName)\app\selfcheck.py"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/smoke_package.py $pkg.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # Synthetic data only. The zip holds no client data.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bcfee-windows-x64
+          path: build/windows/BCFee-*-windows-x64.zip
+          retention-days: 14

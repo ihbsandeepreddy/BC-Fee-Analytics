@@ -1,11 +1,25 @@
-"""Engagement settings: the yellow cells at the top of the A4A / A4B sheets.
+"""Engagement settings: the yellow cells of the A4A / A4B sheets, test parameters and team.
 
-Kept in ``<engagement>/settings.yaml`` and edited on the Start page. Every value is also
-a placeholder in the tests' SQL (``{{threshold}}``, ``{{fy_start}}``, ``{{holidays}}`` ...).
+Kept in ``<engagement>/settings.yaml`` (a configuration file, rewritten on save; the data
+layers stay immutable) and edited on the Analytics settings screen. Everything has a
+default, so an engagement with no file runs as before.
+
+* engagement values - ``client``, ``period``, ``fy_start``, ``fy_end``, ``threshold``
+  (rupees) and ``holidays``. Every one of :data:`SQL_KEYS` is also a placeholder in the
+  tests' SQL (``{{threshold}}``, ``{{fy_start}}``, ``{{holidays}}`` ...).
+* ``params`` - values for the tests' parameters, by ``"<ref>:<name>"`` (``"CTT-01:sd_limit"``).
+  A value set here replaces the default in that test's SQL. :func:`parameter_catalog` lists
+  every parameter, grouped by type of analytics for the settings screen.
+* ``review`` - the review period (blank = the financial year).
+* ``team`` - the engagement team shown on the working papers and offered on sign-offs.
+
+:func:`read` / :func:`write` work on the flat engagement values; :func:`load_settings` /
+:func:`save_settings` on the whole document.
 """
 
 from __future__ import annotations
 
+import copy
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -16,7 +30,10 @@ from bcfee.storage import Engagement
 
 FILE = "settings.yaml"
 
-DEFAULTS: dict[str, Any] = {
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+#: The engagement values (top level of the file).
+ENGAGEMENT: dict[str, Any] = {
     "client": "Bharat Financial Inclusion Limited",
     "period": "FY 2026-27 (1 Apr 2026 to 31 Mar 2027)",
     "fy_start": date(2026, 4, 1),
@@ -30,6 +47,13 @@ DEFAULTS: dict[str, Any] = {
     "holidays": [],
 }
 
+DEFAULTS: dict[str, Any] = {
+    **ENGAGEMENT,
+    "review": {"period_start": None, "period_end": None},
+    "params": {},
+    "team": {"firm": "", "frn": "", "partner": "", "preparer": "", "reviewer": ""},
+}
+
 #: Settings that are placeholders in SQL (the rest are labels for the papers).
 SQL_KEYS = ("threshold", "fy_start", "fy_end", "holidays")
 
@@ -38,34 +62,163 @@ def _eng(e: Engagement | str | Path) -> Engagement:
     return e if isinstance(e, Engagement) else Engagement(Path(e).resolve())
 
 
-def read(e: Engagement | str | Path) -> dict[str, Any]:
-    """The engagement's settings, with defaults for anything not set."""
-    p = _eng(e).root / FILE
-    doc = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
-    out = {**DEFAULTS, **{k: v for k, v in doc.items() if k in DEFAULTS}}
-    out["holidays"] = sorted(
-        d if isinstance(d, date) else date.fromisoformat(str(d)) for d in out["holidays"] or []
-    )
-    for k in ("fy_start", "fy_end"):
-        if not isinstance(out[k], date):
-            out[k] = date.fromisoformat(str(out[k]))
+def settings_path(e: Engagement | str | Path) -> Path:
+    return _eng(e).root / FILE
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k != "params":
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
     return out
 
 
-def write(e: Engagement | str | Path, values: dict[str, Any]) -> Path:
-    """Save settings (unknown keys are ignored). Returns the file."""
-    e = _eng(e)
-    cur = read(e)
-    cur.update({k: v for k, v in values.items() if k in DEFAULTS})
-    p = e.root / FILE
-    p.write_text(
-        "# Engagement settings (the yellow cells of A4A / A4B). Edited on the Start page.\n"
-        + yaml.safe_dump(cur, sort_keys=False, allow_unicode=True),
+def _as_date(v: Any, what: str) -> date:
+    if isinstance(v, date):
+        return v
+    try:
+        return date.fromisoformat(str(v).strip())
+    except ValueError as exc:
+        raise ValueError(f"{what} must be a date (YYYY-MM-DD)") from exc
+
+
+def load_settings(e: Engagement | str | Path) -> dict[str, Any]:
+    """The whole settings document, with defaults for anything not set."""
+    p = settings_path(e)
+    doc = yaml.load(p.read_text(encoding="utf-8"), Loader=_YAML_LOADER) if p.exists() else {}
+    doc = {k: v for k, v in (doc or {}).items() if k in DEFAULTS}
+    s = _merge(DEFAULTS, doc)
+    s["holidays"] = sorted(_as_date(d, "holiday") for d in s["holidays"] or [])
+    for k in ("fy_start", "fy_end"):
+        s[k] = _as_date(s[k], k.replace("_", " "))
+    return s
+
+
+def _validate(s: dict[str, Any]) -> dict[str, Any]:
+    for k in ("fy_start", "fy_end"):
+        s[k] = _as_date(s[k], k.replace("_", " "))
+    if s["fy_start"] > s["fy_end"]:
+        raise ValueError("the financial year ends before it starts")
+    hol = s.get("holidays") or []
+    if isinstance(hol, str):
+        hol = [h for h in hol.replace(",", "\n").splitlines() if h.strip()]
+    s["holidays"] = sorted({_as_date(h, "holiday") for h in hol})
+    try:
+        s["threshold"] = float(s["threshold"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError("the threshold must be an amount in rupees") from exc
+    if s["threshold"] < 0:
+        raise ValueError("the threshold cannot be negative")
+    if s["threshold"] == int(s["threshold"]):
+        s["threshold"] = int(s["threshold"])
+    for k in ("client", "period", "prepared_by", "reviewed_by"):
+        s[k] = str(s.get(k) or "").strip()
+    for k in ("period_start", "period_end"):
+        v = s["review"].get(k)
+        s["review"][k] = None if v in ("", None) else _as_date(v, k.replace("_", " ")).isoformat()
+    r = s["review"]
+    if r["period_start"] and r["period_end"] and r["period_start"] > r["period_end"]:
+        raise ValueError("the review period ends before it starts")
+    s["team"] = {k: str(v or "").strip() for k, v in (s.get("team") or {}).items()}
+    s["params"] = {k: v for k, v in (s.get("params") or {}).items() if v not in ("", None)}
+    return s
+
+
+def save_settings(e: Engagement | str | Path, doc: dict[str, Any]) -> dict[str, Any]:
+    """Validate, merge over the defaults and write; returns the stored settings."""
+    s = _validate(_merge(DEFAULTS, {k: v for k, v in (doc or {}).items() if k in DEFAULTS}))
+    settings_path(e).write_text(
+        "# Engagement settings (the yellow cells of A4A / A4B). Edited in the app.\n"
+        + yaml.safe_dump(s, sort_keys=False, allow_unicode=True),
         encoding="utf-8",
     )
-    return p
+    return load_settings(e)
+
+
+def read(e: Engagement | str | Path) -> dict[str, Any]:
+    """The engagement values (flat), with defaults for anything not set."""
+    s = load_settings(e)
+    return {k: s[k] for k in ENGAGEMENT}
+
+
+def write(e: Engagement | str | Path, values: dict[str, Any]) -> Path:
+    """Save engagement values (unknown keys are ignored), keeping the rest. Returns the file."""
+    cur = load_settings(e)
+    cur.update({k: v for k, v in values.items() if k in ENGAGEMENT})
+    save_settings(e, cur)
+    return settings_path(e)
 
 
 def sql_params(e: Engagement | str | Path) -> dict[str, Any]:
     s = read(e)
     return {k: s[k] for k in SQL_KEYS}
+
+
+# --- test parameters ---------------------------------------------------------------------
+
+_WORDS = {
+    "pct": "%",
+    "sd": "SD",
+    "dpd": "DPD",
+    "lpf": "LPF",
+    "qe": "quarter-end",
+    "wo": "write-off",
+    "n": "N",
+}
+
+
+def _label(name: str) -> str:
+    out = " ".join(_WORDS.get(w, w) for w in name.split("_")).replace(" %", " (%)")
+    return out[:1].upper() + out[1:]
+
+
+def _unit(name: str) -> str:
+    if name.endswith("_pct"):
+        return "%"
+    if name.endswith("_days"):
+        return "days"
+    if name.endswith("_months"):
+        return "months"
+    if name in ("min_deposit", "tolerance"):
+        return "₹"
+    return ""
+
+
+def parameter_catalog(catalog: dict) -> list[dict[str, Any]]:
+    """Every parameter of the tests in ``catalog`` (``{ref: CheckSpec}``), one row per test
+    and parameter: key (``ref:name``), label, unit, default, the test and its section (the
+    type of analytics), in program order."""
+    from bcfee.checks.catalog import load_implementation
+
+    out: list[dict[str, Any]] = []
+    for ref, spec in catalog.items():
+        impl = load_implementation(spec)
+        defaults = {**(impl.params if impl else {}), **spec.param_defaults()}
+        for name, default in defaults.items():
+            out.append(
+                {
+                    "key": f"{ref}:{name}",
+                    "name": name,
+                    "label": _label(name),
+                    "unit_label": _unit(name),
+                    "default": default,
+                    "ref": ref,
+                    "title": spec.title,
+                    "section": spec.group or spec.sheet,
+                    "sheet": spec.sheet,
+                }
+            )
+    return out
+
+
+def check_params(e: Engagement | str | Path, catalog: dict) -> dict[str, dict[str, Any]]:
+    """Per-test overrides for :func:`bcfee.checks.run_checks` from the saved settings."""
+    out: dict[str, dict[str, Any]] = {}
+    for key, v in load_settings(e)["params"].items():
+        ref, _, name = str(key).partition(":")
+        if ref in catalog and name:
+            out.setdefault(ref, {})[name] = v
+    return out

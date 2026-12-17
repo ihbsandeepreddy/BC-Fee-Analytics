@@ -1,0 +1,22 @@
+{
+  "name": "bcfee-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lekhāparīkṣā · BC Fee Analytics desktop app (React + Electron) over the local Python engine",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "electron": "electron ."
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^45.7.0",
+    "vite": "^7.3.8"
+  }
+}

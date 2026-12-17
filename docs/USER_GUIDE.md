@@ -1,0 +1,120 @@
+# Lekhāparīkṣā · BC Fee Analytics user guide (version 1.0)
+
+BC Fee Analytics audits the fees a bank pays its business correspondent (BC). You load the
+11 reports of the data request, the fee ledger and the Bank's control totals; it recomputes
+the BC fee under the fee grid (F1 to F9), runs the A4A analytics program (44 tests) and the
+A4B fraud program (34 tests), you review and dispose of the exceptions, and it writes the
+Excel working papers and a PDF summary.
+
+It is the same app as Lekhāparīkṣā Loans Analytics, with the BC fee programs. Everything
+runs on your computer. No client data is sent anywhere.
+
+## 1. Install (Windows)
+
+1. Right-click `BCFee-1.0.0-windows-x64.zip`, choose **Properties**, tick **Unblock**, OK.
+2. Extract the whole zip (right-click, **Extract All**).
+3. Double-click **Install BC Fee Analytics.cmd**. It copies the app to
+   `%LOCALAPPDATA%\Programs\BC Fee Analytics`, checks that Windows allows every part of it,
+   and puts a **BC Fee Analytics** shortcut on your desktop and in the Start menu. No
+   administrator rights are needed.
+
+If it says *Windows is blocking part of the app*, wait a few minutes and run it again.
+Smart App Control looks new files up online the first time and then allows them.
+
+From a copy of the repository instead: install Python 3.11 or later and Node.js LTS, then
+double-click `start-bcfee-desktop.bat`. It builds the screens the first time and opens the
+app.
+
+To update, close the app, extract the new zip and run the installer again. Your engagements
+are not touched. To remove the app, delete `%LOCALAPPDATA%\Programs\BC Fee Analytics` and
+the shortcut.
+
+## 2. Start and stop
+
+Click the **BC Fee Analytics** icon. The app opens in its own window (shown by Microsoft
+Edge, with a profile of its own: none of your browsing). Close the window to stop the app;
+the engine stops a few seconds later, and never while a task is still running.
+
+- It runs beside Loans Analytics: BC Fee Analytics uses port 8512, Loans Analytics 8502.
+- If nothing opens, run `Start BC Fee Analytics (troubleshoot).cmd` in the install folder:
+  it shows the message. If another program uses port 8512, run it with `--port 8513`.
+
+## 3. An audit, step by step
+
+The left menu lists the steps in order; **Overview** shows which are done.
+
+1. **Start.** Create an engagement: one per client per year. To try the app first, press
+   **Create demo engagement**: it builds a synthetic BC book with 98 planted cases, loads
+   it and runs all 78 tests (a few minutes).
+2. **PII key.** Type the engagement's secret before loading reports with names, PAN, phone
+   or account numbers. These values are replaced by keyed tokens; the key is never saved.
+   Use the same key for every load of the engagement and keep it somewhere safe.
+3. **Load data.** Upload files (CSV, TXT, TSV, XLSX) or pick a folder on this computer
+   (subfolders too), and give the as-on date (the period end). The report and header row
+   are detected; when they are not, pick the report and load again.
+4. **Column mapping.** Reports with headers to review are listed first. Pick the standard
+   column for each header (or ignore it) and save; the data is rebuilt.
+5. **Data readiness.** What was received, rejected rows, and missing required columns.
+6. **Find records.** Look up a LAN, customer, agent or any value across every loaded report.
+7. **Analytics settings.** The yellow cells of A4A / A4B: client, financial year,
+   **threshold** (propose 50% of performance materiality; the partner approves it), bank
+   holidays, the engagement team and every test's parameters. **Export configuration**
+   saves these settings and your confirmed column mappings to a small `.json` file (never
+   client data); **Import configuration** applies it to another engagement.
+8. **Run tests.** Runs A4A and A4B with the saved settings (untick either to run only the
+   other). A test whose report was not received shows *Not run, data not received*. Click a
+   test for its analytical procedure and its exceptions.
+9. **Exceptions.** Filter by test, severity or status, open a loan's months and receipts,
+   and record a disposition with your initials and a comment. Dispositions are kept in an
+   append-only log.
+10. **BC fee and portfolio.** The fee recomputed from the grid against the fee booked, by
+    stream and month; the Standard AUM behind F1, F3 and F7; the DPD mix and 90+ DPD % behind
+    the performance slabs; receipts over 90 DPD (F2) by collector; the complaint rate and
+    the F9 clawback; and exceptions by type of analytics.
+11. **Review and sign-off.** Sign each test off as preparer, then as reviewer (a different
+    person). Reviewers raise **review notes**; the preparer responds and the reviewer clears
+    them, and a test with an open note cannot be signed as reviewed. **BC fee schedule**
+    shows each fee stream with its tests and the fee difference; **Summary by type** the
+    results by type of analytics. **Audit trail** shows every run, export, settings change,
+    disposition, sign-off and note; it is an append-only file in `<engagement>\review\`.
+12. **Outputs.** Export the working papers (Run, Summary, Fee Recompute, A4A, A4B, Exception
+    Log and a tab per test) and the PDF summary. Exports are kept in
+    `<engagement>\exports\` and never overwritten.
+
+Tools: **SQL workbench** (read-only queries over the loaded data and the fee views) and
+**System monitor** (memory, processor and the engine's limits).
+
+## 4. Large files
+
+Uploads are limited to 1 GB per file. For larger files, or many files, use **Load data →
+Files in a folder on this computer**: the app reads them straight from disk into DuckDB and
+Parquet. Close other heavy programs before a large load.
+
+## 5. Where your data is
+
+| What | Where |
+|---|---|
+| Engagements (client files, loaded data, results, exports) | `C:\Users\<you>\Lekha\bc-fee-engagements` (you can choose another folder in the app) |
+| The app | `%LOCALAPPDATA%\Programs\BC Fee Analytics` |
+
+Keep the engagements folder off shared or synced locations you do not control, because it
+holds client files. Back it up the way your firm backs up audit files.
+
+## 6. Security notes
+
+- The app listens only on `127.0.0.1` (this computer) and answers only requests that carry
+  the key of the current run, so web sites you visit cannot use it.
+- Other accounts on a shared computer cannot read your engagements folder or the run key.
+- Excel exports never turn cell text into a formula.
+
+## 7. Problems
+
+| You see | Do this |
+|---|---|
+| *Windows is blocking part of the app* | Wait a few minutes, run the installer again |
+| *Not connected to the running app* | Close the window and start the app from the icon |
+| *Another program uses that port* | Run `"Start BC Fee Analytics.cmd" --port 8513` |
+| The window does not open | Copy the full address (with `?t=...`) from the console into your browser |
+| *File too large* | Load it from a folder instead of uploading |
+| *cannot tell which report ... is* | Pick the report on **Load data** and load again |
+| *.xls is not supported* | Open in Excel and save as `.xlsx` |

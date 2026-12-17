@@ -1,0 +1,57 @@
+LEKHAPARIKSHA - BC FEE ANALYTICS (business correspondent fee audit)
+===================================================================
+
+Everything runs on this computer. No client data leaves it.
+
+INSTALL
+1. Before extracting a downloaded zip: right-click it, choose Properties, tick
+   "Unblock" and press OK. Without this, Windows may refuse to run the files.
+2. Extract the whole zip (right-click, Extract All).
+3. Double-click "Install BC Fee Analytics.cmd".
+4. Start the app with the "BC Fee Analytics" icon on your desktop or in the Start menu.
+   It opens in its own window. Closing the window stops the app.
+
+Or, without installing, double-click "Start BC Fee Analytics.cmd" in the extracted folder.
+
+You do not need Python, Git or Node.js, or administrator rights. The window is
+shown by Microsoft Edge (already on every Windows 10 and 11 PC); the app does not
+use your Edge profile, history or extensions.
+
+SHARE WITH A COLLEAGUE
+Send the zip. It holds the app only, never your engagements or client files.
+To give them your analytics settings and column mappings, use Analytics settings,
+"Export configuration", and send them that small .json file; they use
+"Import configuration" in their engagement.
+
+USE
+Follow the steps in the left menu. To try it without client data, open Start and
+press "Create demo engagement".
+
+Your engagements are in  C:\Users\<you>\Lekha\bc-fee-engagements
+They stay there when you update or remove the app. Do not put that folder in a
+shared or synced location you do not control: it holds the client files.
+
+The PII key you type replaces PAN, names, phones and account numbers with tokens.
+It is never saved. Keep it somewhere safe and use the same key for every load of
+an engagement.
+
+UPDATE
+Close the app, extract the new zip and run "Install BC Fee Analytics.cmd" again.
+
+REMOVE
+Delete the folder %LOCALAPPDATA%\Programs\BC Fee Analytics and the desktop shortcut.
+
+IF SOMETHING GOES WRONG
+"Windows is blocking part of the app"  Wait a few minutes and run the install again.
+Nothing opens                          Run "Start BC Fee Analytics (troubleshoot).cmd" to see
+                                       the message.
+"Another program uses that port"       Close the other program, or run:
+                                       "Start BC Fee Analytics.cmd" --port 8513
+"Not connected to the running app"     Close the tab and start the app again from
+                                       the shortcut. A bookmark does not work: the
+                                       address carries a key for each run.
+The app page does not open             Copy the full address (with ?t=...) from the
+                                       app's window into your browser.
+"File too large"                       Files over 1 GB: Load data, Files in a folder.
+
+More help: "USER GUIDE.txt" in this folder.

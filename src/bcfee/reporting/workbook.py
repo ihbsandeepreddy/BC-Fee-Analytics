@@ -31,6 +31,7 @@ from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from bcfee.reporting import summary
@@ -114,12 +115,18 @@ _DISP_COLS = [
 
 def _value(v: Any) -> Any:
     if isinstance(v, dict | list):
-        return json.dumps(v, default=str)
+        v = json.dumps(v, default=str)
+    if isinstance(v, str):
+        v = ILLEGAL_CHARACTERS_RE.sub("", v)  # characters Excel cannot hold
     return v
 
 
 def _cell(ws, v, font=None, fill=None, fmt=None, align=None) -> WriteOnlyCell:
-    c = WriteOnlyCell(ws, value=_value(v))
+    """A cell holding ``v``. Text from client files and reviewers is never a formula."""
+    v = _value(v)
+    c = WriteOnlyCell(ws, value=v)
+    if isinstance(v, str) and v.startswith("="):
+        c.data_type = "s"
     if font:
         c.font = font
     if fill:

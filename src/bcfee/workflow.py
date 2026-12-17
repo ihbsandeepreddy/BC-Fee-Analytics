@@ -23,12 +23,19 @@ from bcfee.intake.mapping import read_confirmed
 from bcfee.intake.readers import CSV_SUFFIXES, XLSX_SUFFIXES
 from bcfee.intake.standardise import make_token
 from bcfee.storage import Engagement, Manifest
+from bcfee.storage.catalog import refresh_catalog
 from bcfee.storage.manifest import LoadRecord
+
+#: libyaml when available: about 5x faster on the large dictionary and catalog.
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 SUPPORTED_SUFFIXES = CSV_SUFFIXES | XLSX_SUFFIXES
 KEY_CHECK_FILE = "pii_key_check.txt"
 _KEY_CHECK_VALUE = "bcfee-engagement-key-check"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$")
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
+    f"{d}{i}" for d in ("COM", "LPT") for i in range(10)
+}
 
 
 def default_workspace() -> Path:
@@ -38,24 +45,25 @@ def default_workspace() -> Path:
 
 
 def list_engagements(workspace: str | Path) -> list[Path]:
-    """Engagement folders (those with a manifest or the layer folders) in a workspace."""
+    """Engagement folders (those with the layer folders) in a workspace.
+
+    A synthetic book folder (``<name>-synthetic-book``) also has a ``manifest.json`` but no
+    ``landing`` folder, so it is not listed."""
     ws = Path(workspace).expanduser()
     if not ws.is_dir():
         return []
-    return sorted(
-        p
-        for p in ws.iterdir()
-        if p.is_dir() and ((p / "manifest.json").exists() or (p / "landing").is_dir())
-    )
+    return sorted(p for p in ws.iterdir() if p.is_dir() and (p / "landing").is_dir())
 
 
 def create_engagement(workspace: str | Path, name: str) -> Engagement:
     """Create (or open) ``<workspace>/<name>``. Names: letters, digits, space, ``_ . -``."""
     name = name.strip()
-    if not _NAME.match(name):
+    # Windows maps "CON", "nul.txt", "a." etc. to devices or other names, not to a folder.
+    reserved = name.split(".")[0].strip().upper() in _WINDOWS_RESERVED or name.endswith(".")
+    if not _NAME.match(name) or reserved:
         raise ValueError(
             "use letters, digits, spaces, '_', '.' or '-' (up to 80), starting with a letter "
-            "or digit"
+            "or digit, not ending in '.' and not a Windows device name such as CON or NUL"
         )
     e = Engagement.create(Path(workspace).expanduser() / name)
     m = Manifest.read(e)
@@ -109,9 +117,12 @@ class LoadOutcome:
         return self.record is not None
 
 
-def _ingest_one(e, path: Path, as_on_date, report, sheet, header_row, key, force) -> LoadOutcome:
+def _ingest_one(
+    e, path: Path, as_on_date, report, sheet, header_row, key, force, label: str | None = None
+) -> LoadOutcome:
     from bcfee.intake import DetectionError
 
+    label = label or path.name
     try:
         rec = ingest_file(
             e,
@@ -122,13 +133,14 @@ def _ingest_one(e, path: Path, as_on_date, report, sheet, header_row, key, force
             header_row=header_row or None,
             pii_key=key,
             force=force,
+            refresh=False,  # the caller refreshes the catalog once for the whole batch
         )
-        return LoadOutcome(path.name, rec)
+        return LoadOutcome(label, rec)
     except DetectionError as exc:
         cands = [str(c[0]) for c in (exc.args[1] if len(exc.args) > 1 else [])]
-        return LoadOutcome(path.name, error=str(exc.args[0]), candidates=cands)
+        return LoadOutcome(label, error=str(exc.args[0]), candidates=cands)
     except Exception as exc:  # noqa: BLE001 - shown to the auditor per file
-        return LoadOutcome(path.name, error=f"{type(exc).__name__}: {exc}")
+        return LoadOutcome(label, error=f"{type(exc).__name__}: {exc}")
 
 
 def ingest_uploads(
@@ -155,19 +167,39 @@ def ingest_uploads(
             p.unlink(missing_ok=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        refresh_catalog(e)
     return out
 
 
-def folder_files(folder: str | Path) -> list[Path]:
-    """Supported client files directly inside ``folder`` (not recursive)."""
+#: Folders never searched for client files (system and tool folders).
+_SKIP_DIRS = {"__pycache__", "node_modules", "$recycle.bin", "system volume information"}
+
+
+def folder_files(folder: str | Path, recursive: bool = False) -> list[Path]:
+    """Supported client files inside ``folder``; with ``recursive`` also in its subfolders
+    (hidden folders, ``~$`` Excel lock files and system folders are skipped)."""
     f = Path(folder).expanduser()
     if not f.is_dir():
         return []
-    return sorted(
-        p
-        for p in f.iterdir()
-        if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES and not p.name.startswith("~$")
-    )
+
+    def ok(p: Path) -> bool:
+        return p.suffix.lower() in SUPPORTED_SUFFIXES and not p.name.startswith(("~$", "."))
+
+    if not recursive:
+        return sorted(p for p in f.iterdir() if p.is_file() and ok(p))
+    out: list[Path] = []
+    for root, dirs, files in os.walk(f):
+        dirs[:] = sorted(
+            d for d in dirs if not d.startswith((".", "~")) and d.lower() not in _SKIP_DIRS
+        )
+        out += [Path(root) / n for n in files if ok(Path(n))]
+
+    def order(p: Path) -> list[tuple[int, str]]:
+        # A folder's own files before its subfolders, each in name order.
+        *dirs, name = p.relative_to(f).parts
+        return [(1, d.lower()) for d in dirs] + [(0, name.lower())]
+
+    return sorted(out, key=order)
 
 
 def ingest_paths(
@@ -180,11 +212,28 @@ def ingest_paths(
     header_row: int | None = None,
     pii_key: bytes | None = None,
     force: bool = False,
+    base: Path | None = None,
 ) -> list[LoadOutcome]:
-    return [
-        _ingest_one(e, Path(p), as_on_date, report, sheet, header_row, pii_key, force)
-        for p in paths
-    ]
+    """Load files from disk. With ``base`` the outcomes name each file by its path under
+    ``base`` (``Dec/EAD.csv``), so files of the same name in different subfolders differ."""
+
+    def label(p: Path) -> str:
+        if base is not None:
+            try:
+                return p.relative_to(base).as_posix()
+            except ValueError:
+                pass
+        return p.name
+
+    try:
+        return [
+            _ingest_one(
+                e, Path(p), as_on_date, report, sheet, header_row, pii_key, force, label(Path(p))
+            )
+            for p in paths
+        ]
+    finally:
+        refresh_catalog(e)
 
 
 def confirm_mappings(
@@ -200,7 +249,11 @@ def confirm_mappings(
         if std is not None and not spec.has_column(std):
             raise ValueError(f"{std!r} is not a {spec.name} column (header {h!r})")
     path = e.mapping_path(report_slug)
-    doc = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    doc = (
+        (yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {})
+        if path.exists()
+        else {}
+    )
     confirmed = read_confirmed(path)
     confirmed.update(updates)
     pending = {k: v for k, v in (doc.get("pending") or {}).items() if k not in confirmed}
@@ -215,15 +268,24 @@ def confirm_mappings(
         encoding="utf-8",
     )
     loads = [r for r in Manifest.read(e).current_loads() if r.report == report_slug]
-    return [restandardise(e, r.load_id, pii_key=pii_key) for r in loads]
+    try:
+        return [restandardise(e, r.load_id, pii_key=pii_key, refresh=False) for r in loads]
+    finally:
+        refresh_catalog(e)
 
 
 def list_exports(e: Engagement) -> list[Path]:
-    """Every exported file (Excel, PDF), newest first."""
+    """Every export (Excel, PDF, and the folders of exception CSVs), newest first."""
     d = e.root / "exports"
     if not d.is_dir():
         return []
-    files = [p for p in d.glob("run_id=*/*") if p.suffix.lower() in (".xlsx", ".pdf")]
+    files = [
+        p
+        for p in d.glob("run_id=*/*")
+        # "~$..." is the lock file Excel keeps beside a workbook while it is open.
+        if not p.name.startswith("~$")
+        and (p.suffix.lower() in (".xlsx", ".pdf") or (p.is_dir() and p.name.endswith("_csv")))
+    ]
     return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
 
 

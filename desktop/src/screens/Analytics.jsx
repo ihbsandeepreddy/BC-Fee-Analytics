@@ -1,0 +1,124 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Header, Card, Btn, Stat, Msg, NeedEngagement } from "../ui.jsx";
+import { api, count, money, pct } from "../api.js";
+import { Columns, Lines, HBars, Legend, ChartCard, PALETTE, short } from "../charts.jsx";
+
+const TABS = [["fee", "BC fee"], ["portfolio", "Portfolio"], ["risk", "Audit risk"]];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const mon = (m) => { const [y, mm] = String(m).split("-"); return MONTHS[Number(mm) - 1] + " " + y.slice(2); };
+const n = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+const inr = (v) => (v === null || v === undefined ? "-" : "₹ " + short(v));
+const bare = (s) => String(s || "").replace(/^F\d+\s+/, "");
+const FEE_COLORS = { recomputed: "#3d5afe", booked: "#22b07d" };
+
+export default function Analytics({ go, engagement, overview }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState("fee");
+  const [fee, setFee] = useState("");
+  useEffect(() => { setD(null); if (engagement) api.portfolio(engagement).then(setD).catch((e) => setErr(e.message)); }, [engagement, overview?.loads, overview?.latest_run]);
+  const derived = useMemo(() => {
+    if (!d || !d.months?.length) return null;
+    const months = d.months;
+    const products = [...new Set(d.aum.map((r) => r.product))];
+    const aumBy = products.map((p) => ({ name: p, values: months.map((m) => n(d.aum.find((r) => r.month === m && r.product === p)?.avg_std_aum) || 0) }));
+    const feeMonths = [...new Set(d.fee_months.map((r) => r.month))].sort();
+    const codes = [...new Set(d.fee_months.map((r) => r.fee_code))].sort();
+    const pick = (m, key) => d.fee_months.filter((r) => r.month === m && (!fee || r.fee_code === fee)).reduce((a, r) => a + (n(r[key]) || 0), 0);
+    const feeSeries = [
+      { name: "Recomputed", color: FEE_COLORS.recomputed, values: feeMonths.map((m) => pick(m, "recomputed")) },
+      { name: "Booked", color: FEE_COLORS.booked, values: feeMonths.map((m) => pick(m, "booked")) },
+    ];
+    const diff = feeMonths.map((m) => pick(m, "difference"));
+    const collectors = [...new Set(d.coll90.map((r) => r.collected_by))];
+    const collMonths = [...new Set(d.coll90.map((r) => r.month))].sort();
+    const collBy = collectors.map((c, i) => ({ name: c, color: PALETTE[i % PALETTE.length], values: collMonths.map((m) => n(d.coll90.find((r) => r.month === m && r.collected_by === c)?.amount) || 0) }));
+    const npaProducts = [...new Set(d.npa.map((r) => r.product))];
+    const npaBy = npaProducts.map((p) => ({ name: p, values: months.map((m) => n(d.npa.find((r) => r.month === m && r.product === p)?.npa_pct)) }));
+    return { months, aumBy, feeMonths, codes, feeSeries, diff, collBy, collMonths, npaBy };
+  }, [d, fee]);
+
+  const title = "BC fee and portfolio";
+  if (!engagement) return <><Header eyebrow="Step 9" title={title} /><NeedEngagement go={go} /></>;
+  if (!d) return <><Header eyebrow="Step 9" title={title} />{err ? <Msg tone="err">{err}</Msg> : <div className="grid3">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 120 }} />)}</div>}</>;
+  if (!d.months.length) return <><Header eyebrow="Step 9" title={title} /><Card><b>No portfolio file loaded yet.</b><span className="muted">The fee recompute and the portfolio charts read report 1 (Portfolio file); the fee comparison also needs report 5 (GL fee bookings).</span><div><Btn onClick={() => go("load")}>Go to Load data</Btn></div></Card></>;
+
+  const k = d.kpis || {};
+  const { months, aumBy, feeMonths, codes, feeSeries, diff, collBy, collMonths, npaBy } = derived;
+  const ml = months.map(mon);
+  const streams = Object.fromEntries(d.fees.map((f) => [f.fee_code, f.stream]));
+  const byType = d.by_type || [];
+
+  return (
+    <>
+      <Header eyebrow="Step 9" title={title}>
+        <span className="muted">Latest month {mon(d.latest_month)} · {months.length} months</span>
+        <Btn onClick={() => go("review")}>Continue to review</Btn>
+      </Header>
+      <p className="muted" style={{ margin: "-6px 0 14px" }}>The BC fee recomputed from the fee grid (F1 to F9) against the fee booked in the GL, and the portfolio that drives it. The same figures are on the <b>Fee Recompute</b> and <b>Summary</b> sheets of the working papers.</p>
+      <div className="grid3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
+        <Stat tone="violet" label="BC fee recomputed" value={inr(k.recomputed)} sub="Months with a booking, F1 to F9" />
+        <Stat tone="lime" label="BC fee booked" value={inr(k.booked)} sub="GL fee bookings (report 5)" />
+        <Stat tone={Math.abs(n(k.difference) || 0) > 0 ? "dark" : "white"} label="Booked minus recomputed" value={inr(k.difference)} sub={k.difference_pct === null || k.difference_pct === undefined ? "No booking loaded" : `${pct(k.difference_pct, 2)} of booked`} />
+        <Stat label="Standard AUM (average)" value={inr(k.std_aum)} sub={`${count(k.loans)} loans · POS ${inr(k.pos)}`} />
+        <Stat label="Highest 90+ DPD %" value={pct(k.npa_pct, 2)} sub={`By product, ${mon(d.latest_month)}: drives the performance fee slab`} />
+      </div>
+      <div className="chips" role="tablist">{TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={"chip" + (tab === id ? " on" : "")} onClick={() => setTab(id)}>{label}</button>)}</div>
+
+      {tab === "fee" && (
+        <div className="grid2" key="fee">
+          <ChartCard className="span2" title="Fee recomputed vs booked by stream" sub="Over the months with a booking. Orange: the difference is above 1% of booked.">
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Fee</th><th>Stream</th><th className="r">Recomputed</th><th className="r">Booked</th><th className="r">Difference</th><th className="r">% of booked</th><th className="r">Months off</th></tr></thead>
+                <tbody>{d.fees.map((f) => (
+                  <tr key={f.fee_code} className={"click" + (fee === f.fee_code ? " on" : "")} tabIndex={0} onClick={() => setFee(fee === f.fee_code ? "" : f.fee_code)} onKeyDown={(e) => e.key === "Enter" && setFee(fee === f.fee_code ? "" : f.fee_code)}>
+                    <td><b>{f.fee_code}</b></td><td>{bare(f.stream)}</td><td className="r">{money(f.recomputed)}</td><td className="r">{money(f.booked)}</td>
+                    <td className="r" style={{ color: Math.abs(n(f.difference_pct) || 0) > 1 ? "#d9480f" : undefined }}>{money(f.difference)}</td>
+                    <td className="r">{pct(f.difference_pct, 2)}</td><td className="r">{count(f.months_with_difference)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <p className="muted small" style={{ margin: 0 }}>Click a stream to chart it alone below.</p>
+          </ChartCard>
+          <ChartCard title={fee ? `${fee} ${bare(streams[fee])}: recomputed vs booked` : "All streams: recomputed vs booked"} sub="By fee month">
+            <Columns labels={feeMonths.map(mon)} series={feeSeries} title="Fee by month" />
+            <Legend items={feeSeries} />
+          </ChartCard>
+          <ChartCard title="Difference by month" sub="Booked minus recomputed; above zero = the BC was paid more than the grid gives">
+            <Lines labels={feeMonths.map(mon)} series={[{ name: "Difference", values: diff, color: "#ff7a3d" }]} min0={false} title="Difference" />
+          </ChartCard>
+          <ChartCard title="Recomputed fee by stream" sub="Share of the recomputed fee">
+            <HBars rows={d.fees.map((f) => ({ label: `${f.fee_code} ${bare(f.stream)}`, value: n(f.recomputed) || 0, note: `Booked ${short(f.booked)}` }))} fmt={inr} />
+          </ChartCard>
+          {codes.length === 0 && <Card><b>No fee bookings loaded.</b><span className="muted">Load report 5 (GL fee bookings) to compare.</span></Card>}
+        </div>
+      )}
+
+      {tab === "portfolio" && (
+        <div className="grid2" key="portfolio">
+          <ChartCard title="Average Standard AUM by product" sub="The base for F1, F3 and F7 (0-90 DPD, not written off)"><Columns labels={ml} series={aumBy} stacked title="Standard AUM" fmt={inr} /><Legend items={aumBy.map((s) => s.name)} /></ChartCard>
+          <ChartCard title="Product mix" sub={`Share of principal outstanding, ${mon(d.latest_month)}`}><HBars rows={d.products.map((p) => ({ label: p.product, value: p.share_pct, note: `${inr(p.pos)} · ${count(p.loans)} loans` }))} fmt={(v) => pct(v)} /></ChartCard>
+          <ChartCard title="Principal outstanding by days past due" sub={mon(d.latest_month)}>
+            <Columns labels={d.dpd.map((b) => b.bucket)} series={[{ name: "POS", values: d.dpd.map((b) => n(b.pos)) }]} title="DPD mix" fmt={inr} />
+          </ChartCard>
+          {npaBy.length > 0 && <ChartCard title="90+ DPD % by product" sub="The ratio behind the performance fee slabs (F3)"><Lines labels={ml} series={npaBy} fmt={(v) => pct(v, 2)} yfmt={(v) => v.toFixed(1) + "%"} title="90+ DPD trend" /><Legend items={npaBy.map((s) => s.name)} /></ChartCard>}
+          {collBy.length > 0 && <ChartCard title="Receipts on loans over 90 DPD" sub="The F2 collection fee base, by who collected"><Columns labels={collMonths.map(mon)} series={collBy} stacked title="Receipts over 90 DPD" fmt={inr} /><Legend items={collBy} /></ChartCard>}
+          {d.complaints.length > 0 && <ChartCard title="Complaints as % of customers" sub="By quarter, with the F9 clawback slab"><Columns labels={d.complaints.map((q) => q.quarter)} series={[{ name: "Complaints %", values: d.complaints.map((q) => n(q.complaints_pct)), color: "#ff6fa8" }]} fmt={(v) => pct(v, 3)} yfmt={(v) => v.toFixed(2) + "%"} title="Complaint rate" />
+            <p className="muted small" style={{ margin: 0 }}>{d.complaints.map((q) => `${q.quarter}: slab ${q.slab ?? "-"}, deduction ${pct(q.deduction_pct, 0)}`).join(" · ")}</p></ChartCard>}
+        </div>
+      )}
+
+      {tab === "risk" && (
+        byType.length ? (
+          <div className="grid2" key="risk">
+            <ChartCard title="Exceptions by type of analytics" sub="Latest run, A4A then A4B, in program order"><Columns labels={byType.map((g) => g.code)} series={[{ name: "Open", values: byType.map((g) => n(g.open) || 0), color: "#ff6fa8" }, { name: "Dispositioned", values: byType.map((g) => (n(g.exceptions) || 0) - (n(g.open) || 0)), color: "#b9b4cc" }]} stacked fmt={count} title="Exceptions by type" /><Legend items={[{ name: "Open", color: "#ff6fa8" }, { name: "Dispositioned", color: "#b9b4cc" }]} /><p className="muted small" style={{ margin: 0 }}>{byType.map((g) => `${g.code} ${g.type.replace(/^[A-Z0-9]+\.\s*/, "")}`).join(" · ")}</p></ChartCard>
+            <ChartCard title="Amount at risk by type" sub="Sum of the exceptions' amounts at risk"><HBars rows={byType.filter((g) => n(g.amount_at_risk) > 0).map((g) => ({ label: `${g.code} ${g.type.replace(/^[A-Z0-9]+\.\s*/, "")}`, value: n(g.amount_at_risk) }))} fmt={inr} /></ChartCard>
+            <ChartCard title="Tests with exceptions by type" sub="Tests run and tests with at least one exception"><HBars rows={byType.map((g) => ({ label: `${g.sheet.toUpperCase()} ${g.code}`, value: n(g.with_exceptions) || 0, note: `${g.run} of ${g.tests} run · ${count(g.exceptions)} exceptions` }))} fmt={count} color="linear-gradient(90deg,#2ec4d6,#3d5afe)" /></ChartCard>
+          </div>
+        ) : <Card><b>No exceptions to chart yet.</b><span className="muted">Run the tests to see where the risk sits.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
+      )}
+    </>
+  );
+}

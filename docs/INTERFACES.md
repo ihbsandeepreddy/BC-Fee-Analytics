@@ -291,7 +291,7 @@ rest (`impl`, `builds_on`, `params`).
 
 ## 5b. Dashboards (`python -m bcfee ui [<engagement>] [--workspace <dir>]`)
 
-Streamlit, bound to localhost, optional extra `.[ui]`. The whole workflow runs in the
+Streamlit, bound to localhost, optional extra `.[ui]`; the desktop app (5c) is the main UI. The whole workflow runs in the
 browser; `start-bcfee.bat` / `start-bcfee.sh` launch it with `python -m bcfee ui` (no
 `bcfee.exe`). The sidebar picks the workspace (default `BCFEE_HOME` or
 `~/Lekha/bc-fee-engagements`), the engagement and the session-only PII key. Pages:
@@ -315,6 +315,62 @@ with candidates), `confirm_mappings`, `list_exports` and `run_demo`. `run_checks
 progress=fn)` calls `fn(done, total, ref)` before each test. Dashboard queries live in
 `bcfee.reporting.portfolio` and read Silver only, so PII stays tokenised. Charts
 (`bcfee.ui.charts`) use one fixed product-to-colour map and each has a table view.
+
+## 5a-bis. Engagement settings (`bcfee.settings`)
+
+`<engagement>/settings.yaml`, rewritten on save (the data layers stay immutable). Top level:
+the engagement values `client`, `period`, `fy_start`, `fy_end`, `threshold` (rupees),
+`prepared_by`, `reviewed_by`, `holidays` (ISO dates); then `review: {period_start,
+period_end}` (blank = the financial year), `params: {"<ref>:<name>": value}` (per test; blank
+keeps the SQL's `-- param` default) and `team: {firm, frn, partner, preparer, reviewer}`.
+
+* `load_settings(e)` / `save_settings(e, doc)` - the whole document, validated (dates, FY
+  order, threshold a non-negative number, review period order); unknown keys are dropped.
+* `read(e)` / `write(e, values)` - the flat engagement values only; `write` keeps the rest.
+* `sql_params(e)` - `threshold`, `fy_start`, `fy_end`, `holidays` for the SQL placeholders.
+* `parameter_catalog(catalog)` - one row per test and parameter: `key`, `name`, `label`,
+  `unit_label`, `default`, `ref`, `title`, `section` (the type of analytics), `sheet`.
+* `check_params(e, catalog)` - `{ref: {name: value}}` overrides for `run_checks(params=)`.
+
+`bcfee.config_io` exports these settings and the confirmed column mappings (never data) to
+`exports/config/BCFee_config_<e>_<stamp>.json` (`format: bcfee-config`) and imports them.
+
+## 5c. Desktop app (`python -m bcfee desktop [--workspace <dir>] [--port 8512] [--window]`)
+
+React screens in `desktop/` (Vite, built to `desktop/dist`; Electron shell in
+`desktop/electron/`) served by `bcfee.api`, a standard-library HTTP server on `127.0.0.1`
+with a JSON API over `bcfee.workflow`, `run_checks`, `bcfee.review`, `bcfee.signoff` and
+`bcfee.reporting`. It is the Loans Analytics desktop app with the BC programs; the default
+port is 8512 (Loans Analytics: 8502) so both run side by side. `--window` opens an Edge or
+Chrome app window and stops the engine when it closes (`bcfee.window`). The Streamlit
+dashboards (5b) stay available and share the engagement folders.
+
+* Security, request limits, jobs and the token: as in Loans Analytics (see
+  `docs/SECURITY.md`). Headers: `X-Bcfee-Token` (every `/api/` call), `X-Bcfee-Key` (the PII
+  key, on calls that load or rebuild data; never stored). Token file:
+  `%LOCALAPPDATA%\Lekha\bcfee-desktop-<port>.token`.
+* Calls (`<e>` is the engagement folder name): `GET /api/state` (`catalog.a4a`,
+  `catalog.a4b`), `POST /api/workspace`, `POST /api/engagements`, `POST /api/demo` (job;
+  `{name, loans}`, 1,000 to 20,000), `GET /api/jobs/<id>`, `GET /api/folder?path=&recursive=`,
+  `GET /api/e/<e>` (overview and step status), `GET /api/e/<e>/loads`,
+  `POST /api/e/<e>/upload?file=&tape=&report=&sheet=&header_row=&force=` (raw body; `tape` is
+  the as-on date), `POST /api/e/<e>/load-folder`, `GET|POST /api/e/<e>/mapping`,
+  `GET /api/e/<e>/readiness`, `GET|POST /api/e/<e>/runs` (POST `{sheets: [a4a, a4b],
+  period_start, period_end}` starts a job), `GET /api/e/<e>/runs/<id>/checks`,
+  `.../exceptions?check=&severity=&status=&q=&limit=`, `POST /api/e/<e>/dispositions`,
+  `GET|POST /api/e/<e>/exports`, `GET /api/e/<e>/exports/file?path=`,
+  `POST /api/e/<e>/exports/open`, `GET|POST /api/e/<e>/settings`,
+  `POST /api/e/<e>/config/export|import`, `GET /api/e/<e>/sources`, `POST /api/e/<e>/find`,
+  `GET|POST /api/e/<e>/sql`, `GET /api/system`, `POST /api/system/limits|clear`,
+  `GET /api/ping`, `GET /api/e/<e>/review?run=`, `POST /api/e/<e>/review/sign|notes`.
+* BC pages: `GET /api/e/<e>/portfolio` - `{months, latest_month, kpis: {recomputed, booked,
+  difference, difference_pct, pos, std_aum, loans, npa_pct}, fees (by stream), fee_months
+  (by month and stream), aum, products, dpd (latest month), dpd_all, npa, coll90,
+  complaints, by_type}`; `GET /api/e/<e>/lan/<lan>` - `{profile (register), history
+  (portfolio months), receipts}`; `GET /api/e/<e>/schedules?run=` - `{run_id, period_start,
+  period_end, threshold, by_fee (F1 to F9 with tests and recomputed / booked /
+  difference), by_type}` over the review period (default the financial year);
+  `GET /api/e/<e>/review` also gives the `threshold`.
 
 ## 6. Synthetic data
 

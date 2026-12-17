@@ -277,3 +277,18 @@ def test_report_date_column_is_not_replaced_by_folder_partition(engagement, tmp_
     got = c.execute("SELECT DISTINCT report_month FROM silver_portfolio").fetchall()
     c.close()
     assert got == [(date(2026, 7, 15),)]
+
+
+@pytest.mark.parametrize("key", [b"k", b"x" * 64, b"y" * 100, "pässwörd".encode()])
+def test_tokens_made_in_duckdb_match_make_token(key):
+    import duckdb
+
+    from bcfee.intake.standardise import make_token, register_tokeniser
+
+    con = duckdb.connect()
+    register_tokeniser(con, key)
+    vals = ["L001", "ÉLAN ß 123", "", "x" * 500, None]
+    got = [
+        r[0] for r in con.execute("SELECT bcfee_token(v) FROM unnest(?) t(v)", [vals]).fetchall()
+    ]
+    assert got == [None if v is None else make_token(key, v) for v in vals]

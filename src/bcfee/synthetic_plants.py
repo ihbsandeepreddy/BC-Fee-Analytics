@@ -829,7 +829,17 @@ class Planter:
                 and not o["write_off_flag"]
             )
 
-        ln = self.pick_loan(early_wo)
+        def late_wo(x):  # fallback for small books: any default loan past due in November
+            rows = {r["report_month"]: r for r in _pf(b, x["lan"])}
+            o = rows.get(date(2026, 11, 30))
+            return (
+                x["behaviour"] == "default"
+                and o
+                and 31 <= o["dpd"] < 150
+                and not o["write_off_flag"]
+            )
+
+        ln = self.pick_loan(early_wo, late_wo)
         nov = next(r for r in _pf(b, ln["lan"]) if r["report_month"] == date(2026, 11, 30))
         b.rows["loan_events"] = [e for e in b.rows["loan_events"] if e["lan"] != ln["lan"]]
         b.add(
@@ -839,7 +849,7 @@ class Planter:
                 "event_type": "WRITE_OFF",
                 "event_date": date(2026, 12, 18),
                 "event_amount": nov["closing_pos"],
-                "dpd_before_event": nov["dpd"] + 18,
+                "dpd_before_event": nov["dpd"] + 18 if nov["dpd"] >= 91 else 120,
                 "approver_id": "E907",
             },
         )

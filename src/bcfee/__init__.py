@@ -14,4 +14,4 @@ Packages:
 * :mod:`bcfee.synthetic`   A synthetic BC book with planted cases, for demos and tests.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

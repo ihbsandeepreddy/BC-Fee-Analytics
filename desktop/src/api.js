@@ -1,0 +1,120 @@
+// Client for the local BC Fee Analytics API (python -m bcfee desktop). The launcher opens the
+// app at /?t=<per-run token>; the page keeps the token for this tab (so a reload works) and
+// takes it out of the address bar. The server never puts it in a page, because any local
+// user can fetch those. In `npm run dev` it comes from VITE_BCFEE_TOKEN.
+function readToken() {
+  const url = new URL(window.location.href);
+  const fromUrl = url.searchParams.get("t");
+  if (fromUrl) {
+    try { sessionStorage.setItem("bcfee-token", fromUrl); } catch { /* storage off */ }
+    url.searchParams.delete("t");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    return fromUrl;
+  }
+  let stored = null;
+  try { stored = sessionStorage.getItem("bcfee-token"); } catch { /* storage off */ }
+  return stored || import.meta.env.VITE_BCFEE_TOKEN || "";
+}
+export const TOKEN = readToken();
+
+let piiKey = "";
+export const setPiiKey = (k) => { piiKey = k || ""; };
+
+async function call(method, path, { body, raw, query } = {}) {
+  const qs = query ? "?" + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== "")) : "";
+  const headers = { "X-Bcfee-Token": TOKEN };
+  if (piiKey) headers["X-Bcfee-Key"] = piiKey;
+  let payload;
+  if (raw !== undefined) { payload = raw; headers["Content-Type"] = "application/octet-stream"; }
+  else if (body !== undefined) { payload = JSON.stringify(body); headers["Content-Type"] = "application/json"; }
+  let res;
+  try {
+    res = await fetch("/api" + path + qs, { method, headers, body: payload });
+  } catch {
+    throw new Error("Cannot reach the BC Fee Analytics engine. Close this window and open BC Fee Analytics again from its desktop icon.");
+  }
+  if (path.startsWith("/e/") && path.includes("/exports/file")) {
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+    return res.blob();
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+const e = (name) => "/e/" + encodeURIComponent(name);
+
+export const api = {
+  state: () => call("GET", "/state"),
+  setWorkspace: (path) => call("POST", "/workspace", { body: { path } }),
+  create: (name) => call("POST", "/engagements", { body: { name } }),
+  demo: (name, loans) => call("POST", "/demo", { body: { name, loans } }),
+  job: (id) => call("GET", "/jobs/" + id),
+  folder: (path, recursive) => call("GET", "/folder", { query: { path, recursive: recursive ? "1" : "" } }),
+  overview: (name) => call("GET", e(name)),
+  loads: (name) => call("GET", e(name) + "/loads"),
+  upload: (name, file, opts) => file.arrayBuffer().then((buf) => call("POST", e(name) + "/upload", { raw: buf, query: { file: file.name, ...opts } })),
+  loadFolder: (name, body) => call("POST", e(name) + "/load-folder", { body }),
+  mapping: (name) => call("GET", e(name) + "/mapping"),
+  saveMapping: (name, report, updates) => call("POST", e(name) + "/mapping", { body: { report, updates } }),
+  readiness: (name) => call("GET", e(name) + "/readiness"),
+  portfolio: (name) => call("GET", e(name) + "/portfolio"),
+  lan: (name, lan) => call("GET", e(name) + "/lan/" + encodeURIComponent(lan)),
+  runChecks: (name, body) => call("POST", e(name) + "/runs", { body }),
+  checks: (name, run) => call("GET", e(name) + "/runs/" + run + "/checks"),
+  exceptions: (name, run, query) => call("GET", e(name) + "/runs/" + run + "/exceptions", { query }),
+  dispose: (name, body) => call("POST", e(name) + "/dispositions", { body }),
+  review: (name, run) => call("GET", e(name) + "/review", { query: run ? { run } : {} }),
+  reviewSign: (name, body) => call("POST", e(name) + "/review/sign", { body }),
+  reviewNote: (name, body) => call("POST", e(name) + "/review/notes", { body }),
+  schedules: (name, run) => call("GET", e(name) + "/schedules", { query: run ? { run } : {} }),
+  exports: (name) => call("GET", e(name) + "/exports"),
+  exportRun: (name, kind, run_id) => call("POST", e(name) + "/exports", { body: { kind, run_id } }),
+  download: (name, path) => call("GET", e(name) + "/exports/file", { query: { path } }),
+  openExport: (name, path, reveal = false) => call("POST", e(name) + "/exports/open", { body: { path, reveal } }),
+  settings: (name) => call("GET", e(name) + "/settings"),
+  saveSettings: (name, settings) => call("POST", e(name) + "/settings", { body: { settings } }),
+  exportConfig: (name) => call("POST", e(name) + "/config/export", { body: {} }),
+  importConfig: (name, config, opts) => call("POST", e(name) + "/config/import", { body: { config, ...opts } }),
+  sources: (name) => call("GET", e(name) + "/sources"),
+  find: (name, body) => call("POST", e(name) + "/find", { body }),
+  sqlSchema: (name) => call("GET", e(name) + "/sql"),
+  sql: (name, query, exp = false) => call("POST", e(name) + "/sql", { body: { query, export: exp } }),
+  system: () => call("GET", "/system"),
+  systemLimits: (body) => call("POST", "/system/limits", { body }),
+  systemClear: () => call("POST", "/system/clear", { body: {} }),
+};
+
+// Poll a background task until it ends; onTick gets each update.
+export async function waitJob(job, onTick) {
+  let j = job;
+  while (j.state === "running") {
+    onTick && onTick(j);
+    await new Promise((r) => setTimeout(r, 400));
+    j = await api.job(j.id);
+  }
+  onTick && onTick(j);
+  if (j.state === "failed") throw new Error(j.error || "Task failed");
+  return j;
+}
+
+export const money = (v) => {
+  if (v === null || v === undefined || v === "") return "-";
+  const n = Number(v);
+  return Number.isFinite(n) ? "₹ " + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v);
+};
+export const crore = (v) => (v === null || v === undefined ? "-" : "₹ " + (Number(v) / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 2 }) + " cr");
+export const count = (v) => (v === null || v === undefined ? "-" : Number(v).toLocaleString("en-IN"));
+
+export const bytes = (v) => {
+  if (v === null || v === undefined) return "-";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let n = Number(v), i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return n.toLocaleString("en-IN", { maximumFractionDigits: i > 2 ? 1 : 0 }) + " " + u[i];
+};
+export const pct = (v, d = 1) => (v === null || v === undefined || v === "" ? "-" : Number(v).toFixed(d) + "%");
+
+// Tell the engine a window is still open. The one-click launcher stops the engine when no
+// window has called it for a few minutes (Chromium slows timers in hidden windows to once a
+// minute, which is still often enough).
+if (TOKEN) setInterval(() => { fetch("/api/ping", { headers: { "X-Bcfee-Token": TOKEN } }).catch(() => {}); }, 30000);

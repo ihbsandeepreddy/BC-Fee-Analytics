@@ -35,6 +35,9 @@ import yaml
 from bcfee.dictionary import Dictionary, ReportSpec, normalise_header
 from bcfee.storage.manifest import ColumnMapping
 
+#: libyaml when available: about 5x faster on the large dictionary and catalog.
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
 FUZZY_CUTOFF = 0.85
 
 LOADED_METHODS = {"exact", "confirmed"}
@@ -43,7 +46,7 @@ LOADED_METHODS = {"exact", "confirmed"}
 def read_confirmed(path: Path) -> dict[str, str | None]:
     if not path.exists():
         return {}
-    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    doc = yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {}
     return dict(doc.get("confirmed") or {})
 
 

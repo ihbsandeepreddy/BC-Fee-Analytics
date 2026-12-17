@@ -18,6 +18,7 @@ keeps it valid after the engagement folder is moved.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import duckdb
 
@@ -53,6 +54,28 @@ def _empty_silver(report) -> str:
     return f"SELECT {', '.join(cols)} WHERE FALSE"
 
 
+def connect_file(path: str | Path, read_only: bool = False, wait: float = 30.0):
+    """Open a DuckDB file, waiting while this process holds it open in the other mode.
+
+    DuckDB refuses a read-only connection while a read-write one to the same file is open
+    in the process (and the reverse) with "different configuration". The app opens the
+    catalog read-write only briefly (refreshing views), so screens that ask at the same
+    moment wait for it instead of failing.
+    """
+    import time
+
+    end = time.monotonic() + wait
+    delay = 0.05
+    while True:
+        try:
+            return duckdb.connect(str(path), read_only=read_only)
+        except duckdb.ConnectionException as exc:
+            if "different configuration" not in str(exc) or time.monotonic() > end:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.5)
+
+
 def refresh_catalog(
     e: Engagement,
     dictionary: Dictionary | None = None,
@@ -61,7 +84,10 @@ def refresh_catalog(
     """(Re)create every view in the engagement's catalog from the manifest."""
     d = dictionary or load_dictionary()
     own = con is None
-    con = con or duckdb.connect(str(e.catalog_path))
+    con = con or connect_file(e.catalog_path)
+    # One transaction: a file database commits (and syncs to disk) per statement otherwise,
+    # which made a refresh of ~150 views take over a second.
+    con.execute("BEGIN TRANSACTION")
     try:
         m = Manifest.read(e)
         for report in d.reports:
@@ -108,24 +134,27 @@ def refresh_catalog(
             "missing_required VARCHAR[], control_totals JSON, loaded_at TIMESTAMP, "
             "is_current BOOLEAN)"
         )
-        for r in m.loads:
-            con.execute(
+        if m.loads:
+            con.executemany(
                 "INSERT INTO loads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    r.load_id,
-                    r.report,
-                    r.as_on_date,
-                    r.source_name,
-                    r.sha256,
-                    r.status,
-                    r.rows_bronze,
-                    r.rows_silver,
-                    r.rows_rejected,
-                    r.duplicate_keys,
-                    r.missing_required,
-                    json.dumps({k: str(v) for k, v in r.control_totals.items()}),
-                    r.loaded_at,
-                    r.current,
+                    [
+                        r.load_id,
+                        r.report,
+                        r.as_on_date,
+                        r.source_name,
+                        r.sha256,
+                        r.status,
+                        r.rows_bronze,
+                        r.rows_silver,
+                        r.rows_rejected,
+                        r.duplicate_keys,
+                        r.missing_required,
+                        json.dumps({k: str(v) for k, v in r.control_totals.items()}),
+                        r.loaded_at,
+                        r.current,
+                    ]
+                    for r in m.loads
                 ],
             )
 
@@ -138,6 +167,10 @@ def refresh_catalog(
                 )
             else:
                 con.execute(f"DROP VIEW IF EXISTS {name}")
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
     finally:
         if own:
             con.close()
@@ -147,5 +180,7 @@ def open_catalog(
     e: Engagement, dictionary: Dictionary | None = None, read_only: bool = False
 ) -> duckdb.DuckDBPyConnection:
     """Refresh the catalog and return a connection to it."""
+    from bcfee import limits
+
     refresh_catalog(e, dictionary)
-    return duckdb.connect(str(e.catalog_path), read_only=read_only)
+    return limits.apply(connect_file(e.catalog_path, read_only=read_only))

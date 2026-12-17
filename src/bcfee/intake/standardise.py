@@ -26,7 +26,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import duckdb
-import pyarrow as pa
 
 from bcfee.dictionary import ReportSpec
 from bcfee.schemas.lineage import LINEAGE_COLUMNS
@@ -62,18 +61,21 @@ def make_token(key: bytes, value: str) -> str:
 
 
 def register_tokeniser(con: duckdb.DuckDBPyConnection, key: bytes) -> None:
-    def _tok(arr: pa.Array) -> pa.Array:
-        return pa.array(
-            [None if v is None else make_token(key, v) for v in arr.to_pylist()],
-            type=pa.string(),
-        )
+    """Define ``bcfee_token(v)``: :func:`make_token` computed inside DuckDB.
 
-    try:
-        con.remove_function("bcfee_token")
-    except Exception:  # noqa: BLE001 - not registered yet
-        pass
-    con.create_function(
-        "bcfee_token", _tok, ["VARCHAR"], "VARCHAR", type="arrow", null_handling="special"
+    HMAC-SHA256 is written out with DuckDB's native ``sha256`` (RFC 2104: the key padded to
+    the 64-byte block, XORed with the inner and outer pads), so tokenising runs on every
+    core in native code instead of calling Python once per batch; tokens are identical.
+    """
+    k = hashlib.sha256(key).digest() if len(key) > 64 else key
+    k = k.ljust(64, b"\0")
+    ipad = bytes(b ^ 0x36 for b in k).hex()
+    opad = bytes(b ^ 0x5C for b in k).hex()
+    inner = f"unhex(sha256(unhex('{ipad}') || encode(v)))"
+    con.execute(
+        "CREATE OR REPLACE TEMP MACRO bcfee_token(v) AS "
+        f"CASE WHEN v IS NOT NULL THEN 'T' || left(sha256(unhex('{opad}') || {inner}), "
+        f"{TOKEN_HEX_CHARS}) END"
     )
 
 
@@ -167,13 +169,38 @@ def standardise(
     )
 
     extra = ", ".join(value_exprs + present_exprs)
-    con.execute(
-        f"CREATE OR REPLACE TEMP TABLE _staged AS SELECT *{', ' + extra if extra else ''} "
-        "FROM _bronze"
-    )
-    con.execute(
-        f"CREATE OR REPLACE TEMP VIEW _judged AS SELECT *, {reasons_sql} AS _reasons FROM _staged"
-    )
+    # Typed values are computed once and kept in a scratch file beside Silver, not in
+    # memory: Silver and rejects both read it, and a file of crores of rows streams to
+    # disk where a temp table would have to fit in RAM.
+    staged = silver_path.with_name(silver_path.name + ".staged.tmp")
+    silver_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        con.execute(
+            f"COPY (SELECT *{', ' + extra if extra else ''} FROM _bronze) "
+            f"TO {sql_str(str(staged))} (FORMAT parquet, COMPRESSION snappy)"
+        ).fetchall()
+        # Reasons read the staged columns: written into the COPY above they would repeat
+        # every typing expression inside a list comprehension, which takes DuckDB seconds
+        # to plan on a wide report.
+        con.execute(
+            f"CREATE OR REPLACE TEMP VIEW _judged AS SELECT *, {reasons_sql} AS _reasons FROM "
+            f"read_parquet({sql_str(str(staged))}, hive_partitioning=false)"
+        )
+        return _finish(con, report, cols, date_formats, silver_path, rejects_path)
+    finally:
+        con.execute("DROP VIEW IF EXISTS _judged")
+        con.execute("DROP VIEW IF EXISTS _bronze")
+        staged.unlink(missing_ok=True)
+
+
+def _finish(
+    con: duckdb.DuckDBPyConnection,
+    report: ReportSpec,
+    cols: dict[str, str],
+    date_formats: dict[str, str | None],
+    silver_path: Path,
+    rejects_path: Path,
+) -> StandardiseResult:
 
     silver_cols = []
     for i, c in enumerate(report.columns):
@@ -182,10 +209,7 @@ def standardise(
         else:
             silver_cols.append(f"CAST(NULL AS {c.physical_type}) AS {quote_ident(c.name)}")
     lineage = ", ".join(quote_ident(n) for n in LINEAGE_COLUMNS)
-    silver_q = (
-        f"SELECT {', '.join(silver_cols)}, {lineage} FROM _judged "
-        "WHERE len(_reasons) = 0 ORDER BY _row_no"
-    )
+    silver_q = f"SELECT {', '.join(silver_cols)}, {lineage} FROM _judged WHERE len(_reasons) = 0"
     rows_silver = write_query(con, silver_q, silver_path)
 
     raw_cols = [
@@ -200,7 +224,7 @@ def standardise(
     if rows_rejected:
         rej_q = (
             f"SELECT {', '.join(raw_cols + [lineage])}, _reasons FROM _judged "
-            "WHERE len(_reasons) > 0 ORDER BY _row_no"
+            "WHERE len(_reasons) > 0"
         )
         write_query(con, rej_q, rejects_path)
         rejects_written = True
@@ -245,10 +269,6 @@ def standardise(
     for name, fmt in date_formats.items():
         if fmt is None:
             warnings.append(f"{name}: no date format parsed the sample")
-
-    for t in ("_judged", "_bronze"):
-        con.execute(f"DROP VIEW IF EXISTS {t}")
-    con.execute("DROP TABLE IF EXISTS _staged")
 
     return StandardiseResult(
         rows_silver=rows_silver,

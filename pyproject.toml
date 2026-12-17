@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bc-fee-analytics"
-version = "0.1.0"
+version = "1.0.0"
 description = "Lekhāparīkṣā · BC Fee Analytics: local-first analytics for auditing business correspondent fees (DuckDB + Parquet)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,7 +21,8 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.5"]
 ui = ["streamlit>=1.49", "altair>=5.4", "pandas>=2.2"]
 pdf = ["reportlab>=4.0"]
-all = ["bc-fee-analytics[ui,pdf]"]
+desktop = ["pandas>=2.2"]
+all = ["bc-fee-analytics[ui,pdf,desktop]"]
 
 [project.scripts]
 bcfee = "bcfee.cli:main"

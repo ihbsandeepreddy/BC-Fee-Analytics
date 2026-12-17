@@ -14,3 +14,7 @@
 - Never commit client data, `.parquet`, `.duckdb` or `.xlsx` files. Tests use synthetic data.
 - DuckDB 2.x: finish every `con.execute(...)` that returns rows with `fetchall()` before the
   next statement, and use `lambda x: ...` or list comprehensions instead of `x -> ...`.
+- The UI is the React desktop app in `desktop/` (as in Loans Analytics), served by
+  `bcfee.api` (`python -m bcfee desktop`, port 8512). Build it with `npm ci && npm run build`
+  in `desktop/`; never commit `desktop/dist` or `node_modules`. Keep API changes in
+  `docs/INTERFACES.md` section 5c.

@@ -70,6 +70,8 @@ class RunContext:
     tapes: list[date]
     params: dict[str, Any] = field(default_factory=dict)
     settings: dict[str, Any] = field(default_factory=dict)
+    # Results of the checks already run in this run, by ref (for checks that build on ALL).
+    results: dict[str, Any] = field(default_factory=dict)
 
     def values(self) -> dict[str, Any]:
         return {
@@ -374,6 +376,9 @@ def _run_manifest(e: Engagement, run_id: str, ctx: RunContext, sheets, refs) -> 
         "period_start": ctx.period_start.isoformat() if ctx.period_start else None,
         "period_end": ctx.period_end.isoformat() if ctx.period_end else None,
         "as_on_date": ctx.as_on_date.isoformat() if ctx.as_on_date else None,
+        # the tape period-on-period analytics compared with (a period closing when periods
+        # are set on the settings screen)
+        "prev_tape": ctx.prev_tape.isoformat() if ctx.prev_tape else None,
         "sheets": list(sheets),
         "refs": list(refs) if refs else None,
         "code_version": __version__,
@@ -438,6 +443,7 @@ def run_checks(
     period_start: date | None = None,
     period_end: date | None = None,
     params: dict[str, dict[str, Any]] | None = None,
+    period_tapes: list[date] | None = None,
     catalog_root: Path | None = None,
     write: bool = True,
     dictionary: Dictionary | None = None,
@@ -446,6 +452,9 @@ def run_checks(
     """Run the catalog (or ``refs``) over an engagement and write the Results layer.
 
     ``params`` overrides parameters per check: ``{"AC-05": {"tolerance_abs": 5}}``.
+    ``period_tapes`` are the closing tapes of the review periods (see
+    :func:`bcfee.settings.periods`): when given, analytics that compare a tape with the
+    previous one compare period closings (``v_tapes`` and ``prev_tape`` follow them).
     ``progress(done, total, ref)`` is called before each check (for progress bars).
     """
     e = engagement if isinstance(engagement, Engagement) else Engagement(Path(engagement).resolve())
@@ -458,13 +467,14 @@ def run_checks(
             raise KeyError(f"unknown check refs: {', '.join(missing)}")
         specs = {r: specs[r] for r in refs}
     run_id = str(uuid.uuid4())
-    con = open_catalog(e, d)
+    con = open_catalog(e, d, read_only=True)  # checks write only TEMP objects
     try:
         sqlkit.install(con)
         con.register("v_run_exceptions", EXCEPTIONS_SCHEMA.empty_table())
         ctx = _context(con, e, period_start, period_end)
         received = _received(con)
         results: dict[str, CheckResult] = {}
+        ctx.results = results
         order = plan(specs)
         for i, ref in enumerate(order):
             if progress:

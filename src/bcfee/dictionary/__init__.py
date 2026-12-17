@@ -28,12 +28,15 @@ from bcfee.dictionary.models import (
     slugify,
 )
 
+#: libyaml when available: about 5x faster on the large dictionary and catalog.
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
 DEFAULT_PATH = Path(__file__).parent / "data" / "dictionary.yaml"
 
 
 def load_dictionary_file(path: str | Path) -> Dictionary:
     """Load a dictionary YAML (as written by :func:`bcfee.dictionary.builder.write_yaml`)."""
-    doc = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    doc = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_YAML_LOADER)
     for r in doc["reports"]:
         for c in r["columns"]:
             c.pop("physical_type", None)

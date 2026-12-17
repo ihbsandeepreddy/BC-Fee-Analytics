@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape
 
 from bcfee.reporting import summary
 from bcfee.reporting.results import RunData, _eng, check_table, load_run
@@ -183,7 +184,8 @@ def write_summary_pdf(
         return t
 
     def P(text, style=small):
-        return Paragraph(str(text) if text is not None else "", style)
+        # Client text is escaped: ReportLab reads <tags> in a paragraph as markup.
+        return Paragraph(escape(str(text)) if text is not None else "", style)
 
     story: list = []
     story.append(P("BC Fee analytics: run summary", h1))

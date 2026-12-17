@@ -75,3 +75,12 @@ def test_demo_builds_and_runs(tmp_path):
     assert len(s.results) == 78
     assert (e.root / "settings.yaml").exists()
     assert (tmp_path / "demo-synthetic-book" / "truth" / "anomalies.csv").exists()
+
+
+def test_folder_files_in_subfolders(tmp_path):
+    for n in ("a.csv", "Dec/a.csv", "Dec/Week 1/b.txt", ".git/x.csv", "~tmp/y.csv"):
+        (tmp_path / n).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / n).write_text("x")
+    assert [p.name for p in workflow.folder_files(tmp_path)] == ["a.csv"]
+    got = [p.relative_to(tmp_path).as_posix() for p in workflow.folder_files(tmp_path, True)]
+    assert got == ["a.csv", "Dec/a.csv", "Dec/Week 1/b.txt"]

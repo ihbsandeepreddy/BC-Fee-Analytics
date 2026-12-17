@@ -1,0 +1,177 @@
+import React, { useEffect, useState } from "react";
+import { Header, Card, Btn, Field, Badge, Msg, NeedEngagement, plural } from "../ui.jsx";
+import { api, count } from "../api.js";
+
+const OK = /\.(csv|txt|tsv|xlsx|xlsm)$/i;
+const KEY_NOTE = {
+  none: ["orange", "No PII key entered: files with PAN, names, phones or account numbers cannot be loaded."],
+  new: ["violet", "This engagement has no key yet. The key is remembered (as a check value, never the key) at the first load."],
+  match: ["lime", "Key matches this engagement."],
+  mismatch: ["orange", "This is not the key this engagement was loaded with."],
+};
+
+function Outcomes({ outs }) {
+  if (!outs.length) return null;
+  const ok = outs.filter((o) => o.ok);
+  const keyless = outs.filter((o) => o.needs_key);
+  return (
+    <Card>
+      <h2>{ok.length} of {plural(outs.length, "file")} loaded</h2>
+      {keyless.length > 0 && <Msg tone="err">{plural(keyless.length, "file")} {keyless.length === 1 ? "holds" : "hold"} personal data and need the engagement's PII key. Enter it in the PII key box, then load {keyless.length === 1 ? "that file" : "those files"} again (the files that loaded are kept).</Msg>}
+      <div className="stack">
+        {outs.map((o, i) => (
+          <div className="row" key={i}>
+            <span className="grow left"><b>{o.file}</b><br />
+              {o.ok ? <span className="muted">{o.report} · as on {o.tape} · {count(o.rows)} rows · {count(o.rejected)} rejected{o.warnings.length ? " · " + o.warnings.join("; ") : ""}</span>
+                : <span className="err">{o.error}{o.candidates.length ? ` Best matches: ${o.candidates.join(", ")}. Pick the report and load it again.` : ""}</span>}
+            </span>
+            <Badge tone={!o.ok ? "orange" : o.status === "silver" ? "lime" : "violet"}>{!o.ok ? "Failed" : o.status === "silver" ? "Loaded" : "Needs mapping"}</Badge>
+          </div>
+        ))}
+      </div>
+      {ok.some((o) => o.status === "needs_mapping") && <p className="err">Some files need their key columns mapped: open Column mapping.</p>}
+    </Card>
+  );
+}
+
+export default function Load({ go, engagement, overview, refresh, piiKey, changeKey, state }) {
+  const [files, setFiles] = useState([]);
+  const [tab, setTab] = useState("upload");
+  const [folder, setFolder] = useState("");
+  const [found, setFound] = useState([]);
+  const [picked, setPicked] = useState([]);
+  const [tape, setTape] = useState("");
+  const [report, setReport] = useState("");
+  const [sheet, setSheet] = useState("");
+  const [hdr, setHdr] = useState("");
+  const [force, setForce] = useState(false);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [outs, setOuts] = useState([]);
+  const [loads, setLoads] = useState(null);
+  const [dirState, setDirState] = useState(""); // "", "looking", "missing", "empty", "ok"
+  const [sub, setSub] = useState(true);
+
+  useEffect(() => { if (engagement) api.loads(engagement).then(setLoads).catch(() => setLoads([])); }, [engagement, overview]);
+  useEffect(() => {
+    if (!folder.trim()) { setFound([]); setDirState(""); return; }
+    setDirState("looking");
+    const t = setTimeout(() => api.folder(folder.trim().replace(/^"|"$/g, ""), sub)
+      .then((r) => { setFound(r.files); setPicked(r.files); setDirState(r.exists === false ? "missing" : r.files.length ? "ok" : "empty"); })
+      .catch(() => { setFound([]); setDirState("missing"); }), 300);
+    return () => clearTimeout(t);
+  }, [folder, sub]);
+  if (!engagement) return <><Header eyebrow="Step 2" title="Load data" /><NeedEngagement go={go} /></>;
+
+  // Copy the FileList now: the input is cleared right after, which empties a live FileList.
+  const add = (list) => { const picked = Array.from(list); setFiles((f) => [...f, ...picked]); };
+  const good = files.filter((f) => OK.test(f.name));
+  const opts = { tape, report, sheet, header_row: hdr, force: force ? "1" : "" };
+  const ks = overview?.key_status || "none";
+  const ready = () => {
+    if (!tape) { setErr("Enter the as-on date of these files (the month or period end)."); return false; }
+    if (ks === "mismatch") { setErr("The PII key does not match this engagement. Check the key."); return false; }
+    setErr(""); return true;
+  };
+  const loadUploads = async () => {
+    if (!ready()) return;
+    const res = [];
+    for (const [i, f] of good.entries()) {
+      setBusy(`Loading ${f.name} (${i + 1} of ${good.length})`);
+      try { res.push(await api.upload(engagement, f, opts)); } catch (e) { res.push({ file: f.name, ok: false, error: e.message, candidates: [], warnings: [] }); }
+    }
+    setBusy(""); setOuts(res); setFiles([]); refresh();
+  };
+  const loadFolder = async () => {
+    if (!ready()) return;
+    setBusy(`Loading ${plural(picked.length, "file")}`);
+    try { setOuts(await api.loadFolder(engagement, { folder: folder.trim().replace(/^"|"$/g, ""), files: picked, recursive: sub, ...opts })); } catch (e) { setErr(e.message); }
+    setBusy(""); refresh();
+  };
+  const [tone, note] = KEY_NOTE[ks];
+  return (
+    <>
+      <Header eyebrow="Step 2" title="Load data" />
+      <div className="split">
+        <Card className="grow1">
+          <h2>PII key</h2>
+          <Field id="key" label="PII key for this engagement">
+            <input id="key" type="password" autoComplete="off" value={piiKey} onChange={(e) => changeKey(e.target.value)} placeholder="Kept only while the app is open" />
+          </Field>
+          <Badge tone={tone}>{ks === "match" ? "Key matches" : ks === "mismatch" ? "Wrong key" : ks === "new" ? "New key" : "No key"}</Badge>
+          <p className="muted small">{note} Use the same key for every load of this engagement.</p>
+        </Card>
+        <Card className="grow2">
+          <div className="chips" role="tablist">
+            <button role="tab" aria-selected={tab === "upload"} className={"chip" + (tab === "upload" ? " dark" : "")} onClick={() => setTab("upload")}>Choose files</button>
+            <button role="tab" aria-selected={tab === "folder"} className={"chip" + (tab === "folder" ? " dark" : "")} onClick={() => setTab("folder")}>Files in a folder on this computer</button>
+          </div>
+          {tab === "upload" ? (
+            <>
+              <label className={"drop" + (over ? " over" : "")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+                onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
+                <input type="file" multiple hidden accept=".csv,.txt,.tsv,.xlsx,.xlsm" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+                <b>Drop files or click to choose</b><span className="muted">CSV, TXT, TSV or XLSX. Save .xls as .xlsx first.</span>
+              </label>
+              <div className="stack">
+                {files.map((f, i) => (
+                  <div className="row" key={i}>
+                    <span className="grow left">{f.name} <span className="muted small">{(f.size / 1024).toLocaleString("en-IN", { maximumFractionDigits: 0 })} KB</span></span>
+                    <Badge tone={OK.test(f.name) ? "lime" : "orange"}>{OK.test(f.name) ? "Supported" : "Unsupported"}</Badge>
+                    <button className="chip" aria-label={"Remove " + f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))}>Remove</button>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <Field id="dir" label="Folder path"><input id="dir" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="C:\Users\me\Client files\Dec-2026" /></Field>
+              <label className="check"><input type="checkbox" checked={sub} onChange={(e) => setSub(e.target.checked)} />Include files in subfolders</label>
+              {dirState === "looking" && <p className="muted">Looking in that folder…</p>}
+              {dirState === "missing" && <p className="err">That folder does not exist on this computer. Check the path (you can paste it from File Explorer's address bar).</p>}
+              {dirState === "empty" && <p className="muted">{sub ? "No CSV, TXT, TSV or XLSX files in that folder or its subfolders." : "No CSV, TXT, TSV or XLSX files directly in that folder. Tick \"Include files in subfolders\" to search inside them."}</p>}
+              {dirState === "ok" && <div className="between small"><span className="muted">{plural(picked.length, "file")} of {found.length} selected</span>
+                <button className="chip" onClick={() => setPicked(picked.length === found.length ? [] : found)}>{picked.length === found.length ? "Select none" : "Select all"}</button></div>}
+              <div className="stack scroll">
+                {found.map((f) => (
+                  <label key={f} className="check"><input type="checkbox" checked={picked.includes(f)} onChange={(e) => setPicked(e.target.checked ? [...picked, f] : picked.filter((x) => x !== f))} />{f}</label>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="grid4">
+            <Field id="asof" label="As-on date (period end)"><input id="asof" type="date" value={tape} onChange={(e) => setTape(e.target.value)} /></Field>
+            <Field id="rep" label="Report">
+              <select id="rep" value={report} onChange={(e) => setReport(e.target.value)}>
+                <option value="">Detect automatically</option>
+                {(state?.reports || []).map((r) => <option key={r.slug} value={r.slug}>{r.name}</option>)}
+              </select>
+            </Field>
+            <Field id="sh" label="Sheet (Excel, optional)"><input id="sh" value={sheet} onChange={(e) => setSheet(e.target.value)} /></Field>
+            <Field id="hr" label="Header row (optional)"><input id="hr" type="number" min="1" value={hdr} onChange={(e) => setHdr(e.target.value)} /></Field>
+          </div>
+          <label className="check"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />Reload even if this exact file was loaded before</label>
+          <Msg tone="err">{err}</Msg>
+          {tab === "upload"
+            ? <Btn disabled={!good.length || !!busy} onClick={loadUploads}>{busy || `Load ${good.length || ""} file${good.length === 1 ? "" : "s"}`}</Btn>
+            : <Btn disabled={!picked.length || !!busy} onClick={loadFolder}>{busy || `Load ${picked.length} selected file${picked.length === 1 ? "" : "s"}`}</Btn>}
+          <p className="muted small">Load the 11 reports for the year with the period end as the as-on date (monthly files: one month at a time). The report, header row and column names are detected for you.</p>
+        </Card>
+      </div>
+      <Outcomes outs={outs} />
+      <Card>
+        <div className="between"><h2>Loaded so far</h2>{loads?.length > 0 && <Btn kind="ghost" onClick={() => go("mapping")}>Next: Column mapping</Btn>}</div>
+        {loads === null ? <p className="muted">Loading…</p> : loads.length === 0 ? <p className="muted">Nothing loaded yet.</p> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>Report</th><th>As on</th><th>File</th><th>Status</th><th className="r">Rows</th><th className="r">Rejected</th><th className="r">Duplicate keys</th><th>Missing required</th></tr></thead>
+            <tbody>{loads.map((r) => (
+              <tr key={r.load_id}><td>{r.report}</td><td>{r.tape}</td><td>{r.file}</td><td><Badge tone={r.status === "silver" ? "lime" : "violet"}>{r.status === "silver" ? "Loaded" : "Needs mapping"}</Badge></td>
+                <td className="r">{count(r.rows)}</td><td className="r">{count(r.rejected)}</td><td className="r">{count(r.duplicate_keys)}</td><td>{r.missing_required.join(", ")}</td></tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </Card>
+    </>
+  );
+}

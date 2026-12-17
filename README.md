@@ -20,32 +20,54 @@ programs' own columns. Everything stays on the auditor's computer.
 
 ## Start
 
-Python 3.11 or later.
+The app is the Lekhāparīkṣā desktop app (React + Electron screens over a local Python
+engine), the same as Loans Analytics, with the BC fee programs.
+
+**Windows package** (no Python or Node.js needed): extract `BCFee-<version>-windows-x64.zip`
+(built by the *Desktop app and Windows package* workflow), run **Install BC Fee
+Analytics.cmd**, then use the **BC Fee Analytics** icon. See `docs/USER_GUIDE.md`.
+
+**From this repository** (Python 3.11 or later and Node.js LTS):
 
 ```sh
 python -m venv .venv
-.venv/bin/pip install -e ".[ui,pdf]"        # Windows: .venv\Scripts\pip install -e ".[ui,pdf]"
-.venv/bin/python -m bcfee ui                 # or double-click start-bcfee.bat / start-bcfee.sh
+.venv/bin/pip install -e ".[desktop,pdf]"   # Windows: .venv\Scripts\pip install -e ".[desktop,pdf]"
+./start-bcfee-desktop.sh                     # Windows: double-click start-bcfee-desktop.bat
 ```
 
-The dashboards open in the browser (localhost only). To see everything working without
-client data, choose **Start → Try with a synthetic book**: it builds a made-up BC book of
-2,000 loans with 98 planted cases, loads it and runs all 78 tests in under a minute.
+The launcher builds the screens the first time (`npm install && npm run build` in
+`desktop/`) and opens the app on `http://127.0.0.1:8512` (Loans Analytics uses 8502, so both
+can run at once). `python -m bcfee desktop --window` opens it in its own window;
+`cd desktop && npm start` opens it in Electron. To see everything working without client
+data, choose **Start → Create demo engagement**: it builds a made-up BC book with 98 planted
+cases, loads it and runs all 78 tests.
+
+The older Streamlit dashboards are still there: `pip install -e ".[ui]"`, then
+`python -m bcfee ui` (or `start-bcfee.bat`).
 
 ### The workflow
 
-1. **Start** - create an engagement; set the client, FY, threshold, prepared / reviewed by
-   and bank holidays. Enter the PII key in the sidebar (names are tokenised with it).
-2. **Load data** - upload the files or point at a folder, with the date they are drawn up
-   to. The report and header row are detected; headers are mapped to the standard names.
+The left menu runs the audit in order, with **Overview** showing which steps are done:
+
+1. **Start** - create an engagement (or the synthetic demo). Enter the PII key (names are
+   tokenised with it).
+2. **Load data** - upload the files or point at a folder, with the as-on date. The report
+   and header row are detected; headers are mapped to the standard names.
 3. **Column mapping** - confirm any header the app could not map with certainty.
 4. **Data readiness** - what was received, rejected rows, missing required columns.
-5. **Run tests** - A4A and A4B, with a progress bar.
-6. **Engagement home** and **BC fee & portfolio** - fee booked vs recomputed by stream,
-   Standard AUM, 90+ DPD %, F2 receipts by collector, complaint rate.
-7. **Exception explorer** - filter by test, product, branch, agent or employee; record a
-   disposition (explained, misstatement, control deficiency, follow up); open a LAN.
-8. **Outputs** - export the working papers and the PDF summary.
+5. **Find records** - any LAN, customer, agent or value across every report.
+6. **Analytics settings** - client, FY, threshold, bank holidays, team and each test's
+   parameters; export or import the configuration.
+7. **Run tests** - A4A and A4B, with a progress bar; click a test for its procedure.
+8. **Exceptions** - filter by test, severity or status; record a disposition (explained,
+   misstatement, control deficiency, follow up); open a LAN's months and receipts.
+9. **BC fee and portfolio** - fee booked vs recomputed by stream and month, Standard AUM,
+   DPD mix, 90+ DPD %, F2 receipts by collector, complaint rate, exceptions by type.
+10. **Review and sign-off** - preparer and reviewer sign-off, review notes, the BC fee
+    schedule, summary by type and the audit trail.
+11. **Outputs** - export the working papers and the PDF summary.
+
+Tools: **SQL workbench** (read-only) and **System monitor**.
 
 ### Command line
 

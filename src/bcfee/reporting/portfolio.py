@@ -26,7 +26,10 @@ def connect(e: Engagement | str | Path, refresh: bool = True) -> duckdb.DuckDBPy
     e = e if isinstance(e, Engagement) else Engagement(Path(e).resolve())
     if refresh or not e.catalog_path.exists():
         refresh_catalog(e)
-    con = duckdb.connect(str(e.catalog_path), read_only=True)
+    from bcfee import limits
+    from bcfee.storage.catalog import connect_file
+
+    con = limits.apply(connect_file(e.catalog_path, read_only=True))
     sqlkit.install(con)
     return con
 

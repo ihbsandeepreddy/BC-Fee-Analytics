@@ -1,0 +1,96 @@
+import React, { useEffect, useState } from "react";
+import { Header, Card, Btn, Badge, Msg, NeedEngagement } from "../ui.jsx";
+import { api } from "../api.js";
+
+export default function Outputs({ go, engagement, runId, overview, refresh }) {
+  const [list, setList] = useState([]);
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState(["", ""]);
+  const load = () => api.exports(engagement).then(setList).catch((e) => setMsg(["err", e.message]));
+  useEffect(() => { if (engagement) load(); }, [engagement]);
+  if (!engagement) return <><Header eyebrow="Step 11" title="Outputs" /><NeedEngagement go={go} /></>;
+
+  const make = async (kind) => {
+    setBusy(kind); setMsg(["", ""]);
+    try {
+      const r = await api.exportRun(engagement, kind, runId);
+      setMsg(["ok", `Saved ${r.file} in ${r.folder}`]);
+      await load(); refresh();
+    } catch (e) { setMsg(["err", e.message]); }
+    setBusy("");
+  };
+  const download = async (f) => {
+    try {
+      const blob = await api.download(engagement, f.path);
+      if (window.showSaveFilePicker) {
+        // A real Save As dialog: the app window has no download bar to show a download.
+        let handle;
+        try {
+          const ext = f.file.slice(f.file.lastIndexOf("."));
+          handle = await window.showSaveFilePicker({ suggestedName: f.file, types: [{ description: f.kind, accept: { [blob.type || "application/octet-stream"]: [ext] } }] });
+        } catch (e) { if (e.name === "AbortError") return; throw e; }
+        const w = await handle.createWritable();
+        await w.write(blob); await w.close();
+        setMsg(["ok", `Saved a copy as ${handle.name}.`]);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement("a"), { href: url, download: f.file });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setMsg(["ok", `Downloaded ${f.file} to your Downloads folder.`]);
+    } catch (e) { setMsg(["err", e.message]); }
+  };
+  const open = async (f, reveal) => {
+    try { await api.openExport(engagement, f.path, reveal); setMsg(["ok", reveal ? `Showing ${f.file} in its folder.` : `Opening ${f.file}…`]); }
+    catch (e) { setMsg(["err", e.message]); }
+  };
+  const run = overview?.runs.find((r) => r.run_id === runId);
+  const runLabel = (id) => overview?.runs.find((r) => r.run_id === id)?.created_at?.replace("T", " ") || "an earlier run";
+  const mine = list.filter((f) => f.run_id === runId);
+  const older = list.filter((f) => f.run_id !== runId);
+  const Row = (f) => (
+    <div className="row export-row" key={f.path}>
+      <span className="grow left export-meta"><b>{f.kind}</b><span className="muted small export-file" title={f.file}>{f.file}</span><span className="muted small">{f.modified.replace("T", " ")} · {f.size_kb.toLocaleString("en-IN")} KB</span></span>
+      <span className="export-actions">
+        <Btn kind="small ghost" onClick={() => open(f, false)}>{f.folder ? "Open folder" : "Open"}</Btn>
+        {!f.folder && <Btn kind="small ghost" onClick={() => open(f, true)}>Show in folder</Btn>}
+        {!f.folder && <Btn kind="small ghost" onClick={() => download(f)}>Save a copy…</Btn>}
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <Header eyebrow="Step 11" title="Outputs" />
+      <Msg tone={msg[0]}>{msg[1]}</Msg>
+      <div className="split">
+        <Card className="grow1">
+          <h2>Export</h2>
+          {runId ? <p className="muted">For the run of {run?.created_at?.replace("T", " ")}. Files go to the engagement’s exports folder and are never overwritten.</p>
+            : <p className="muted">No test run yet: run the tests first.</p>}
+          <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+            <li><b>Working papers:</b> Run, Summary (by type of analytics and by fee F1 to F9), Fee Recompute, the A4A and A4B sheets in your 15 columns, the Exception Log and a tab per test with its exceptions.</li>
+            <li><b>PDF summary:</b> the fee recompute, results by type and the portfolio at the period end, for the file.</li>
+          </ul>
+          <div className="stack">
+            <Btn disabled={!!busy || !runId} onClick={() => make("xlsx")}>{busy === "xlsx" ? "Writing…" : "Working papers (Excel)"}</Btn>
+            <Btn kind="ghost" disabled={!!busy || !runId} onClick={() => make("pdf")}>{busy === "pdf" ? "Writing…" : "PDF summary"}</Btn>
+          </div>
+        </Card>
+        <Card className="grow2">
+          <h2>Exports</h2>
+          {overview && <p className="muted small">Folder: <code>{overview.root}{overview.root.includes("\\") ? "\\" : "/"}exports</code></p>}
+          {list.length === 0 && <p className="muted">Nothing exported yet.</p>}
+          {runId && list.length > 0 && <div className="label">This run{run ? ` (${run.created_at.replace("T", " ")})` : ""}</div>}
+          {runId && list.length > 0 && mine.length === 0 && <p className="muted small">Nothing exported for this run yet: use the buttons on the left.</p>}
+          <div className="stack">{mine.map(Row)}</div>
+          {older.length > 0 && (
+            <details open={!runId}><summary className="muted">{older.length} file{older.length === 1 ? "" : "s"} from earlier runs</summary>
+              <div className="stack" style={{ marginTop: 8 }}>{older.map((f) => <React.Fragment key={f.path}><div className="muted small">{runLabel(f.run_id)}</div>{Row(f)}</React.Fragment>)}</div>
+            </details>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

@@ -18,6 +18,7 @@ from pathlib import Path
 import duckdb
 import pyarrow as pa
 
+from bcfee import limits
 from bcfee.dictionary import Dictionary, ReportSpec, load_dictionary
 from bcfee.intake.detect import detect_report
 from bcfee.intake.mapping import (
@@ -33,6 +34,19 @@ from bcfee.storage.catalog import refresh_catalog
 from bcfee.storage.engagement import Engagement
 from bcfee.storage.manifest import LoadRecord, Manifest
 from bcfee.storage.parquet import write_query
+from bcfee.types import quote_ident, sql_str
+
+#: DuckDB working memory for one load (override with ``BCFEE_MEMORY_LIMIT=4GB``). Beyond
+#: it work spills to the engagement's ``.tmp`` folder. Measured on 2 crore rows: 2 GB keeps
+#: memory flat (1.9 GB peak, against 3.9 GB uncapped) for 8% more time; 1 GB is much slower.
+
+
+def _connect(e: Engagement) -> duckdb.DuckDBPyConnection:
+    """A working connection whose overflow (very large files) spills to the engagement's
+    ``.tmp`` folder, not to the folder the app was started from."""
+    tmp = e.root / ".tmp"
+    tmp.mkdir(exist_ok=True)
+    return duckdb.connect(config={**limits.config(), "temp_directory": str(tmp)})
 
 
 def sha256_file(path: Path) -> str:
@@ -120,12 +134,17 @@ def ingest_file(
     pii_key: bytes | None = None,
     force: bool = False,
     dictionary: Dictionary | None = None,
+    refresh: bool = True,
 ) -> LoadRecord:
-    """Land, Bronze and Silver one client file. Returns its manifest record."""
+    """Land, Bronze and Silver one client file. Returns its manifest record.
+
+    ``refresh=False`` leaves the catalog views alone: a caller loading many files refreshes
+    once at the end (:func:`bcfee.storage.catalog.refresh_catalog`)."""
     d = dictionary or load_dictionary()
     src = Path(path)
     sha = sha256_file(src)
-    raw = read_file(src, set(d.alias_index), sheet=sheet, header_row=header_row)
+    known = set(d.alias_index)
+    raw = read_file(src, known, sheet=sheet, header_row=header_row, stream=True)
     det = detect_report(d, src.name, raw.headers, explicit=report)
     spec = d.report(det.report)
 
@@ -138,28 +157,42 @@ def ingest_file(
     load_id = f"{loaded_at:%Y%m%dT%H%M%S%f}-{sha[:8]}"
     landing = _land(e, src, spec.slug, as_on_date, sha)
 
-    n = raw.num_rows
+    # Lineage is added as constants in SQL: no per-row Python objects, so the file can
+    # stream from disk to Bronze with bounded memory.
     lineage = {
-        "_load_id": pa.array([load_id] * n, LINEAGE_COLUMNS["_load_id"]),
-        "_source_file": pa.array([src.name] * n, LINEAGE_COLUMNS["_source_file"]),
-        "_source_hash": pa.array([sha] * n, LINEAGE_COLUMNS["_source_hash"]),
-        "_sheet": pa.array([raw.sheet] * n, LINEAGE_COLUMNS["_sheet"]),
-        "_tape_date": pa.array([as_on_date] * n, LINEAGE_COLUMNS["_tape_date"]),
-        "_loaded_at": pa.array([loaded_at] * n, LINEAGE_COLUMNS["_loaded_at"]),
+        "_load_id": f"CAST({sql_str(load_id)} AS VARCHAR)",
+        "_source_file": f"CAST({sql_str(src.name)} AS VARCHAR)",
+        "_source_hash": f"CAST({sql_str(sha)} AS VARCHAR)",
+        "_sheet": f"CAST({sql_str(raw.sheet)} AS VARCHAR)" if raw.sheet else "NULL::VARCHAR",
+        "_row_no": "CAST(_row_no AS BIGINT)",
+        "_tape_date": f"DATE {sql_str(as_on_date.isoformat())}",
+        "_loaded_at": f"CAST({sql_str(loaded_at.isoformat(sep=' '))} AS TIMESTAMP)",
     }
-    table = raw.table
-    for name in LINEAGE_COLUMNS:
-        if name != "_row_no":
-            table = table.append_column(name, lineage[name])
-    # _row_no last among data, then lineage in the documented order.
-    table = table.select(raw.headers + list(LINEAGE_COLUMNS))
+    # Data columns in file order, then lineage in the documented order.
+    select = ", ".join(
+        [quote_ident(h) for h in raw.headers]
+        + [f"{v} AS {quote_ident(k)}" for k, v in lineage.items()]
+    )
 
-    con = duckdb.connect()
+    con = _connect(e)
     try:
-        con.register("_raw", table)
         bronze = e.partition_dir("bronze", spec.slug, as_on_date) / f"part-{load_id}.parquet"
-        rows_bronze = write_query(con, "SELECT * FROM _raw", bronze)
+        con.register("_raw", raw.table)
+        try:
+            rows_bronze = write_query(con, f"SELECT {select} FROM _raw", bronze)
+            exact = raw.verify is None or raw.verify()
+        except (duckdb.Error, pa.ArrowException):
+            if raw.verify is None:
+                raise
+            exact = False
         con.unregister("_raw")
+        if not exact:
+            # The fast reader could not number every row exactly: read it again the slow way.
+            bronze.unlink(missing_ok=True)
+            raw = read_file(src, known, sheet=sheet, header_row=header_row, fast=False)
+            con.register("_raw", raw.table)
+            rows_bronze = write_query(con, f"SELECT {select} FROM _raw", bronze)
+            con.unregister("_raw")
 
         mapping = map_headers(d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug)))
         rec = LoadRecord(
@@ -184,7 +217,8 @@ def ingest_file(
     write_mapping_file(e.mapping_path(spec.slug), spec.slug, rec.mapping)
     manifest.add(rec)
     manifest.write(e)
-    refresh_catalog(e, d)
+    if refresh:
+        refresh_catalog(e, d)
     return rec
 
 
@@ -193,6 +227,7 @@ def restandardise(
     load_id: str,
     pii_key: bytes | None = None,
     dictionary: Dictionary | None = None,
+    refresh: bool = True,
 ) -> LoadRecord:
     """Re-map and re-type an existing load after the auditor edits ``mappings/<report>.yaml``.
 
@@ -202,7 +237,7 @@ def restandardise(
     manifest = Manifest.read(e)
     rec = manifest.get(load_id).model_copy(deep=True)
     spec = d.report(rec.report)
-    con = duckdb.connect()
+    con = _connect(e)
     try:
         headers = [
             r[0]
@@ -219,5 +254,6 @@ def restandardise(
     write_mapping_file(e.mapping_path(spec.slug), spec.slug, rec.mapping)
     manifest.replace(rec)
     manifest.write(e)
-    refresh_catalog(e, d)
+    if refresh:
+        refresh_catalog(e, d)
     return rec
