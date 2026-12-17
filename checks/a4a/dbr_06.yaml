@@ -1,0 +1,51 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DBR-06
+source_sheet: A4A
+source_row: 56
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- All fees
+risk: The same employee, agent or approver appears behind many exceptions (management override).
+title: Common people behind outliers
+procedure: '1. Collect APPROVER_ID, AGENT_ID and EMPLOYEE_ID from all exceptions found above.
+
+  2. Count how many sections each person appears in.
+
+  Flag if: a person in 2 or more sections.'
+flag_if: a person in 2 or more sections.
+reports:
+- number: '5'
+  name: Write-off / restructure / transfer lists
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+- number: '11'
+  name: Complaints registers
+columns:
+  Write-off / restructure / transfer lists:
+  - lan
+  - approver_id
+  Accounts opened:
+  - account_number_masked
+  - agent_id
+  Cash transactions:
+  - transaction_id
+  - agent_id
+  Complaints registers:
+  - complaint_id
+  - employee_id
+  - employee_name
+data_source_raw: Write-off / restructure / transfer lists, Accounts opened, Cash transactions,
+  Complaints registers
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_06.sql
+  status: implemented
+builds_on:
+- ALL

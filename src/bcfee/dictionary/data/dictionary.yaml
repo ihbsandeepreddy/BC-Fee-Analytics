@@ -1,0 +1,2560 @@
+# Generated from the BC fee workbooks (A4A Reports & Columns, Columns Used of A4A and
+# A4B) plus dictionary/data/aliases.yaml and extensions.yaml, by
+#   bcfee dictionary build --workbook <A4A.xlsx> --fraud <A4B.xlsx>
+# Do not edit by hand: change the workbook (or the data files) and rebuild.
+# physical_type is derived (see bcfee.types) and ignored on load.
+source: BFIL BC Fee Analytics Program - A4A.xlsx + BFIL BC Fee Fraud Analytics - A4B.xlsx
+reports:
+- name: Portfolio file
+  number: '1'
+  slug: portfolio
+  purpose: Base fee
+  name_variants:
+  - Loan-level month-end portfolio file
+  - Portfolio
+  - POS file
+  - Month end portfolio
+  - Loan book
+  columns:
+  - name: report_month
+    data_type: Date
+    physical_type: DATE
+    required: Key
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - REPORT_MONTH
+    - Month End
+    - Month End Date
+    - As On Date
+    - As On
+    - Report Date
+    - Month
+    procedure_refs:
+    - ATC-01
+    - ATC-02
+    - ATC-09
+    - COL-01
+    - COL-02
+    - CRC-02
+    - CTT-01
+    - CTT-02
+    - CTT-03
+    - DBR-05
+    - DCI-01
+    - DCI-02
+    - DTL-01
+    - FBF-02
+    - FBF-04
+    - FBF-06
+    - FBF-07
+    - FBF-10
+    - FEF-01
+    - FEF-02
+    - FSB-01
+    - FSB-03
+    - FSB-04
+    - FSB-05
+    - FSB-06
+    - FSB-07
+    - FSB-08
+    - FSB-10
+    - INT-02
+    - NPA-01
+    - NPA-02
+    - NPA-03
+    - NPA-04
+    - NPA-05
+    - RFR-01
+    - RFR-03
+    - RFR-04
+    description: Month-end date the row relates to
+  - name: lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - LAN
+    - Loan Account No
+    - Loan Account Number
+    - Loan No
+    - Loan Number
+    - Loan ID
+    - Account No
+    procedure_refs:
+    - ATC-01
+    - ATC-02
+    - ATC-09
+    - COL-01
+    - COL-02
+    - COL-03
+    - CRC-01
+    - CRC-02
+    - DBR-01
+    - DBR-05
+    - DCI-01
+    - DCI-02
+    - DTL-01
+    - FBF-02
+    - FBF-04
+    - FBF-06
+    - FBF-07
+    - FBF-10
+    - FEF-01
+    - FEF-02
+    - FEF-06
+    - FEF-07
+    - FSB-01
+    - FSB-03
+    - FSB-04
+    - FSB-05
+    - FSB-06
+    - FSB-07
+    - FSB-08
+    - FSB-10
+    - NPA-01
+    - NPA-02
+    - NPA-03
+    - NPA-04
+    - NPA-05
+    - RFR-01
+    - RFR-03
+    description: Loan account number
+  - name: customer_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_ID
+    - Customer No
+    - Customer Number
+    - Cust ID
+    - Client ID
+    - Member ID
+    - CIF
+    procedure_refs:
+    - CRC-01
+    - DBR-01
+    - FSB-01
+    - FSB-10
+    - NPA-03
+    - RFR-04
+    description: Unique customer number
+  - name: branch_code
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_CODE
+    - Branch Code
+    - Branch ID
+    - Br Code
+    - Sol ID
+    procedure_refs:
+    - COL-02
+    - DBR-01
+    - DBR-05
+    - FBF-02
+    - FEF-02
+    - FEF-07
+    - FSB-01
+    - FSB-03
+    - FSB-07
+    - INT-02
+    - NPA-01
+    - NPA-02
+    - NPA-03
+    description: Branch code
+  - name: branch_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: A4A
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_NAME
+    - Branch
+    - Branch Name
+    procedure_refs:
+    - DBR-05
+    description: Branch name
+  - name: state
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - STATE
+    - State Name
+    - Branch State
+    procedure_refs:
+    - COL-03
+    - DBR-05
+    - FEF-02
+    - FEF-06
+    - FEF-07
+    - NPA-04
+    description: State of the branch
+  - name: product_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: 'Text: MFI / BMS / BSS / OTHER'
+    allowed_values:
+    - MFI
+    - BMS
+    - BSS
+    - OTHER
+    aliases:
+    - PRODUCT_TYPE
+    - Product
+    - Product Code
+    - Scheme
+    - Loan Product
+    procedure_refs:
+    - ATC-01
+    - ATC-09
+    - CTT-01
+    - CTT-02
+    - DCI-03
+    - FBF-07
+    - FSB-07
+    - INT-02
+    - NPA-04
+    - RFR-01
+    description: Product
+  - name: disbursement_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: A4B
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - DISBURSEMENT_DATE
+    - Disbursal Date
+    - Date of Disbursement
+    - Disb Date
+    - Loan Date
+    procedure_refs:
+    - FBF-06
+    description: Date the loan was disbursed
+  - name: disbursement_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: A4B
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - DISBURSEMENT_AMOUNT
+    - Disbursed Amount
+    - Disbursal Amount
+    - Loan Amount
+    - Sanction Amount
+    procedure_refs:
+    - FBF-06
+    description: Amount disbursed
+  - name: closing_pos
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: Y
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - CLOSING_POS
+    - POS
+    - Principal Outstanding
+    - Closing Principal
+    - Outstanding Principal
+    procedure_refs:
+    - ATC-01
+    - ATC-02
+    - ATC-09
+    - CRC-02
+    - CTT-01
+    - CTT-02
+    - CTT-03
+    - DBR-01
+    - DBR-05
+    - DCI-01
+    - DCI-03
+    - FBF-07
+    - FBF-10
+    - FSB-01
+    - FSB-03
+    - FSB-06
+    - FSB-07
+    - FSB-08
+    - FSB-10
+    - INT-02
+    - NPA-01
+    - NPA-03
+    - NPA-04
+    - NPA-05
+    - RFR-01
+    - RFR-03
+    description: Principal outstanding at month end
+  - name: dpd
+    data_type: Integer
+    physical_type: INTEGER
+    required: Y
+    scope: Both
+    pii: false
+    format: Whole number
+    aliases:
+    - DPD
+    - Days Past Due
+    - Overdue Days
+    - DPD Days
+    procedure_refs:
+    - ATC-01
+    - ATC-02
+    - COL-01
+    - COL-02
+    - CTT-01
+    - CTT-02
+    - DCI-03
+    - FBF-02
+    - FBF-04
+    - FEF-01
+    - FEF-02
+    - FSB-01
+    - FSB-03
+    - FSB-04
+    - FSB-05
+    - NPA-01
+    - NPA-02
+    - NPA-03
+    - NPA-04
+    - NPA-05
+    - RFR-03
+    description: Days past due at month end
+  - name: asset_class
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: 'Text: STANDARD / NPA'
+    allowed_values:
+    - STANDARD
+    - NPA
+    aliases:
+    - ASSET_CLASS
+    - Asset Classification
+    - Asset Category
+    - NPA Status
+    procedure_refs:
+    - DCI-03
+    - FSB-03
+    - FSB-05
+    - NPA-01
+    description: Asset classification
+  - name: write_off_flag
+    data_type: Flag
+    physical_type: BOOLEAN
+    required: N
+    scope: A4A
+    pii: false
+    format: Y / N
+    aliases:
+    - WRITE_OFF_FLAG
+    - Written Off
+    - Write Off
+    - WO Flag
+    procedure_refs:
+    - ATC-01
+    - RFR-03
+    description: Loan written off?
+- name: Customer Master
+  number: '2'
+  slug: customer_master
+  purpose: Base fee
+  name_variants:
+  - Customer master
+  - CIF master
+  - Member master
+  columns:
+  - name: report_month
+    data_type: Date
+    physical_type: DATE
+    required: Key
+    scope: A4A
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - REPORT_MONTH
+    - Month End
+    - Month End Date
+    - As On Date
+    - As On
+    - Report Date
+    - Month
+    procedure_refs:
+    - ATC-11
+    - CTT-04
+    - RFR-04
+    description: Month-end date the row relates to
+  - name: customer_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_ID
+    - Customer No
+    - Customer Number
+    - Cust ID
+    - Client ID
+    - Member ID
+    - CIF
+    procedure_refs:
+    - ATC-11
+    - CRC-01
+    - CTT-04
+    - DBR-01
+    - DTL-01
+    - FBF-01
+    - FBF-03
+    - FEF-03
+    - FSB-01
+    - FSB-02
+    - FSB-10
+    - NPA-03
+    - RFR-04
+    description: Unique customer number
+  - name: customer_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: None
+    pii: true
+    format: Text
+    aliases:
+    - CUSTOMER_NAME
+    - Name
+    - Borrower Name
+    - Member Name
+    - Client Name
+    procedure_refs: []
+    description: Name as per KYC
+  - name: kyc_type
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - KYC_TYPE
+    - KYC Document
+    - ID Proof Type
+    - KYC Doc Type
+    procedure_refs: []
+    description: Type of KYC document
+  - name: kyc_number_masked
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - KYC_NUMBER_MASKED
+    - KYC Number
+    - KYC No
+    - ID Proof Number
+    - Aadhaar Masked
+    procedure_refs:
+    - DBR-01
+    - FBF-01
+    description: KYC number, masked the same way for every record
+  - name: mobile_number_masked
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - MOBILE_NUMBER_MASKED
+    - Mobile
+    - Mobile No
+    - Mobile Number
+    - Phone
+    procedure_refs:
+    - DBR-01
+    - FBF-01
+    - FEF-03
+    - FSB-01
+    - NPA-03
+    description: Mobile number, masked the same way for every record
+  - name: bank_account_number_masked
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - BANK_ACCOUNT_NUMBER_MASKED
+    - Customer Bank Account
+    - Bank Account No
+    - Beneficiary Account
+    procedure_refs:
+    - DBR-01
+    - FBF-01
+    - FEF-03
+    - FSB-01
+    - NPA-03
+    description: Customer bank account, masked the same way for every record
+  - name: branch_code
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: A4B
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_CODE
+    - Branch Code
+    - Branch ID
+    - Br Code
+    - Sol ID
+    procedure_refs:
+    - FEF-03
+    description: Branch code
+  - name: customer_creation_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - CUSTOMER_CREATION_DATE
+    - Customer Created On
+    - Creation Date
+    - Onboarding Date
+    procedure_refs:
+    - DTL-01
+    - FBF-01
+    - FSB-02
+    - RFR-04
+    description: Date the customer record was created
+  - name: customer_status
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: A4A
+    pii: false
+    format: 'Text: ACTIVE / WRITTEN_OFF / CLOSED'
+    allowed_values:
+    - ACTIVE
+    - WRITTEN_OFF
+    - CLOSED
+    aliases:
+    - CUSTOMER_STATUS
+    - Customer Status Code
+    - Member Status
+    procedure_refs:
+    - ATC-11
+    - RFR-04
+    description: Customer status
+  - name: household_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - HOUSEHOLD_ID
+    - Household
+    - Family ID
+    - HH ID
+    procedure_refs:
+    - DBR-01
+    - FBF-01
+    - FBF-03
+    - FEF-03
+    - FSB-01
+    - FSB-10
+    - NPA-03
+    description: Same value for a borrower and the family members lent to as one household
+- name: Disbursement register
+  number: '3'
+  slug: disbursements
+  purpose: Performance fee
+  name_variants:
+  - Disbursements
+  - Disbursement report
+  - Disbursal register
+  columns:
+  - name: lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - LAN
+    - Loan Account No
+    - Loan Account Number
+    - Loan No
+    - Loan Number
+    - Loan ID
+    - Account No
+    procedure_refs:
+    - ATC-02
+    - ATC-04
+    - ATC-09
+    - CRC-01
+    - CRC-02
+    - DBR-02
+    - DBR-03
+    - DBR-04
+    - DCI-01
+    - DTL-01
+    - FBF-01
+    - FBF-03
+    - FBF-06
+    - FBF-07
+    - FBF-11
+    - FEF-03
+    - FEF-04
+    - FSB-01
+    - FSB-02
+    - FSB-08
+    - FSB-10
+    - NPA-03
+    - NPA-04
+    - NPA-05
+    - RFR-01
+    description: Loan account number
+  - name: customer_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_ID
+    - Customer No
+    - Customer Number
+    - Cust ID
+    - Client ID
+    - Member ID
+    - CIF
+    procedure_refs:
+    - CRC-01
+    - DBR-03
+    - DTL-01
+    - FBF-01
+    - FBF-03
+    - FEF-03
+    - FEF-04
+    - FSB-01
+    - FSB-02
+    - FSB-10
+    - NPA-03
+    description: Unique customer number
+  - name: branch_code
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_CODE
+    - Branch Code
+    - Branch ID
+    - Br Code
+    - Sol ID
+    procedure_refs:
+    - DBR-02
+    - DBR-03
+    - FBF-01
+    - FEF-04
+    - FSB-02
+    description: Branch code
+  - name: product_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: 'Text: MFI / BMS / BSS / OTHER'
+    allowed_values:
+    - MFI
+    - BMS
+    - BSS
+    - OTHER
+    aliases:
+    - PRODUCT_TYPE
+    - Product
+    - Product Code
+    - Scheme
+    - Loan Product
+    procedure_refs:
+    - ATC-04
+    - ATC-09
+    - FBF-07
+    - FSB-08
+    description: Product
+  - name: disbursement_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - DISBURSEMENT_DATE
+    - Disbursal Date
+    - Date of Disbursement
+    - Disb Date
+    - Loan Date
+    procedure_refs:
+    - ATC-02
+    - ATC-09
+    - CRC-02
+    - CTT-01
+    - CTT-02
+    - DBR-02
+    - DBR-03
+    - DBR-04
+    - DTL-01
+    - FBF-01
+    - FBF-03
+    - FBF-06
+    - FBF-07
+    - FBF-11
+    - FEF-03
+    - FEF-04
+    - FSB-01
+    - FSB-02
+    - FSB-08
+    - FSB-10
+    - NPA-03
+    - NPA-04
+    - NPA-05
+    description: Date the loan was disbursed
+  - name: disbursement_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: Y
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - DISBURSEMENT_AMOUNT
+    - Disbursed Amount
+    - Disbursal Amount
+    - Loan Amount
+    - Sanction Amount
+    procedure_refs:
+    - ATC-02
+    - ATC-04
+    - CRC-02
+    - CTT-01
+    - CTT-02
+    - DBR-02
+    - DCI-01
+    - FBF-03
+    - FBF-06
+    - FEF-03
+    - FEF-04
+    - FSB-01
+    - FSB-02
+    - FSB-08
+    - FSB-10
+    - NPA-03
+    - NPA-04
+    - NPA-05
+    - RFR-01
+    description: Amount disbursed
+  - name: disbursement_mode
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: 'Text: BANK_TRANSFER / CASH / OTHER'
+    allowed_values:
+    - BANK_TRANSFER
+    - CASH
+    - OTHER
+    aliases:
+    - DISBURSEMENT_MODE
+    - Mode of Disbursement
+    - Payout Mode
+    - Disbursal Mode
+    procedure_refs:
+    - DBR-02
+    - FBF-01
+    - FEF-03
+    - FEF-04
+    - FSB-02
+    description: How the loan was paid out
+  - name: old_lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - OLD_LAN
+    - Previous LAN
+    - Old Loan No
+    - Parent LAN
+    - Renewed From
+    procedure_refs:
+    - FBF-03
+    - FSB-01
+    - NPA-03
+    description: Earlier loan number, if renewal or top-up. Else blank
+- name: Collections file
+  number: '4'
+  slug: collections
+  purpose: Collection fee
+  name_variants:
+  - Collections file including written-off accounts with DPD Ageing
+  - Collections
+  - Collection report
+  - Receipts
+  columns:
+  - name: receipt_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - RECEIPT_ID
+    - Receipt No
+    - Receipt Number
+    - Receipt ID No
+    procedure_refs:
+    - ATC-03
+    - COL-01
+    - COL-03
+    - CTT-03
+    - DCI-01
+    - DCI-02
+    - DTL-02
+    - FBF-02
+    - FBF-03
+    - FBF-04
+    - FBF-05
+    - FEF-02
+    - FEF-06
+    - FSB-04
+    - FSB-07
+    - INT-01
+    description: Unique receipt number
+  - name: lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - LAN
+    - Loan Account No
+    - Loan Account Number
+    - Loan No
+    - Loan Number
+    - Loan ID
+    - Account No
+    procedure_refs:
+    - ATC-03
+    - COL-01
+    - COL-02
+    - COL-03
+    - COL-04
+    - CRC-01
+    - DBR-02
+    - DBR-04
+    - DCI-02
+    - DTL-01
+    - FBF-01
+    - FBF-02
+    - FBF-03
+    - FBF-04
+    - FBF-05
+    - FEF-01
+    - FEF-02
+    - FEF-06
+    - FEF-07
+    - FSB-01
+    - FSB-02
+    - FSB-03
+    - FSB-04
+    - FSB-06
+    - FSB-07
+    - INT-01
+    - INT-02
+    - NPA-02
+    - NPA-03
+    - NPA-05
+    - RFR-01
+    - RFR-03
+    description: Loan account number
+  - name: branch_code
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_CODE
+    - Branch Code
+    - Branch ID
+    - Br Code
+    - Sol ID
+    procedure_refs:
+    - COL-02
+    - COL-03
+    - DTL-02
+    - FBF-02
+    - FBF-05
+    - FEF-02
+    - FEF-06
+    - FSB-04
+    - INT-01
+    - INT-02
+    description: Branch code
+  - name: receipt_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - RECEIPT_DATE
+    - Collection Date
+    - Payment Date
+    - Date of Receipt
+    procedure_refs:
+    - ATC-03
+    - COL-01
+    - COL-02
+    - COL-03
+    - COL-04
+    - CTT-01
+    - CTT-03
+    - DBR-02
+    - DBR-04
+    - DCI-02
+    - DTL-01
+    - DTL-02
+    - FBF-01
+    - FBF-02
+    - FBF-03
+    - FBF-04
+    - FBF-05
+    - FEF-01
+    - FEF-02
+    - FEF-06
+    - FEF-07
+    - FSB-01
+    - FSB-02
+    - FSB-03
+    - FSB-04
+    - FSB-06
+    - FSB-07
+    - INT-02
+    - NPA-02
+    - NPA-03
+    - NPA-05
+    description: Date money was received
+  - name: collection_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: Y
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - COLLECTION_AMOUNT
+    - Amount Collected
+    - Collected Amount
+    - Receipt Amount
+    - Total Collection
+    procedure_refs:
+    - ATC-03
+    - COL-02
+    - COL-03
+    - COL-04
+    - CTT-01
+    - DBR-02
+    - DBR-04
+    - DCI-01
+    - DCI-02
+    - DCI-03
+    - FBF-02
+    - FBF-03
+    - FBF-05
+    - FEF-01
+    - FEF-02
+    - FEF-06
+    - FEF-07
+    - FSB-01
+    - FSB-03
+    - FSB-04
+    - FSB-06
+    - FSB-07
+    - INT-01
+    - NPA-02
+    - NPA-03
+    - NPA-05
+    description: Total collected
+  - name: principal_collected
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - PRINCIPAL_COLLECTED
+    - Principal Received
+    - Principal Paid
+    - Principal Component
+    procedure_refs:
+    - FSB-07
+    - INT-01
+    - RFR-01
+    - RFR-03
+    description: Principal part
+  - name: interest_collected
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - INTEREST_COLLECTED
+    - Interest Received
+    - Interest Paid
+    - Interest Component
+    procedure_refs:
+    - FSB-07
+    - INT-01
+    - INT-02
+    description: Interest part
+  - name: dpd_month_start
+    data_type: Integer
+    physical_type: INTEGER
+    required: Y
+    scope: Both
+    pii: false
+    format: Whole number
+    aliases:
+    - DPD_MONTH_START
+    - DPD at Month Start
+    - Opening DPD
+    - DPD Start of Month
+    procedure_refs:
+    - ATC-03
+    - COL-01
+    - COL-02
+    - DCI-03
+    - FBF-03
+    - FBF-04
+    - FSB-07
+    description: Days past due at the start of the month
+  - name: dpd_bucket
+    data_type: Code
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: 'Text: 0-60 / 61-90 / 91-180 / 181-360 / >360'
+    allowed_values:
+    - 0-60
+    - 61-90
+    - 91-180
+    - 181-360
+    - '>360'
+    aliases:
+    - DPD_BUCKET
+    - Bucket
+    - Ageing Bucket
+    - DPD Ageing
+    procedure_refs:
+    - ATC-03
+    - COL-01
+    - CTT-01
+    - DCI-03
+    - FBF-04
+    description: DPD ageing bucket
+  - name: write_off_flag
+    data_type: Flag
+    physical_type: BOOLEAN
+    required: N
+    scope: Both
+    pii: false
+    format: Y / N
+    aliases:
+    - WRITE_OFF_FLAG
+    - Written Off
+    - Write Off
+    - WO Flag
+    procedure_refs:
+    - COL-04
+    - FEF-07
+    - FSB-07
+    - INT-01
+    description: Loan written off?
+  - name: collection_mode
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: 'Text: CASH / DIGITAL / OTHER'
+    allowed_values:
+    - CASH
+    - DIGITAL
+    - OTHER
+    aliases:
+    - COLLECTION_MODE
+    - Payment Mode
+    - Receipt Mode
+    - Mode of Collection
+    procedure_refs:
+    - COL-03
+    - FBF-01
+    - FBF-02
+    - FEF-01
+    - FEF-02
+    - FEF-06
+    - FSB-07
+    description: Mode of receipt
+  - name: collected_by
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: 'Text: BFIL / BANK_AGENCY / BFIL_AGENCY'
+    allowed_values:
+    - BFIL
+    - BANK_AGENCY
+    - BFIL_AGENCY
+    aliases:
+    - COLLECTED_BY
+    - Collector Type
+    - Collection Agency Type
+    - Collected By Agency
+    procedure_refs:
+    - ATC-03
+    - DCI-03
+    - FBF-05
+    description: Who collected
+  - name: reversal_flag
+    data_type: Flag
+    physical_type: BOOLEAN
+    required: N
+    scope: Both
+    pii: false
+    format: Y / N
+    aliases:
+    - REVERSAL_FLAG
+    - Reversed
+    - Reversal
+    - Is Reversed
+    procedure_refs:
+    - ATC-03
+    - COL-03
+    - FEF-06
+    - FSB-03
+    - FSB-04
+    - FSB-07
+    - NPA-02
+    - RFR-01
+    description: Entry later reversed?
+- name: Write-off / restructure / transfer lists
+  number: '5'
+  slug: loan_events
+  purpose: Fee exclusions
+  name_variants:
+  - Write-off, restructuring, rescheduling and loan transfer lists
+  - Write offs
+  - Write-off list
+  - Restructured loans
+  - Loan transfers
+  columns:
+  - name: lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - LAN
+    - Loan Account No
+    - Loan Account Number
+    - Loan No
+    - Loan Number
+    - Loan ID
+    - Account No
+    procedure_refs:
+    - COL-04
+    - DBR-06
+    - DTL-01
+    - FEF-07
+    - FEF-10
+    - FSB-05
+    - FSB-06
+    - NPA-02
+    - NPA-05
+    - RFR-01
+    - RFR-03
+    description: Loan account number
+  - name: event_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: 'Text: WRITE_OFF / RESTRUCTURE / RESCHEDULE / TRANSFER'
+    allowed_values:
+    - WRITE_OFF
+    - RESTRUCTURE
+    - RESCHEDULE
+    - TRANSFER
+    aliases:
+    - EVENT_TYPE
+    - Event
+    - Action
+    - Movement Type
+    procedure_refs:
+    - COL-04
+    - FEF-07
+    - FSB-05
+    - FSB-06
+    - NPA-02
+    - NPA-05
+    - RFR-01
+    - RFR-03
+    description: What happened to the loan
+  - name: event_date
+    data_type: Date
+    physical_type: DATE
+    required: Key
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - EVENT_DATE
+    - Date of Event
+    - Action Date
+    - Effective Date
+    procedure_refs:
+    - COL-04
+    - DTL-01
+    - FSB-05
+    - FSB-06
+    - NPA-02
+    - NPA-05
+    - RFR-03
+    description: Date of the event
+  - name: event_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: Y
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - EVENT_AMOUNT
+    - Amount Written Off
+    - Event Value
+    - Write Off Amount
+    procedure_refs:
+    - COL-04
+    - FEF-07
+    - FSB-05
+    - FSB-06
+    - NPA-05
+    - RFR-01
+    description: Amount written off, restructured, rescheduled or transferred
+  - name: dpd_before_event
+    data_type: Integer
+    physical_type: INTEGER
+    required: N
+    scope: Both
+    pii: false
+    format: Whole number
+    aliases:
+    - DPD_BEFORE_EVENT
+    - DPD Before
+    - DPD at Event
+    procedure_refs:
+    - FSB-05
+    - FSB-06
+    - RFR-03
+    description: Days past due just before the event
+  - name: approver_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - APPROVER_ID
+    - Approved By
+    - Approver
+    - Approver Employee ID
+    procedure_refs:
+    - COL-04
+    - DBR-06
+    - FEF-10
+    - FSB-05
+    - FSB-06
+    - NPA-05
+    description: Employee ID of the approver
+- name: LPF and other charges
+  number: '6'
+  slug: charges
+  purpose: Fee share
+  name_variants:
+  - Loan processing fee and other charges earned by the Bank
+  - Charges
+  - LPF
+  - Processing fee
+  columns:
+  - name: lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - LAN
+    - Loan Account No
+    - Loan Account Number
+    - Loan No
+    - Loan Number
+    - Loan ID
+    - Account No
+    procedure_refs:
+    - ATC-04
+    - CRC-01
+    - CRC-02
+    - CTT-03
+    - DCI-01
+    - FBF-11
+    - FEF-08
+    - FSB-08
+    description: Loan account number
+  - name: charge_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: 'Text: PROCESSING_FEE / name of other charge'
+    aliases:
+    - CHARGE_TYPE
+    - Charge
+    - Fee Type
+    - Charge Name
+    procedure_refs:
+    - ATC-04
+    - CRC-02
+    - FBF-11
+    - FEF-08
+    - FSB-08
+    description: Type of charge
+  - name: charge_date
+    data_type: Date
+    physical_type: DATE
+    required: Key
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - CHARGE_DATE
+    - Charge Levied On
+    - Fee Date
+    procedure_refs:
+    - ATC-04
+    - CTT-03
+    - FBF-11
+    - FSB-08
+    description: Date the charge was levied
+  - name: charge_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: Y
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - CHARGE_AMOUNT
+    - Charge Value
+    - Fee Amount Charged
+    - Processing Fee
+    procedure_refs:
+    - ATC-04
+    - DCI-01
+    - FBF-11
+    - FSB-08
+    description: Charge, excluding GST
+  - name: gst_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: A4A
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - GST_AMOUNT
+    - GST
+    - Tax Amount
+    procedure_refs:
+    - ATC-04
+    description: GST on the charge
+  - name: waiver_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - WAIVER_AMOUNT
+    - Waiver
+    - Amount Waived
+    procedure_refs:
+    - ATC-04
+    - FBF-11
+    - FSB-08
+    description: Amount waived
+  - name: refund_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - REFUND_AMOUNT
+    - Refund
+    - Amount Refunded
+    procedure_refs:
+    - ATC-04
+    - FBF-11
+    - FEF-08
+    - FSB-08
+    description: Amount refunded
+- name: Accounts opened
+  number: '7'
+  slug: accounts_opened
+  purpose: Liability sourcing
+  name_variants:
+  - Accounts opened through BFIL
+  - Accounts opened
+  - CASA opened
+  - Account opening
+  columns:
+  - name: account_number_masked
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - ACCOUNT_NUMBER_MASKED
+    - Deposit Account
+    - Deposit Account No
+    - Account Number Masked
+    procedure_refs:
+    - ATC-05
+    - CTT-03
+    - DBR-06
+    - DCI-01
+    - DCI-02
+    - FBF-08
+    - FEF-05
+    - FEF-10
+    - FSB-09
+    description: Deposit account number, masked the same way for every record
+  - name: customer_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_ID
+    - Customer No
+    - Customer Number
+    - Cust ID
+    - Client ID
+    - Member ID
+    - CIF
+    procedure_refs:
+    - CRC-01
+    - DBR-03
+    - FBF-08
+    - FEF-05
+    description: Unique customer number
+  - name: branch_code
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_CODE
+    - Branch Code
+    - Branch ID
+    - Br Code
+    - Sol ID
+    procedure_refs: []
+    description: Branch code
+  - name: account_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: 'Text: CA / SA / RD / FD'
+    allowed_values:
+    - CA
+    - SA
+    - RD
+    - FD
+    aliases:
+    - ACCOUNT_TYPE
+    - Deposit Type
+    - Liability Product
+    procedure_refs:
+    - ATC-05
+    - DBR-03
+    - DCI-03
+    - FBF-08
+    description: Account type
+  - name: account_opening_date
+    data_type: Date
+    physical_type: DATE
+    required: Y
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - ACCOUNT_OPENING_DATE
+    - Account Open Date
+    - Opening Date
+    - Date of Opening
+    procedure_refs:
+    - ATC-05
+    - CTT-03
+    - DBR-03
+    - DTL-01
+    - FBF-08
+    - FSB-09
+    description: Date the account was opened
+  - name: opening_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - OPENING_AMOUNT
+    - Initial Deposit
+    - First Deposit
+    - FD Amount
+    procedure_refs:
+    - ATC-05
+    - FBF-08
+    - FEF-05
+    description: First deposit, or FD amount
+  - name: account_closure_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - ACCOUNT_CLOSURE_DATE
+    - Account Closed On
+    - Closure Date
+    procedure_refs:
+    - ATC-05
+    - DBR-03
+    - DTL-01
+    - FBF-08
+    - FSB-09
+    description: Date closed. Blank if open
+  - name: renewal_flag
+    data_type: Flag
+    physical_type: BOOLEAN
+    required: N
+    scope: A4A
+    pii: false
+    format: Y / N
+    aliases:
+    - RENEWAL_FLAG
+    - Renewal
+    - Is Renewal
+    procedure_refs:
+    - ATC-05
+    description: Renewal of an earlier record?
+  - name: agent_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - AGENT_ID
+    - Agent
+    - Agent Code
+    - CSP ID
+    - Employee Code
+    procedure_refs:
+    - DBR-06
+    - FBF-08
+    - FEF-10
+    - FSB-09
+    description: ID of the agent or employee who served the customer
+- name: Cash transactions
+  number: '8'
+  slug: cash_transactions
+  purpose: Liability servicing
+  name_variants:
+  - Cash withdrawal and deposit transactions
+  - Cash transactions
+  - AEPS transactions
+  - Micro ATM transactions
+  columns:
+  - name: transaction_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - TRANSACTION_ID
+    - Txn ID
+    - Transaction No
+    - Txn Ref
+    procedure_refs:
+    - ATC-06
+    - ATC-07
+    - CTT-03
+    - DBR-06
+    - DCI-01
+    - DCI-02
+    - DTL-02
+    - FBF-09
+    - FEF-05
+    - FEF-10
+    - FSB-09
+    description: Unique transaction number
+  - name: account_number_masked
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - ACCOUNT_NUMBER_MASKED
+    - Deposit Account
+    - Deposit Account No
+    - Account Number Masked
+    procedure_refs:
+    - ATC-07
+    - DCI-02
+    - FBF-08
+    - FBF-09
+    - FEF-05
+    - FSB-09
+    description: Deposit account number, masked the same way for every record
+  - name: transaction_date
+    data_type: Date
+    physical_type: DATE
+    required: Y
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - TRANSACTION_DATE
+    - Txn Date
+    - Date of Transaction
+    procedure_refs:
+    - ATC-06
+    - ATC-07
+    - CTT-03
+    - DCI-02
+    - DTL-02
+    - FBF-08
+    - FBF-09
+    - FEF-05
+    - FSB-09
+    description: Date of transaction
+  - name: transaction_time
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Time (HH:MM:SS, 24-hour)
+    aliases:
+    - TRANSACTION_TIME
+    - Txn Time
+    - Time
+    procedure_refs:
+    - DTL-02
+    - FBF-09
+    - FEF-05
+    description: Time of transaction
+  - name: transaction_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: 'Text: WITHDRAWAL / DEPOSIT'
+    allowed_values:
+    - WITHDRAWAL
+    - DEPOSIT
+    aliases:
+    - TRANSACTION_TYPE
+    - Txn Type
+    - Debit Credit
+    procedure_refs:
+    - ATC-06
+    - ATC-07
+    - DCI-03
+    - FBF-09
+    - FEF-05
+    - FSB-09
+    description: Type of transaction
+  - name: transaction_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: Y
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - TRANSACTION_AMOUNT
+    - Txn Amount
+    - Amount
+    procedure_refs:
+    - ATC-06
+    - ATC-07
+    - DCI-01
+    - DCI-02
+    - FBF-09
+    - FEF-05
+    - FSB-09
+    description: Amount withdrawn or deposited
+  - name: transaction_status
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: 'Text: SUCCESS / FAILED / REVERSED'
+    allowed_values:
+    - SUCCESS
+    - FAILED
+    - REVERSED
+    aliases:
+    - TRANSACTION_STATUS
+    - Txn Status
+    - Status
+    procedure_refs:
+    - ATC-06
+    - DCI-03
+    - FBF-09
+    - FEF-05
+    - FSB-09
+    description: Result
+  - name: agent_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - AGENT_ID
+    - Agent
+    - Agent Code
+    - CSP ID
+    - Employee Code
+    procedure_refs:
+    - ATC-07
+    - DBR-06
+    - DTL-02
+    - FBF-09
+    - FEF-05
+    - FEF-10
+    - FSB-09
+    description: ID of the agent or employee who served the customer
+- name: Insurance policies
+  number: '9'
+  slug: insurance
+  purpose: Insurance referral
+  name_variants:
+  - Insurance policies referred
+  - Insurance
+  - Policies
+  - Insurance referrals
+  columns:
+  - name: policy_number
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - POLICY_NUMBER
+    - Policy No
+    - Policy ID
+    - Certificate No
+    procedure_refs:
+    - ATC-08
+    - CTT-03
+    - DCI-01
+    - DCI-02
+    - FBF-10
+    - FEF-08
+    description: Unique policy number
+  - name: lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - LAN
+    - Loan Account No
+    - Loan Account Number
+    - Loan No
+    - Loan Number
+    - Loan ID
+    - Account No
+    procedure_refs:
+    - ATC-08
+    - CRC-01
+    - DBR-03
+    - FBF-10
+    - FEF-08
+    description: Loan account number
+  - name: customer_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_ID
+    - Customer No
+    - Customer Number
+    - Cust ID
+    - Client ID
+    - Member ID
+    - CIF
+    procedure_refs:
+    - CRC-01
+    - DBR-03
+    - FBF-10
+    description: Unique customer number
+  - name: insurance_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: Y
+    scope: A4A
+    pii: false
+    format: 'Text: CREDIT_SHIELD / HOSPICASH'
+    allowed_values:
+    - CREDIT_SHIELD
+    - HOSPICASH
+    aliases:
+    - INSURANCE_TYPE
+    - Policy Type
+    - Insurance Product
+    - Cover Type
+    procedure_refs:
+    - ATC-08
+    - DCI-03
+    description: Type of insurance
+  - name: insurance_date
+    data_type: Date
+    physical_type: DATE
+    required: Y
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - INSURANCE_DATE
+    - Policy Date
+    - Issue Date
+    - Policy Issue Date
+    procedure_refs:
+    - ATC-08
+    - CTT-03
+    - DBR-03
+    - DTL-01
+    - FBF-10
+    description: Date the policy was issued
+  - name: policy_cancellation_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - POLICY_CANCELLATION_DATE
+    - Cancellation Date
+    - Policy Cancelled On
+    procedure_refs:
+    - ATC-08
+    - DBR-03
+    - DTL-01
+    - FBF-10
+    - FEF-08
+    description: Date cancelled. Blank if active
+- name: Scheme enrolments
+  number: '10'
+  slug: scheme_enrolments
+  purpose: Scheme fee
+  name_variants:
+  - Government scheme enrolments
+  - Scheme enrolments
+  - APY PMSBY PMJJBY
+  - Government schemes
+  columns:
+  - name: enrolment_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - ENROLMENT_ID
+    - Enrollment ID
+    - Enrolment No
+    - Enrollment No
+    procedure_refs:
+    - ATC-10
+    - CTT-03
+    - DCI-01
+    - DCI-02
+    - FBF-10
+    description: Unique enrolment number
+  - name: customer_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_ID
+    - Customer No
+    - Customer Number
+    - Cust ID
+    - Client ID
+    - Member ID
+    - CIF
+    procedure_refs:
+    - CRC-01
+    - DBR-03
+    - FBF-10
+    description: Unique customer number
+  - name: account_number_masked
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: A4A
+    pii: false
+    format: Text
+    aliases:
+    - ACCOUNT_NUMBER_MASKED
+    - Deposit Account
+    - Deposit Account No
+    - Account Number Masked
+    procedure_refs:
+    - DCI-02
+    description: Deposit account number, masked the same way for every record
+  - name: scheme_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: 'Text: APY / PMSBY / PMJJBY'
+    allowed_values:
+    - APY
+    - PMSBY
+    - PMJJBY
+    aliases:
+    - SCHEME_TYPE
+    - Scheme Name
+    - Government Scheme
+    procedure_refs:
+    - ATC-10
+    - DBR-03
+    - DCI-02
+    - DCI-03
+    - FBF-10
+    description: Government scheme
+  - name: scheme_date
+    data_type: Date
+    physical_type: DATE
+    required: Y
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - SCHEME_DATE
+    - Enrolment Date
+    - Enrollment Date
+    procedure_refs:
+    - ATC-10
+    - CTT-03
+    - DBR-03
+    - FBF-10
+    description: Date of enrolment
+  - name: renewal_flag
+    data_type: Flag
+    physical_type: BOOLEAN
+    required: N
+    scope: A4A
+    pii: false
+    format: Y / N
+    aliases:
+    - RENEWAL_FLAG
+    - Renewal
+    - Is Renewal
+    procedure_refs:
+    - ATC-10
+    description: Renewal of an earlier record?
+  - name: reversal_flag
+    data_type: Flag
+    physical_type: BOOLEAN
+    required: N
+    scope: Both
+    pii: false
+    format: Y / N
+    aliases:
+    - REVERSAL_FLAG
+    - Reversed
+    - Reversal
+    - Is Reversed
+    procedure_refs:
+    - ATC-10
+    - DBR-03
+    - FBF-10
+    description: Entry later reversed?
+- name: Complaints registers
+  number: '11'
+  slug: complaints
+  purpose: Clawback
+  name_variants:
+  - Customer complaints register, from BFIL and separately from the Bank
+  - Complaints
+  - Complaint register
+  - Grievances
+  - Grievance register
+  columns:
+  - name: register_source
+    data_type: Code
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: 'Text: BFIL / BANK'
+    allowed_values:
+    - BFIL
+    - BANK
+    aliases:
+    - REGISTER_SOURCE
+    - Source
+    - Register
+    - Complaint Source
+    procedure_refs:
+    - ATC-11
+    - CRC-03
+    - DBR-04
+    - DCI-02
+    - FBF-12
+    - FEF-09
+    - FSB-11
+    description: Which register the row is from
+  - name: complaint_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - COMPLAINT_ID
+    - Complaint No
+    - Complaint Number
+    - Ticket ID
+    - Ticket No
+    procedure_refs:
+    - ATC-11
+    - CRC-03
+    - CTT-04
+    - DBR-04
+    - DBR-06
+    - DCI-01
+    - DCI-02
+    - FBF-12
+    - FEF-01
+    - FEF-03
+    - FEF-04
+    - FEF-05
+    - FEF-07
+    - FEF-08
+    - FEF-09
+    - FEF-10
+    - FSB-02
+    - FSB-11
+    description: Unique complaint number
+  - name: complaint_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - COMPLAINT_DATE
+    - Complaint Received On
+    - Date of Complaint
+    - Ticket Date
+    procedure_refs:
+    - ATC-11
+    - CRC-03
+    - CTT-04
+    - FBF-12
+    - FEF-01
+    - FEF-09
+    - FSB-11
+    description: Date received
+  - name: customer_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_ID
+    - Customer No
+    - Customer Number
+    - Cust ID
+    - Client ID
+    - Member ID
+    - CIF
+    procedure_refs:
+    - CRC-01
+    - CRC-03
+    - DBR-04
+    - FEF-03
+    - FEF-05
+    - FSB-11
+    description: Unique customer number
+  - name: lan
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - LAN
+    - Loan Account No
+    - Loan Account Number
+    - Loan No
+    - Loan Number
+    - Loan ID
+    - Account No
+    procedure_refs:
+    - CRC-01
+    - CRC-03
+    - DBR-04
+    - FEF-01
+    - FEF-04
+    - FEF-07
+    - FEF-08
+    - FSB-02
+    - FSB-11
+    description: Loan account number
+  - name: branch_code
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: A4B
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_CODE
+    - Branch Code
+    - Branch ID
+    - Br Code
+    - Sol ID
+    procedure_refs:
+    - FBF-12
+    - FEF-01
+    - FEF-09
+    description: Branch code
+  - name: complaint_type
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - COMPLAINT_TYPE
+    - Category
+    - Complaint Category
+    procedure_refs:
+    - CRC-03
+    - DBR-04
+    - FEF-01
+    - FEF-03
+    - FEF-09
+    - FSB-02
+    - FSB-11
+    description: Category of complaint
+  - name: complaint_description
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - COMPLAINT_DESCRIPTION
+    - Description
+    - Complaint Details
+    - Remarks
+    procedure_refs:
+    - DBR-04
+    - FEF-01
+    - FEF-04
+    - FEF-05
+    - FEF-07
+    - FEF-08
+    - FEF-09
+    - FSB-02
+    - FSB-11
+    description: What the customer reported
+  - name: employee_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - EMPLOYEE_ID
+    - Staff ID
+    - Employee Code Involved
+    procedure_refs:
+    - DBR-06
+    - FBF-12
+    - FEF-01
+    - FEF-04
+    - FEF-08
+    - FEF-09
+    - FEF-10
+    description: ID of the employee involved
+  - name: employee_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: true
+    format: Text
+    aliases:
+    - EMPLOYEE_NAME
+    - Staff Name
+    - Employee
+    procedure_refs:
+    - DBR-06
+    - FEF-01
+    - FEF-09
+    - FEF-10
+    description: Name of the employee involved
+  - name: complaint_closure_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: A4B
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - COMPLAINT_CLOSURE_DATE
+    - Closed On
+    - Resolution Date
+    procedure_refs:
+    - FBF-12
+    - FSB-11
+    description: Date closed. Blank if open
+  - name: upheld_flag
+    data_type: Flag
+    physical_type: BOOLEAN
+    required: N
+    scope: Both
+    pii: false
+    format: Y / N
+    aliases:
+    - UPHELD_FLAG
+    - Upheld
+    - Valid Complaint
+    procedure_refs:
+    - DBR-04
+    - FBF-12
+    - FEF-09
+    - FSB-11
+    description: Complaint found valid?
+- name: Fee ledger and invoices
+  number: GL
+  slug: fee_ledger
+  purpose: Booked fee
+  name_variants:
+  - Fee ledger
+  - BC fee ledger
+  - Monthly invoices
+  - Fee invoices
+  - GL
+  columns:
+  - name: entry_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - ENTRY_ID
+    procedure_refs:
+    - RFR-02
+    - CTT-01
+    - CTT-04
+    - FBF-13
+    description: Unique ledger entry or invoice line number.
+    origin: extension
+  - name: fee_month
+    data_type: Date
+    physical_type: DATE
+    required: Y
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - FEE_MONTH
+    procedure_refs:
+    - ATC-01
+    - RFR-02
+    - CTT-01
+    - CTT-03
+    - CTT-04
+    - FBF-13
+    description: Month-end of the month the fee is for.
+    origin: extension
+  - name: fee_code
+    data_type: Code
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: 'Text: F1 / F2 / F3 / F4 / F5 / F6 / F7 / F8 / F9'
+    allowed_values:
+    - F1
+    - F2
+    - F3
+    - F4
+    - F5
+    - F6
+    - F7
+    - F8
+    - F9
+    aliases:
+    - FEE_CODE
+    procedure_refs:
+    - RFR-02
+    - CTT-01
+    - FBF-13
+    description: Fee stream, as coded on the Fee Grid (F9 = complaint clawback, negative).
+    origin: extension
+  - name: entry_type
+    data_type: Code
+    physical_type: VARCHAR
+    required: Y
+    scope: Both
+    pii: false
+    format: 'Text: ESTIMATE / INVOICE / ADJUSTMENT / CREDIT_NOTE'
+    allowed_values:
+    - ESTIMATE
+    - INVOICE
+    - ADJUSTMENT
+    - CREDIT_NOTE
+    aliases:
+    - ENTRY_TYPE
+    procedure_refs:
+    - CTT-04
+    - FBF-13
+    description: ESTIMATE = BFIL's first estimate (not booked); INVOICE, ADJUSTMENT and CREDIT_NOTE together
+      are the booked fee.
+    origin: extension
+  - name: entry_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - ENTRY_DATE
+    procedure_refs:
+    - CTT-03
+    - FBF-13
+    description: Date the entry was posted or the invoice raised.
+    origin: extension
+  - name: fee_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: Y
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - FEE_AMOUNT
+    procedure_refs:
+    - RFR-02
+    - CTT-01
+    - CTT-04
+    - FBF-13
+    description: Fee amount excluding GST. Credit notes and clawback are negative.
+    origin: extension
+- name: Bank control totals
+  number: CT
+  slug: control_totals
+  purpose: Data completeness
+  name_variants:
+  - Control totals
+  - System control totals
+  - Bank system totals
+  columns:
+  - name: report_no
+    data_type: Text
+    physical_type: VARCHAR
+    required: Key
+    scope: Both
+    pii: false
+    format: Text
+    aliases:
+    - REPORT_NO
+    procedure_refs:
+    - DCI-01
+    description: Report number from the 11-report list (1 to 11).
+    origin: extension
+  - name: report_month
+    data_type: Date
+    physical_type: DATE
+    required: Key
+    scope: Both
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - REPORT_MONTH
+    - Month End
+    - Month End Date
+    - As On Date
+    - As On
+    - Report Date
+    - Month
+    procedure_refs:
+    - DCI-01
+    description: Month-end the totals relate to.
+    origin: extension
+  - name: record_count
+    data_type: Integer
+    physical_type: BIGINT
+    required: Y
+    scope: Both
+    pii: false
+    format: Whole number
+    aliases:
+    - RECORD_COUNT
+    procedure_refs:
+    - DCI-01
+    description: Number of records in the Bank's system for the report and month.
+    origin: extension
+  - name: amount_total
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: Both
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - AMOUNT_TOTAL
+    procedure_refs:
+    - DCI-01
+    description: Total of the report's main amount column in the Bank's system.
+    origin: extension

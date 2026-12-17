@@ -1,0 +1,89 @@
+# BFIL - revised BC fee structure, effective 1 January 2026 (BC Commission Grids, sheet A1B).
+# Every rate is in percent (6.75 = 6.75%) and every amount in rupees.
+# Agree each rate to the signed BC agreement before testing. The "assumptions" are the
+# contract points the A4A program asks the team to confirm; the recomputation follows them.
+effective_from: 2026-01-01
+
+streams:
+  F1: {name: MFI & BMS AUM fee, component: All loan products (MFI and BMS), table: I}
+  F2: {name: 90+DPD collection fee, component: Additional fee for collections, table: II}
+  F3: {name: BSS AUM fee, component: BSS, table: I}
+  F4: {name: Share of LPF & charges, component: Fee income on assets (all loan products)}
+  F5: {name: Liability sourcing & servicing, component: Sourcing and servicing of liabilities, table: III, IV}
+  F6: {name: Insurance referral, component: Referral fee on insurance, table: V}
+  F7: {name: Other loan products, component: Other loan products (excluding MFI, BMS, BSS)}
+  F8: {name: Government schemes, component: Government schemes (APY, PMSBY, PMJJBY), table: VI}
+  F9: {name: Complaint clawback, component: Clawback / penalty, table: VII}
+
+# Base fee, % per annum of average monthly Standard AUM.
+base_rate_pct:
+  MFI: 6.75
+  BMS: 6.75
+  BSS: 8.00
+  # F7: 8% to 10% for products launched from 1 Jan 2026; the approved rate per product is
+  # an engagement setting (other_product_rate_pct), this is the default.
+  OTHER: 9.00
+other_product_rate_range_pct: [8.00, 10.00]
+other_product_launch_from: 2026-01-01
+
+# Table I - performance fee by tranche 90+DPD % to disbursement (% per annum of the
+# tranche's average Standard AUM). Nil at 5% and above (assumption 1).
+performance_slabs:
+  - {below_pct: 1.0, fee_pct: 1.25}
+  - {below_pct: 2.0, fee_pct: 1.00}
+  - {below_pct: 3.0, fee_pct: 0.75}
+  - {below_pct: 4.0, fee_pct: 0.50}
+  - {below_pct: 5.0, fee_pct: 0.25}
+
+# Table II - % of 90+DPD collections, DPD frozen at the start of the month.
+collection_slabs:
+  - {dpd_from: 91, dpd_to: 180, fee_pct: 25}
+  - {dpd_from: 181, dpd_to: 360, fee_pct: 30}
+  - {dpd_from: 361, dpd_to: 100000, fee_pct: 35}
+# Agency onboarded by the Bank: 10% replaces the slab rate (assumption 2).
+bank_agency_fee_pct: 10
+
+# F4: 50% of the charges the Bank keeps (net of waivers and refunds, excluding GST).
+charges_share_pct: 50
+
+# Table III - per account opened (FD: 0.5% of the deposit, at most 100).
+account_fee:
+  CA: 100
+  SA: 25
+  RD: 10
+fd_fee_pct: 0.5
+fd_fee_cap: 100
+
+# Table IV - per successful cash withdrawal or deposit.
+transaction_fee_pct: 0.4
+transaction_fee_min: 5
+transaction_fee_max: 20
+
+# Table V - per policy referred.
+insurance_fee:
+  CREDIT_SHIELD: 75
+  HOSPICASH: 75
+
+# Table VI - per enrolment (PMJJBY by month of enrolment).
+scheme_fee:
+  APY: 75
+  PMSBY: 2
+pmjjby_fee_by_month: {6: 41, 7: 41, 8: 41, 9: 33, 10: 33, 11: 33, 12: 22, 1: 22, 2: 22, 3: 11, 4: 11, 5: 11}
+
+# Table VII - % of the quarter's total fees deducted, by complaints % of customers at the
+# start of the quarter (including the write-off pool). Deducted in the month after the
+# quarter end (assumption 3: the quarter's fees).
+clawback_slabs:
+  - {above_pct: 1.00, deduction_pct: 1.00}
+  - {above_pct: 0.75, deduction_pct: 0.75}
+  - {above_pct: 0.50, deduction_pct: 0.50}
+  - {above_pct: 0.25, deduction_pct: 0.25}
+
+assumptions:
+  - Performance fee (Table I) is per annum and nil at 5% 90+DPD and above.
+  - Bank-onboarded agency - the 10% replaces the 25% to 35%.
+  - Clawback "total fees" are the quarter's fees.
+  - Standard AUM = DPD 0 to 90, not written off; average of opening and closing.
+  - Tranche = one calendar month of disbursement (per product).
+  - Insurance fee is reversed if the policy is cancelled in the free-look period.
+free_look_days: 30

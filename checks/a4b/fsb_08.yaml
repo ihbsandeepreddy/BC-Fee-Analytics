@@ -1,0 +1,54 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FSB-08
+source_sheet: A4B
+source_row: 30
+group: B. BC fraud to support the Bank
+group_code: FSB
+fee_tests:
+- Bank's books (NPA, income, deposits)
+- F4 Share of LPF & charges
+risk: Fee and charge income is booked for the Bank with no basis (₹172.58 crore misbooked fee
+  income, found May 2025).
+title: Bank fee income with no basis
+procedure: '1. Charge types not in the Bank''s schedule of charges.
+
+  2. Charges on closed loans or loans never disbursed.
+
+  3. Charges booked in the last month of a quarter and waived or refunded in the next.
+
+  Flag if: any of the above; LPF % of disbursement out of line with the product.'
+flag_if: any of the above; LPF % of disbursement out of line with the product.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+- number: '6'
+  name: LPF and other charges
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  Disbursement register:
+  - lan
+  - product_type
+  - disbursement_date
+  - disbursement_amount
+  LPF and other charges:
+  - lan
+  - charge_type
+  - charge_date
+  - charge_amount
+  - waiver_amount
+  - refund_amount
+data_source_raw: Portfolio file, Disbursement register, LPF and other charges
+assertions:
+- Occurrence
+- Fraud reporting (Sec 143(12))
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fsb_08.sql
+  status: implemented

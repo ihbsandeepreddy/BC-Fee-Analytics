@@ -1,0 +1,71 @@
+# Reports the app needs beyond the 11-report data list. Hand-kept; `bcfee dictionary build`
+# appends them to the dictionary after the 11 reports (origin: extension).
+#
+# GL: the A4A / A4B programs use "[GL] Fee ledger and monthly invoices (outside the 11
+# reports)" with "Booked fee by stream and month". Request it in this layout.
+# CT: DCI-01 agrees each report to control totals our team takes from the Bank's system.
+reports:
+  - name: Fee ledger and invoices
+    number: GL
+    slug: fee_ledger
+    purpose: Booked fee
+    name_variants: [Fee ledger, BC fee ledger, Monthly invoices, Fee invoices, GL]
+    columns:
+      - name: ENTRY_ID
+        format: Text
+        required: Key
+        description: Unique ledger entry or invoice line number.
+        procedure_refs: [RFR-02, CTT-01, CTT-04, FBF-13]
+      - name: FEE_MONTH
+        format: Date (DD-MM-YYYY)
+        required: Y
+        description: Month-end of the month the fee is for.
+        procedure_refs: [ATC-01, RFR-02, CTT-01, CTT-03, CTT-04, FBF-13]
+      - name: FEE_CODE
+        format: "Text: F1 / F2 / F3 / F4 / F5 / F6 / F7 / F8 / F9"
+        required: Y
+        description: Fee stream, as coded on the Fee Grid (F9 = complaint clawback, negative).
+        procedure_refs: [RFR-02, CTT-01, FBF-13]
+      - name: ENTRY_TYPE
+        format: "Text: ESTIMATE / INVOICE / ADJUSTMENT / CREDIT_NOTE"
+        required: Y
+        description: >-
+          ESTIMATE = BFIL's first estimate (not booked); INVOICE, ADJUSTMENT and CREDIT_NOTE
+          together are the booked fee.
+        procedure_refs: [CTT-04, FBF-13]
+      - name: ENTRY_DATE
+        format: Date (DD-MM-YYYY)
+        required: N
+        description: Date the entry was posted or the invoice raised.
+        procedure_refs: [CTT-03, FBF-13]
+      - name: FEE_AMOUNT
+        format: Number, 2 decimals (₹)
+        required: Y
+        description: Fee amount excluding GST. Credit notes and clawback are negative.
+        procedure_refs: [RFR-02, CTT-01, CTT-04, FBF-13]
+  - name: Bank control totals
+    number: CT
+    slug: control_totals
+    purpose: Data completeness
+    name_variants: [Control totals, System control totals, Bank system totals]
+    columns:
+      - name: REPORT_NO
+        format: Text
+        required: Key
+        description: Report number from the 11-report list (1 to 11).
+        procedure_refs: [DCI-01]
+      - name: REPORT_MONTH
+        format: Date (DD-MM-YYYY)
+        required: Key
+        description: Month-end the totals relate to.
+        procedure_refs: [DCI-01]
+      - name: RECORD_COUNT
+        format: Whole number
+        required: Y
+        description: Number of records in the Bank's system for the report and month.
+        procedure_refs: [DCI-01]
+      - name: AMOUNT_TOTAL
+        format: Number, 2 decimals (₹)
+        required: N
+        description: Total of the report's main amount column in the Bank's system.
+        procedure_refs: [DCI-01]

@@ -1,0 +1,257 @@
+"""The auditor's workflow as plain functions, for the dashboards and scripts.
+
+Everything the command line does, without the ``bcfee`` executable: create or open an
+engagement in a workspace folder, check the engagement's PII key, load client files (from
+uploads or a folder), confirm header mappings and rebuild Silver, and list exports.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import tempfile
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+import yaml
+
+from bcfee.dictionary import load_dictionary
+from bcfee.intake import ingest_file, restandardise
+from bcfee.intake.mapping import read_confirmed
+from bcfee.intake.readers import CSV_SUFFIXES, XLSX_SUFFIXES
+from bcfee.intake.standardise import make_token
+from bcfee.storage import Engagement, Manifest
+from bcfee.storage.manifest import LoadRecord
+
+SUPPORTED_SUFFIXES = CSV_SUFFIXES | XLSX_SUFFIXES
+KEY_CHECK_FILE = "pii_key_check.txt"
+_KEY_CHECK_VALUE = "bcfee-engagement-key-check"
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$")
+
+
+def default_workspace() -> Path:
+    """``BCFEE_HOME`` if set, else ``~/Lekha/bc-fee-engagements``."""
+    env = os.environ.get("BCFEE_HOME")
+    return Path(env).expanduser() if env else Path.home() / "Lekha" / "bc-fee-engagements"
+
+
+def list_engagements(workspace: str | Path) -> list[Path]:
+    """Engagement folders (those with a manifest or the layer folders) in a workspace."""
+    ws = Path(workspace).expanduser()
+    if not ws.is_dir():
+        return []
+    return sorted(
+        p
+        for p in ws.iterdir()
+        if p.is_dir() and ((p / "manifest.json").exists() or (p / "landing").is_dir())
+    )
+
+
+def create_engagement(workspace: str | Path, name: str) -> Engagement:
+    """Create (or open) ``<workspace>/<name>``. Names: letters, digits, space, ``_ . -``."""
+    name = name.strip()
+    if not _NAME.match(name):
+        raise ValueError(
+            "use letters, digits, spaces, '_', '.' or '-' (up to 80), starting with a letter "
+            "or digit"
+        )
+    e = Engagement.create(Path(workspace).expanduser() / name)
+    m = Manifest.read(e)
+    if not e.manifest_path.exists():
+        m.write(e)
+    return e
+
+
+def key_bytes(text: str) -> bytes:
+    """The PII key as typed: hex if it parses as hex, else the UTF-8 text."""
+    text = text.strip()
+    try:
+        return bytes.fromhex(text)
+    except ValueError:
+        return text.encode("utf-8")
+
+
+def check_pii_key(e: Engagement, key: bytes) -> bool:
+    """True if ``key`` is this engagement's key. The first key used is remembered as a
+    keyed check value (the key itself is never stored), so a typo in a later session is
+    caught before it tokenises data with a different key."""
+    path = e.root / KEY_CHECK_FILE
+    check = make_token(key, _KEY_CHECK_VALUE)
+    if not path.exists():
+        path.write_text(check + "\n", encoding="utf-8")
+        return True
+    return path.read_text(encoding="utf-8").strip() == check
+
+
+def key_status(e: Engagement, key: bytes | None) -> str:
+    """``none`` (no key typed), ``new`` (engagement has no key yet), ``match`` or ``mismatch``.
+    Reads only; :func:`check_pii_key` records the first key."""
+    if not key:
+        return "none"
+    path = e.root / KEY_CHECK_FILE
+    if not path.exists():
+        return "new"
+    ok = path.read_text(encoding="utf-8").strip() == make_token(key, _KEY_CHECK_VALUE)
+    return "match" if ok else "mismatch"
+
+
+@dataclass
+class LoadOutcome:
+    file: str
+    record: LoadRecord | None = None
+    error: str | None = None
+    candidates: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return self.record is not None
+
+
+def _ingest_one(e, path: Path, as_on_date, report, sheet, header_row, key, force) -> LoadOutcome:
+    from bcfee.intake import DetectionError
+
+    try:
+        rec = ingest_file(
+            e,
+            path,
+            as_on_date,
+            report=report or None,
+            sheet=sheet or None,
+            header_row=header_row or None,
+            pii_key=key,
+            force=force,
+        )
+        return LoadOutcome(path.name, rec)
+    except DetectionError as exc:
+        cands = [str(c[0]) for c in (exc.args[1] if len(exc.args) > 1 else [])]
+        return LoadOutcome(path.name, error=str(exc.args[0]), candidates=cands)
+    except Exception as exc:  # noqa: BLE001 - shown to the auditor per file
+        return LoadOutcome(path.name, error=f"{type(exc).__name__}: {exc}")
+
+
+def ingest_uploads(
+    e: Engagement,
+    files: list[tuple[str, bytes]],
+    as_on_date: date,
+    *,
+    report: str | None = None,
+    sheet: str | None = None,
+    header_row: int | None = None,
+    pii_key: bytes | None = None,
+    force: bool = False,
+) -> list[LoadOutcome]:
+    """Load uploaded files (name, bytes). They are written to a temporary folder under
+    their own names (detection uses the name), loaded, and the temporary copy is removed;
+    the engagement keeps its own copy in Landing."""
+    out = []
+    tmp = Path(tempfile.mkdtemp(prefix="bcfee-upload-"))
+    try:
+        for name, data in files:
+            p = tmp / Path(name).name
+            p.write_bytes(data)
+            out.append(_ingest_one(e, p, as_on_date, report, sheet, header_row, pii_key, force))
+            p.unlink(missing_ok=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
+def folder_files(folder: str | Path) -> list[Path]:
+    """Supported client files directly inside ``folder`` (not recursive)."""
+    f = Path(folder).expanduser()
+    if not f.is_dir():
+        return []
+    return sorted(
+        p
+        for p in f.iterdir()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES and not p.name.startswith("~$")
+    )
+
+
+def ingest_paths(
+    e: Engagement,
+    paths: list[Path],
+    as_on_date: date,
+    *,
+    report: str | None = None,
+    sheet: str | None = None,
+    header_row: int | None = None,
+    pii_key: bytes | None = None,
+    force: bool = False,
+) -> list[LoadOutcome]:
+    return [
+        _ingest_one(e, Path(p), as_on_date, report, sheet, header_row, pii_key, force)
+        for p in paths
+    ]
+
+
+def confirm_mappings(
+    e: Engagement,
+    report_slug: str,
+    updates: dict[str, str | None],
+    pii_key: bytes | None = None,
+) -> list[LoadRecord]:
+    """Add ``header -> standard name`` (``None`` = ignore) to the report's confirmed
+    mappings and rebuild Silver for every current load of that report."""
+    spec = load_dictionary().report(report_slug)
+    for h, std in updates.items():
+        if std is not None and not spec.has_column(std):
+            raise ValueError(f"{std!r} is not a {spec.name} column (header {h!r})")
+    path = e.mapping_path(report_slug)
+    doc = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    confirmed = read_confirmed(path)
+    confirmed.update(updates)
+    pending = {k: v for k, v in (doc.get("pending") or {}).items() if k not in confirmed}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "# Header mapping for this report (confirmed in the dashboards or by hand).\n"
+        + yaml.safe_dump(
+            {"report": report_slug, "confirmed": confirmed, "pending": pending},
+            sort_keys=False,
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    loads = [r for r in Manifest.read(e).current_loads() if r.report == report_slug]
+    return [restandardise(e, r.load_id, pii_key=pii_key) for r in loads]
+
+
+def list_exports(e: Engagement) -> list[Path]:
+    """Every exported file (Excel, PDF), newest first."""
+    d = e.root / "exports"
+    if not d.is_dir():
+        return []
+    files = [p for p in d.glob("run_id=*/*") if p.suffix.lower() in (".xlsx", ".pdf")]
+    return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def run_demo(
+    workspace: str | Path,
+    name: str = "demo",
+    loans: int = 2000,
+    seed: int = 2027,
+    progress=None,
+):
+    """Generate a synthetic BC book (no client data) beside the engagement, load it, set the
+    demo threshold, run the A4A and A4B tests and return ``(engagement, run summary)``."""
+    from bcfee import settings
+    from bcfee.checks import run_checks
+    from bcfee.checks.golden import ingest_synthetic
+    from bcfee.synthetic import Config, generate
+
+    def say(msg):
+        if progress:
+            progress(msg)
+
+    e = create_engagement(workspace, name)
+    book = e.root.parent / f"{e.root.name}-synthetic-book"
+    say(f"Generating a synthetic book of {loans:,} loans")
+    generate(Config(loans, seed, True), book)
+    say("Loading the 11 synthetic reports, the fee ledger and control totals")
+    ingest_synthetic(book, e, b"synthetic-demo-key")
+    settings.write(e, {**settings.read(e), "client": "Synthetic BC (demo)", "threshold": 25000})
+    say("Running the A4A and A4B tests")
+    s = run_checks(e, sheets=("a4a", "a4b"))
+    return e, s

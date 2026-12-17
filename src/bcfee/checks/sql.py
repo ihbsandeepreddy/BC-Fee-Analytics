@@ -1,0 +1,277 @@
+"""SQL toolkit for check implementations.
+
+**Output contract.** A check query returns one row per exception. Only ``entity_id`` is
+required; these columns are recognised by name and everything else goes into ``details``
+(JSON):
+
+======================  ===========================================================
+``entity_id``           the LAN, receipt, customer, report, ``product|date`` ...
+``entity_type``         defaults to the spec's ``entity``
+``severity``            High / Medium / Low; else the severity rules, else Medium
+``amount_at_risk``      defaults to the spec's ``amount_at_risk`` column if returned
+``expected``/``actual`` any type, stored as text
+``difference``          numeric
+``as_on_date``          tape the exception relates to
+``source_report``       report slug; defaults to the first required report
+``source_load_id``      ``_load_id`` of the row, for drill-down
+``source_row_no``       ``_row_no`` of the row
+``reason``              short text of why the row is an exception (kept in details)
+======================  ===========================================================
+
+**Header directives** (comment lines anywhere in the file)::
+
+    -- requires: loan_master, ead          report slugs that must be received
+    -- population: SELECT count(*) FROM v_loan
+    -- param tolerance_abs = 1             implementation default when the spec has none
+    -- severity high = amount_at_risk >= 1000000
+
+**Placeholders.** ``{{name}}`` is replaced by a SQL literal of a parameter or a context
+value: ``period_start``, ``period_end``, ``as_on_date`` (latest tape), ``prev_tape``.
+
+**Placeholders** also include the engagement settings (``settings.yaml`` in the
+engagement folder, see :mod:`bcfee.settings`): ``threshold`` (rupees), ``fy_start``,
+``fy_end``, ``holidays``.
+
+**Helper views** created for every run (see :func:`install`). Months are month-end dates.
+
+* ``v_portfolio``  Portfolio file with ``month`` (REPORT_MONTH, else the load's period end)
+  and ``is_standard`` (DPD 0 to 90 and not written off)
+* ``v_months`` / ``v_tapes``  every portfolio month with the previous one
+* ``v_customer``   Customer Master, latest row per customer; ``v_customer_m`` all months
+* ``v_disb``       one row per disbursed LAN: register first, portfolio as fallback, with
+  ``tranche`` (month of disbursement) and ``product_type``
+* ``v_coll``       collections with ``month`` and ``is_reversed``
+* ``v_events``     write-off / restructure / reschedule / transfer events with ``month``
+* ``v_complaints`` complaints with ``quarter`` (quarter start)
+* ``v_std_aum``    month x product: opening, closing and average Standard AUM
+* ``v_tranche``    month x tranche: 90+DPD POS, disbursed amount, 90+DPD %, slab, average
+  Standard AUM
+* ``v_fee_recomputed``  month x fee code (F1 to F9): our recomputed fee from the reports
+* ``v_fee_booked``      month x fee code: booked fee (ledger, excluding ESTIMATE lines)
+* ``v_fee_compare``     the two side by side with the difference (booked - recomputed)
+* ``v_run_exceptions``  exceptions of the checks already run in this run (see engine)
+
+**Macros**: the fee grid (:mod:`bcfee.feegrid`), plus ``days(a, b)``, ``mdiff(a, b)``,
+``month_end(d)``, ``q_start(d)``, ``yn(flag)`` (NULL flag = false).
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+import duckdb
+
+from bcfee.feegrid import macros_sql
+from bcfee.types import sql_str
+
+_PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+
+
+def literal(v: Any) -> str:
+    """A Python value as a DuckDB SQL literal."""
+    if v is None:
+        return "NULL"
+    if isinstance(v, bool):
+        return "TRUE" if v else "FALSE"
+    if isinstance(v, int | float | Decimal):
+        return repr(v) if not isinstance(v, Decimal) else str(v)
+    if isinstance(v, datetime):
+        return f"TIMESTAMP {sql_str(v.isoformat(sep=' '))}"
+    if isinstance(v, date):
+        return f"DATE {sql_str(v.isoformat())}"
+    if isinstance(v, list | tuple):
+        return "[" + ", ".join(literal(x) for x in v) + "]"
+    if isinstance(v, dict):
+        items = ", ".join(f"{sql_str(str(k))}: {literal(x)}" for k, x in v.items())
+        return "MAP {" + items + "}"
+    return sql_str(str(v))
+
+
+def render(sql: str, values: dict[str, Any]) -> str:
+    """Replace ``{{name}}`` placeholders; an unknown name is an error."""
+
+    def sub(m: re.Match) -> str:
+        name = m.group(1)
+        if name not in values:
+            raise KeyError(f"unknown placeholder {{{{{name}}}}}")
+        return literal(values[name])
+
+    return _PLACEHOLDER.sub(sub, sql)
+
+
+_VIEWS = """
+CREATE OR REPLACE TEMP MACRO days(a, b) AS date_diff('day', a, b);
+CREATE OR REPLACE TEMP MACRO mdiff(a, b) AS (year(b) - year(a)) * 12 + month(b) - month(a);
+CREATE OR REPLACE TEMP MACRO month_end(d) AS last_day(d);
+CREATE OR REPLACE TEMP MACRO q_start(d) AS date_trunc('quarter', d)::DATE;
+CREATE OR REPLACE TEMP MACRO yn(f) AS coalesce(f, FALSE);
+CREATE OR REPLACE TEMP VIEW v_portfolio AS
+  SELECT *, last_day(coalesce(report_month, _tape_date)) AS month,
+         (coalesce(dpd, 0) BETWEEN 0 AND 90 AND NOT coalesce(write_off_flag, FALSE)) AS is_standard
+  FROM silver_portfolio;
+CREATE OR REPLACE TEMP VIEW v_months AS
+  SELECT month, lag(month) OVER (ORDER BY month) AS prev_month
+  FROM (SELECT DISTINCT month FROM v_portfolio);
+CREATE OR REPLACE TEMP VIEW v_tapes AS SELECT month AS tape, prev_month AS prev_tape FROM v_months;
+CREATE OR REPLACE TEMP VIEW v_customer_m AS
+  SELECT *, last_day(coalesce(report_month, _tape_date)) AS month FROM silver_customer_master;
+CREATE OR REPLACE TEMP VIEW v_customer AS
+  SELECT * EXCLUDE (_rn) FROM (
+    SELECT *, row_number() OVER (PARTITION BY customer_id ORDER BY month DESC, _row_no) AS _rn
+    FROM v_customer_m WHERE customer_id IS NOT NULL) WHERE _rn = 1;
+CREATE OR REPLACE TEMP VIEW v_loan AS
+  SELECT * EXCLUDE (_rn) FROM (
+    SELECT *, row_number() OVER (PARTITION BY lan ORDER BY month DESC, _row_no) AS _rn
+    FROM v_portfolio WHERE lan IS NOT NULL) WHERE _rn = 1;
+CREATE OR REPLACE TEMP VIEW v_disb AS
+  WITH reg AS (
+    SELECT * EXCLUDE (_rn) FROM (
+      SELECT *, row_number() OVER (PARTITION BY lan ORDER BY _row_no) AS _rn
+      FROM silver_disbursements WHERE lan IS NOT NULL) WHERE _rn = 1),
+  pf AS (
+    SELECT lan, customer_id, branch_code, product_type, disbursement_date, disbursement_amount
+    FROM v_loan)
+  SELECT coalesce(reg.lan, pf.lan) AS lan,
+         coalesce(reg.customer_id, pf.customer_id) AS customer_id,
+         coalesce(reg.branch_code, pf.branch_code) AS branch_code,
+         coalesce(reg.product_type, pf.product_type) AS product_type,
+         coalesce(reg.disbursement_date, pf.disbursement_date) AS disbursement_date,
+         coalesce(reg.disbursement_amount, pf.disbursement_amount) AS disbursement_amount,
+         reg.disbursement_mode, reg.old_lan, reg.lan IS NOT NULL AS in_register,
+         last_day(coalesce(reg.disbursement_date, pf.disbursement_date)) AS tranche,
+         reg._row_no, reg._load_id
+  FROM reg FULL OUTER JOIN pf ON pf.lan = reg.lan;
+CREATE OR REPLACE TEMP VIEW v_coll AS
+  SELECT *, last_day(receipt_date) AS month, coalesce(reversal_flag, FALSE) AS is_reversed
+  FROM silver_collections;
+CREATE OR REPLACE TEMP VIEW v_events AS
+  SELECT *, last_day(event_date) AS month FROM silver_loan_events;
+CREATE OR REPLACE TEMP VIEW v_complaints AS
+  SELECT *, date_trunc('quarter', complaint_date)::DATE AS quarter FROM silver_complaints;
+CREATE OR REPLACE TEMP VIEW v_std_aum AS
+  WITH c AS (
+    SELECT month, coalesce(product_type, 'OTHER') AS product_type,
+           sum(CASE WHEN is_standard THEN closing_pos ELSE 0 END) AS closing_std,
+           sum(closing_pos) AS closing_total, count(*) AS loans
+    FROM v_portfolio GROUP BY ALL)
+  SELECT c.month, c.product_type, c.loans, c.closing_total,
+         coalesce(p.closing_std, c.closing_std) AS opening_std, c.closing_std,
+         (coalesce(p.closing_std, c.closing_std) + c.closing_std) / 2 AS avg_std,
+         day(c.month) AS days
+  FROM c JOIN v_months m ON m.month = c.month
+  LEFT JOIN c p ON p.month = m.prev_month AND p.product_type = c.product_type;
+CREATE OR REPLACE TEMP VIEW v_tranche AS
+  WITH t AS (
+    SELECT p.month, coalesce(p.product_type, d.product_type, 'OTHER') AS product_type,
+           d.tranche,
+           sum(CASE WHEN p.dpd > 90 THEN p.closing_pos ELSE 0 END) AS pos_90,
+           sum(CASE WHEN p.is_standard THEN p.closing_pos ELSE 0 END) AS closing_std
+    FROM v_portfolio p JOIN v_disb d ON d.lan = p.lan
+    WHERE d.tranche IS NOT NULL GROUP BY ALL),
+  amt AS (
+    SELECT coalesce(product_type, 'OTHER') AS product_type, tranche,
+           sum(disbursement_amount) AS disbursed, count(*) AS loans
+    FROM v_disb WHERE tranche IS NOT NULL GROUP BY ALL)
+  SELECT t.month, t.product_type, t.tranche, amt.loans, amt.disbursed, t.pos_90,
+         round(100.0 * t.pos_90 / nullif(amt.disbursed, 0), 4) AS dpd90_pct,
+         perf_slab(100.0 * t.pos_90 / nullif(amt.disbursed, 0)) AS slab,
+         perf_fee_pct(100.0 * t.pos_90 / nullif(amt.disbursed, 0)) AS perf_pct,
+         coalesce(p.closing_std, t.closing_std) AS opening_std, t.closing_std,
+         (coalesce(p.closing_std, t.closing_std) + t.closing_std) / 2 AS avg_std,
+         day(t.month) AS days
+  FROM t JOIN amt USING (product_type, tranche)
+  JOIN v_months m ON m.month = t.month
+  LEFT JOIN t p ON p.month = m.prev_month AND p.product_type = t.product_type
+    AND p.tranche = t.tranche;
+CREATE OR REPLACE TEMP VIEW v_complaint_rate AS
+  WITH c AS (
+    SELECT quarter, count(DISTINCT coalesce(customer_id, '') || '|' || coalesce(lan, '') || '|'
+                          || coalesce(CAST(complaint_date AS VARCHAR), complaint_id)) AS complaints
+    FROM v_complaints WHERE quarter IS NOT NULL GROUP BY ALL),
+  base AS (
+    SELECT month, count(DISTINCT customer_id) AS customers
+    FROM v_customer_m WHERE coalesce(customer_status, 'ACTIVE') <> 'CLOSED' GROUP BY ALL)
+  SELECT c.quarter, c.complaints, b.customers,
+         round(100.0 * c.complaints / nullif(b.customers, 0), 4) AS complaints_pct,
+         clawback_slab(100.0 * c.complaints / nullif(b.customers, 0)) AS slab,
+         clawback_pct(100.0 * c.complaints / nullif(b.customers, 0)) AS deduction_pct
+  FROM c LEFT JOIN base b ON b.month = c.quarter - INTERVAL 1 DAY;
+CREATE OR REPLACE TEMP VIEW v_fee_recomputed AS
+  WITH base AS (
+    SELECT month AS fee_month,
+           CASE WHEN product_type IN ('MFI', 'BMS') THEN 'F1' WHEN product_type = 'BSS' THEN 'F3'
+                ELSE 'F7' END AS fee_code,
+           sum(avg_std * base_rate_pct(product_type) / 100 * days / 365) AS fee
+    FROM v_std_aum GROUP BY ALL),
+  perf AS (
+    SELECT month AS fee_month,
+           CASE WHEN product_type IN ('MFI', 'BMS') THEN 'F1' ELSE 'F3' END AS fee_code,
+           sum(avg_std * perf_pct / 100 * days / 365) AS fee
+    FROM v_tranche WHERE product_type IN ('MFI', 'BMS', 'BSS') GROUP BY ALL),
+  coll AS (
+    SELECT month AS fee_month, 'F2' AS fee_code,
+           sum(collection_amount * coll_fee_pct(dpd_month_start, collected_by) / 100) AS fee
+    FROM v_coll WHERE NOT is_reversed AND dpd_month_start > 90 GROUP BY ALL),
+  chg AS (
+    SELECT last_day(charge_date) AS fee_month, 'F4' AS fee_code,
+           sum((coalesce(charge_amount, 0) - coalesce(waiver_amount, 0)
+                - coalesce(refund_amount, 0)) * charges_share_pct() / 100) AS fee
+    FROM silver_charges GROUP BY ALL),
+  liab AS (
+    SELECT last_day(account_opening_date) AS fee_month, 'F5' AS fee_code,
+           sum(account_fee(account_type, opening_amount)) AS fee
+    FROM silver_accounts_opened WHERE NOT coalesce(renewal_flag, FALSE) GROUP BY ALL
+    UNION ALL
+    SELECT last_day(transaction_date), 'F5', sum(txn_fee(transaction_amount))
+    FROM silver_cash_transactions WHERE transaction_status = 'SUCCESS' GROUP BY ALL),
+  ins AS (
+    SELECT last_day(insurance_date) AS fee_month, 'F6' AS fee_code,
+           sum(insurance_fee(insurance_type)) AS fee
+    FROM silver_insurance
+    WHERE policy_cancellation_date IS NULL
+       OR date_diff('day', insurance_date, policy_cancellation_date) > free_look_days()
+    GROUP BY ALL),
+  sch AS (
+    SELECT last_day(scheme_date) AS fee_month, 'F8' AS fee_code,
+           sum(scheme_fee(scheme_type, scheme_date)) AS fee
+    FROM silver_scheme_enrolments
+    WHERE NOT coalesce(renewal_flag, FALSE) AND NOT coalesce(reversal_flag, FALSE)
+    GROUP BY ALL),
+  pre AS (
+    SELECT * FROM base UNION ALL SELECT * FROM perf UNION ALL SELECT * FROM coll
+    UNION ALL SELECT * FROM chg UNION ALL SELECT * FROM liab UNION ALL SELECT * FROM ins
+    UNION ALL SELECT * FROM sch),
+  q AS (
+    SELECT date_trunc('quarter', fee_month)::DATE AS quarter, sum(fee) AS fees
+    FROM pre GROUP BY ALL),
+  claw AS (
+    SELECT last_day(q.quarter + INTERVAL 3 MONTH) AS fee_month, 'F9' AS fee_code,
+           -1 * q.fees * clawback_pct(c.complaints_pct) / 100 AS fee
+    FROM q JOIN v_complaint_rate c ON c.quarter = q.quarter)
+  SELECT fee_month, fee_code, CAST(sum(fee) AS DECIMAL(18,2)) AS recomputed_fee
+  FROM (SELECT * FROM pre UNION ALL SELECT * FROM claw)
+  WHERE fee_month IS NOT NULL GROUP BY ALL;
+CREATE OR REPLACE TEMP VIEW v_fee_booked AS
+  SELECT last_day(fee_month) AS fee_month, fee_code,
+         CAST(sum(fee_amount) AS DECIMAL(18,2)) AS booked_fee
+  FROM silver_fee_ledger WHERE coalesce(entry_type, 'INVOICE') <> 'ESTIMATE'
+  GROUP BY ALL;
+CREATE OR REPLACE TEMP VIEW v_fee_compare AS
+  SELECT coalesce(r.fee_month, b.fee_month) AS fee_month,
+         coalesce(r.fee_code, b.fee_code) AS fee_code,
+         r.recomputed_fee, b.booked_fee,
+         CAST(coalesce(b.booked_fee, 0) - coalesce(r.recomputed_fee, 0) AS DECIMAL(18,2))
+           AS difference
+  FROM v_fee_recomputed r FULL OUTER JOIN v_fee_booked b
+    ON b.fee_month = r.fee_month AND b.fee_code = r.fee_code;
+"""
+
+
+def install(con: duckdb.DuckDBPyConnection) -> None:
+    """Create the fee-grid macros, the helper views and macros on a catalog connection."""
+    for stmt in [*macros_sql(), *_VIEWS.split(";")]:
+        if stmt.strip():
+            con.execute(stmt).fetchall()

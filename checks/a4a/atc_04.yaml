@@ -1,0 +1,55 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-04
+source_sheet: A4A
+source_row: 23
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F4 Share of LPF & charges
+risk: BFIL claims 50% of charges the Bank did not keep (waived, refunded, or GST).
+title: Share of LPF and other charges
+procedure: '1. Net charge = CHARGE_AMOUNT - WAIVER_AMOUNT - REFUND_AMOUNT (exclude GST).
+
+  2. Fee = 50% of net charge, by month.
+
+  3. Work out LPF as % of DISBURSEMENT_AMOUNT by product; it should be steady.
+
+  Flag if: difference above the threshold; LPF % varies within a product; charge types the contract
+  does not name.'
+flag_if: difference above the threshold; LPF % varies within a product; charge types the contract
+  does not name.
+reports:
+- number: '3'
+  name: Disbursement register
+- number: '6'
+  name: LPF and other charges
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Disbursement register:
+  - lan
+  - product_type
+  - disbursement_amount
+  LPF and other charges:
+  - lan
+  - charge_type
+  - charge_date
+  - charge_amount
+  - gst_amount
+  - waiver_amount
+  - refund_amount
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Disbursement register, LPF and other charges, Fee ledger and invoices
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_04.sql
+  status: implemented

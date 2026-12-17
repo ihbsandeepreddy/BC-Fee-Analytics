@@ -1,0 +1,223 @@
+"""Intake entry points: land a client file, write Bronze, standardise to Silver.
+
+:func:`ingest_file` is the single call the CLI, UI and tests use. It is idempotent: loading
+the same bytes again for the same report and date returns the existing load unless
+``force=True``. Loading a different file for the same report and date supersedes the
+earlier load (its files stay on disk; the manifest and catalog stop reading them).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import stat
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import duckdb
+import pyarrow as pa
+
+from bcfee.dictionary import Dictionary, ReportSpec, load_dictionary
+from bcfee.intake.detect import detect_report
+from bcfee.intake.mapping import (
+    loaded_columns,
+    map_headers,
+    read_confirmed,
+    write_mapping_file,
+)
+from bcfee.intake.readers import read_file
+from bcfee.intake.standardise import standardise
+from bcfee.schemas.lineage import LINEAGE_COLUMNS
+from bcfee.storage.catalog import refresh_catalog
+from bcfee.storage.engagement import Engagement
+from bcfee.storage.manifest import LoadRecord, Manifest
+from bcfee.storage.parquet import write_query
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def pii_key_from_env() -> bytes | None:
+    """The engagement PII key from ``BCFEE_PII_KEY`` (hex, or any text), if set."""
+    raw = os.environ.get("BCFEE_PII_KEY")
+    if not raw:
+        return None
+    try:
+        return bytes.fromhex(raw)
+    except ValueError:
+        return raw.encode("utf-8")
+
+
+def _land(e: Engagement, src: Path, report: str, as_on_date: date, sha: str) -> Path:
+    dest = e.partition_dir("landing", report, as_on_date) / f"{sha[:12]}_{src.name}"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        shutil.copy2(src, dest)
+        dest.chmod(stat.S_IRUSR | stat.S_IRGRP)
+    return dest
+
+
+def _missing_required(report: ReportSpec, loaded: dict[str, str]) -> list[str]:
+    return [c for c in report.required_columns if c not in loaded]
+
+
+def _run_silver(
+    con: duckdb.DuckDBPyConnection,
+    e: Engagement,
+    report: ReportSpec,
+    rec: LoadRecord,
+    pii_key: bytes | None,
+) -> LoadRecord:
+    """Standardise one load's Bronze file into a new Silver version."""
+    loaded = loaded_columns(rec.mapping)
+    rec.missing_required = _missing_required(report, loaded)
+    missing_keys = [k for k in report.key_columns if k not in loaded]
+    if missing_keys:
+        rec.status = "needs_mapping"
+        rec.warnings = [f"key column(s) not mapped: {', '.join(missing_keys)}"]
+        return rec
+    version = rec.silver_version + 1
+    suffix = "" if version == 1 else f".v{version}"
+    silver = (
+        e.partition_dir("silver", report.slug, rec.as_on_date)
+        / f"part-{rec.load_id}{suffix}.parquet"
+    )
+    rejects = e.rejects_dir(report.slug, rec.as_on_date) / f"part-{rec.load_id}{suffix}.parquet"
+    res = standardise(
+        con, report, e.absolute(rec.bronze_path), rec.mapping, silver, rejects, pii_key
+    )
+    rec.silver_version = version
+    rec.silver_path = e.relative(silver)
+    rec.rejects_path = e.relative(rejects) if res.rejects_written else None
+    rec.rows_silver = res.rows_silver
+    rec.rows_rejected = res.rows_rejected
+    rec.duplicate_keys = res.duplicate_keys
+    rec.control_totals = res.control_totals
+    rec.date_formats = res.date_formats
+    pending = [m.source for m in rec.mapping if m.method in ("fuzzy", "conflict")]
+    rec.warnings = list(res.warnings)
+    if pending:
+        rec.warnings.append(f"headers awaiting confirmation: {', '.join(pending)}")
+    if rec.missing_required:
+        rec.warnings.append(f"required columns not found: {', '.join(rec.missing_required)}")
+    rec.status = "silver"
+    return rec
+
+
+def ingest_file(
+    e: Engagement,
+    path: str | Path,
+    as_on_date: date,
+    report: str | None = None,
+    sheet: str | None = None,
+    header_row: int | None = None,
+    pii_key: bytes | None = None,
+    force: bool = False,
+    dictionary: Dictionary | None = None,
+) -> LoadRecord:
+    """Land, Bronze and Silver one client file. Returns its manifest record."""
+    d = dictionary or load_dictionary()
+    src = Path(path)
+    sha = sha256_file(src)
+    raw = read_file(src, set(d.alias_index), sheet=sheet, header_row=header_row)
+    det = detect_report(d, src.name, raw.headers, explicit=report)
+    spec = d.report(det.report)
+
+    manifest = Manifest.read(e)
+    existing = manifest.find_hash(spec.slug, as_on_date, sha)
+    if existing and not force:
+        return existing
+
+    loaded_at = datetime.now(UTC).replace(tzinfo=None)
+    load_id = f"{loaded_at:%Y%m%dT%H%M%S%f}-{sha[:8]}"
+    landing = _land(e, src, spec.slug, as_on_date, sha)
+
+    n = raw.num_rows
+    lineage = {
+        "_load_id": pa.array([load_id] * n, LINEAGE_COLUMNS["_load_id"]),
+        "_source_file": pa.array([src.name] * n, LINEAGE_COLUMNS["_source_file"]),
+        "_source_hash": pa.array([sha] * n, LINEAGE_COLUMNS["_source_hash"]),
+        "_sheet": pa.array([raw.sheet] * n, LINEAGE_COLUMNS["_sheet"]),
+        "_tape_date": pa.array([as_on_date] * n, LINEAGE_COLUMNS["_tape_date"]),
+        "_loaded_at": pa.array([loaded_at] * n, LINEAGE_COLUMNS["_loaded_at"]),
+    }
+    table = raw.table
+    for name in LINEAGE_COLUMNS:
+        if name != "_row_no":
+            table = table.append_column(name, lineage[name])
+    # _row_no last among data, then lineage in the documented order.
+    table = table.select(raw.headers + list(LINEAGE_COLUMNS))
+
+    con = duckdb.connect()
+    try:
+        con.register("_raw", table)
+        bronze = e.partition_dir("bronze", spec.slug, as_on_date) / f"part-{load_id}.parquet"
+        rows_bronze = write_query(con, "SELECT * FROM _raw", bronze)
+        con.unregister("_raw")
+
+        mapping = map_headers(d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug)))
+        rec = LoadRecord(
+            load_id=load_id,
+            report=spec.slug,
+            as_on_date=as_on_date,
+            source_name=src.name,
+            sha256=sha,
+            size_bytes=src.stat().st_size,
+            landing_path=e.relative(landing),
+            bronze_path=e.relative(bronze),
+            sheet=raw.sheet,
+            header_row=raw.header_row,
+            rows_bronze=rows_bronze,
+            mapping=mapping,
+            loaded_at=loaded_at,
+        )
+        rec = _run_silver(con, e, spec, rec, pii_key)
+    finally:
+        con.close()
+
+    write_mapping_file(e.mapping_path(spec.slug), spec.slug, rec.mapping)
+    manifest.add(rec)
+    manifest.write(e)
+    refresh_catalog(e, d)
+    return rec
+
+
+def restandardise(
+    e: Engagement,
+    load_id: str,
+    pii_key: bytes | None = None,
+    dictionary: Dictionary | None = None,
+) -> LoadRecord:
+    """Re-map and re-type an existing load after the auditor edits ``mappings/<report>.yaml``.
+
+    Bronze is not re-read from the client file; a new Silver version is written.
+    """
+    d = dictionary or load_dictionary()
+    manifest = Manifest.read(e)
+    rec = manifest.get(load_id).model_copy(deep=True)
+    spec = d.report(rec.report)
+    con = duckdb.connect()
+    try:
+        headers = [
+            r[0]
+            for r in con.execute(
+                "DESCRIBE SELECT * FROM read_parquet(?, hive_partitioning=false)",
+                [str(e.absolute(rec.bronze_path))],
+            ).fetchall()
+            if r[0] not in LINEAGE_COLUMNS
+        ]
+        rec.mapping = map_headers(d, spec, headers, read_confirmed(e.mapping_path(spec.slug)))
+        rec = _run_silver(con, e, spec, rec, pii_key)
+    finally:
+        con.close()
+    write_mapping_file(e.mapping_path(spec.slug), spec.slug, rec.mapping)
+    manifest.replace(rec)
+    manifest.write(e)
+    refresh_catalog(e, d)
+    return rec

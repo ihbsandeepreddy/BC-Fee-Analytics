@@ -1,0 +1,50 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-01
+source_sheet: A4A
+source_row: 20
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Base fee is worked out on the wrong AUM or at the wrong rate.
+title: Base fee on Standard AUM
+procedure: '1. For each month, keep loans with DPD 0 to 90 that are not written off (Standard
+  AUM).
+
+  2. Average opening and closing CLOSING_POS by product.
+
+  3. Fee = average Standard AUM x 6.75% (MFI, BMS) or 8% (BSS) x days in month / 365.
+
+  4. Compare with booked fee.
+
+  Flag if: difference above the threshold in any product-month.'
+flag_if: difference above the threshold in any product-month.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - product_type
+  - closing_pos
+  - dpd
+  - write_off_flag
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Portfolio file, Fee ledger and invoices
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_01.sql
+  status: implemented

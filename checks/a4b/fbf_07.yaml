@@ -1,0 +1,41 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-07
+source_sheet: A4B
+source_row: 15
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F3 BSS AUM fee
+- F7 Other loan products
+risk: Loans are tagged as BSS or a new product to earn a higher rate (8% to 10% instead of 6.75%).
+title: Product relabelled for a higher rate
+procedure: '1. Compare PRODUCT_TYPE in the portfolio file with the disbursement register.
+
+  2. List loans whose PRODUCT_TYPE changes during their life.
+
+  Flag if: any loan moved into BSS or OTHER after disbursement.'
+flag_if: any loan moved into BSS or OTHER after disbursement.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - product_type
+  - closing_pos
+  Disbursement register:
+  - lan
+  - product_type
+  - disbursement_date
+data_source_raw: Portfolio file, Disbursement register
+assertions:
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_07.sql
+  status: implemented

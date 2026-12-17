@@ -1,0 +1,49 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FSB-10
+source_sheet: A4B
+source_row: 32
+group: B. BC fraud to support the Bank
+group_code: FSB
+fee_tests:
+- Bank's books (NPA, income, deposits)
+- F1 MFI & BMS AUM fee
+risk: Loans are split across family members to get round the RBI microfinance household limits.
+title: Household lending limits bypassed
+procedure: '1. Add up active loans and POS by HOUSEHOLD_ID.
+
+  2. Find new loans to a household member within 30 days of another member''s loan.
+
+  Flag if: household POS above the limit set in the Bank''s credit policy; several members borrowing
+  in the same week.'
+flag_if: household POS above the limit set in the Bank's credit policy; several members borrowing
+  in the same week.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '2'
+  name: Customer Master
+- number: '3'
+  name: Disbursement register
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - customer_id
+  - closing_pos
+  Customer Master:
+  - customer_id
+  - household_id
+  Disbursement register:
+  - lan
+  - customer_id
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Portfolio file, Customer Master, Disbursement register
+assertions:
+- Laws and regulations (SA 250)
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4b/fsb_10.sql
+  status: implemented

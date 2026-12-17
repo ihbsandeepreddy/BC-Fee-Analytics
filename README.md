@@ -1,0 +1,104 @@
+# Lekhāparīkṣā · BC Fee Analytics
+
+Local-first analytics for auditing the fees a bank pays its **business correspondent (BC)**.
+Built for the statutory audit of Bharat Financial Inclusion Limited (IndusInd Bank's BC
+subsidiary), FY 2026-27, on the engine of Lekhāparīkṣā loans analytics.
+
+It loads the 11 reports of the data request, the fee ledger and the Bank's control totals,
+recomputes the BC fee under the fee grid (F1 to F9), runs the **A4A analytics program (44
+tests)** and the **A4B fraud program (34 tests)**, and writes working papers in the
+programs' own columns. Everything stays on the auditor's computer.
+
+| | |
+|---|---|
+| Data | 11 reports (portfolio, customer master, disbursements, collections, write-offs, charges, accounts, cash transactions, insurance, schemes, complaints) + fee ledger + control totals |
+| Fee grid | F1 MFI & BMS AUM fee · F2 90+DPD collection fee · F3 BSS AUM fee · F4 share of LPF & charges · F5 liabilities · F6 insurance · F7 other loan products · F8 government schemes · F9 complaint clawback |
+| A4A (44) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
+| A4B (34) | FBF BC fee fraud (13) · FSB BC fraud to support the Bank (11) · FEF employee fraud (10) |
+| Engine | DuckDB over Parquet (zstd), Landing → Bronze → Silver, files written once; every number traces to a client file and its SHA-256 |
+| Outputs | Excel working papers (A4A / A4B in the 15-column format, Summary, Fee Recompute, Exception Log, one tab per test) and a PDF summary |
+
+## Start
+
+Python 3.11 or later.
+
+```sh
+python -m venv .venv
+.venv/bin/pip install -e ".[ui,pdf]"        # Windows: .venv\Scripts\pip install -e ".[ui,pdf]"
+.venv/bin/python -m bcfee ui                 # or double-click start-bcfee.bat / start-bcfee.sh
+```
+
+The dashboards open in the browser (localhost only). To see everything working without
+client data, choose **Start → Try with a synthetic book**: it builds a made-up BC book of
+2,000 loans with 98 planted cases, loads it and runs all 78 tests in under a minute.
+
+### The workflow
+
+1. **Start** - create an engagement; set the client, FY, threshold, prepared / reviewed by
+   and bank holidays. Enter the PII key in the sidebar (names are tokenised with it).
+2. **Load data** - upload the files or point at a folder, with the date they are drawn up
+   to. The report and header row are detected; headers are mapped to the standard names.
+3. **Column mapping** - confirm any header the app could not map with certainty.
+4. **Data readiness** - what was received, rejected rows, missing required columns.
+5. **Run tests** - A4A and A4B, with a progress bar.
+6. **Engagement home** and **BC fee & portfolio** - fee booked vs recomputed by stream,
+   Standard AUM, 90+ DPD %, F2 receipts by collector, complaint rate.
+7. **Exception explorer** - filter by test, product, branch, agent or employee; record a
+   disposition (explained, misstatement, control deficiency, follow up); open a LAN.
+8. **Outputs** - export the working papers and the PDF summary.
+
+### Command line
+
+```sh
+bcfee init  <engagement>
+bcfee ingest <engagement> <file>... --as-on-date 2027-03-31
+bcfee status <engagement>
+bcfee check run <engagement> [--sheet a4a|a4b] [--refs ATC-01,FBF-05]
+bcfee export <engagement>        # Excel working papers
+bcfee summary <engagement>       # PDF summary
+bcfee demo <engagement>          # synthetic book, all tests, both exports
+```
+
+## Large files
+
+Files are read once into Parquet (zstd) and queried with DuckDB, so a year of monthly
+portfolio files with millions of rows runs on a laptop. Excel tabs are capped (50,000 rows
+by default) and say so; the full exception list is always in the run's Parquet. Client
+files, Parquet and DuckDB files never go into git.
+
+## How the fee is recomputed
+
+`src/bcfee/feegrid/fee_grid.yaml` holds the fee grid (revised structure effective 1 January
+2026) and the program's contract assumptions. The recompute (`v_fee_recomputed`) works per
+stream and month: base fee on average Standard AUM (DPD 0 to 90, not written off) by
+product; the tranche performance fee by 90+DPD % to disbursement; 25 / 30 / 35% of receipts
+over 90 DPD (10% where the Bank's agency collects); 50% of net charges; per-account,
+per-transaction, per-policy and per-enrolment fees; and the quarterly complaint clawback.
+`v_fee_compare` sets it against the booked ledger (estimates excluded). **Agree every rate
+and assumption to the signed BC agreement before relying on a difference.**
+
+## Changing the programs
+
+The programs live in the A4A and A4B workbooks. After editing them:
+
+```sh
+bcfee dictionary build --workbook "BFIL BC Fee Analytics Program - A4A.xlsx" \
+                       --fraud "BFIL BC Fee Fraud Analytics - A4B.xlsx"
+bcfee catalog build    --workbook "BFIL BC Fee Analytics Program - A4A.xlsx" \
+                       --fraud "BFIL BC Fee Fraud Analytics - A4B.xlsx"
+```
+
+Each test is a YAML spec (program fields, refreshed from the workbook) and a SQL file under
+`checks/a4a/` or `checks/a4b/`. Thresholds and tolerances are `-- param` lines at the top of
+the SQL, overridable per run.
+
+## Development
+
+```sh
+pip install -e ".[dev,ui,pdf]"
+ruff check src tests && ruff format --check src tests && pytest
+```
+
+The golden test generates the planted and clean synthetic books and requires every planted
+case to be found and the clean book to stay quiet. Module contracts are in
+[docs/INTERFACES.md](docs/INTERFACES.md); working rules in [CLAUDE.md](CLAUDE.md).

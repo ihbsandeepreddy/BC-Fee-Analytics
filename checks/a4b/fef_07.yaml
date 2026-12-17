@@ -1,0 +1,58 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FEF-07
+source_sheet: A4B
+source_row: 41
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- Loss to customers or BFIL
+- F2 90+DPD collection fee
+risk: Recoveries on written-off loans are collected by staff and not deposited, since nobody watches
+  that book.
+title: Write-off recoveries kept by staff
+procedure: '1. Recovery rate on the written-off book by branch (receipts / amount written off).
+
+  2. Match complaints from written-off customers who say they paid.
+
+  Flag if: branch recovery rate far below its state; any complaint of payment not credited on
+  a written-off loan.'
+flag_if: branch recovery rate far below its state; any complaint of payment not credited on a
+  written-off loan.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+- number: '11'
+  name: Complaints registers
+columns:
+  Portfolio file:
+  - lan
+  - branch_code
+  - state
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  - write_off_flag
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_type
+  - event_amount
+  Complaints registers:
+  - complaint_id
+  - lan
+  - complaint_description
+data_source_raw: Portfolio file, Collections file, Write-off / restructure / transfer lists, Complaints
+  registers
+assertions:
+- Occurrence
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_07.sql
+  status: implemented

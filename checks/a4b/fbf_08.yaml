@@ -1,0 +1,45 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-08
+source_sheet: A4B
+source_row: 16
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F5 Liability sourcing & servicing
+risk: 'Accounts are opened for the fee only: no real deposit, never used, closed soon after.'
+title: Accounts opened for the fee
+procedure: '1. For each new account, check the opening amount, whether it had any transaction,
+  and when it closed.
+
+  2. Count accounts opened per AGENT_ID per day.
+
+  Flag if: no transaction in 90 days or closed within 90 days; an agent opening more than 20 accounts
+  in a day.'
+flag_if: no transaction in 90 days or closed within 90 days; an agent opening more than 20 accounts
+  in a day.
+reports:
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+columns:
+  Accounts opened:
+  - account_number_masked
+  - customer_id
+  - account_type
+  - account_opening_date
+  - opening_amount
+  - account_closure_date
+  - agent_id
+  Cash transactions:
+  - account_number_masked
+  - transaction_date
+data_source_raw: Accounts opened, Cash transactions
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_08.sql
+  status: implemented

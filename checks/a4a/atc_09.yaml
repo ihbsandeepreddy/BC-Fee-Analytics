@@ -1,0 +1,50 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-09
+source_sheet: A4A
+source_row: 28
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F7 Other loan products
+risk: Older products are billed at the 8-10% rate meant only for new products.
+title: Other loan products fee
+procedure: '1. Keep PRODUCT_TYPE = OTHER.
+
+  2. Check each product was launched on or after 1 January 2026 (first DISBURSEMENT_DATE).
+
+  3. Fee = average AUM x approved rate (8% to 10%) for that product.
+
+  Flag if: a product launched before 1 Jan 2026 billed at the new rate; rate outside 8-10%.'
+flag_if: a product launched before 1 Jan 2026 billed at the new rate; rate outside 8-10%.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - product_type
+  - closing_pos
+  Disbursement register:
+  - lan
+  - product_type
+  - disbursement_date
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Portfolio file, Disbursement register, Fee ledger and invoices
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_09.sql
+  status: implemented

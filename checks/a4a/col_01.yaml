@@ -1,0 +1,41 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: COL-01
+source_sheet: A4A
+source_row: 46
+group: 8. Collections & Closure
+group_code: COL
+fee_tests:
+- F2 90+DPD collection fee
+risk: DPD bucket in the collections file is not the start-of-month DPD, so a higher rate is used.
+title: DPD bucket agrees to portfolio
+procedure: '1. For each receipt, take DPD from the previous month-end portfolio file.
+
+  2. Compare with DPD_MONTH_START and DPD_BUCKET.
+
+  Flag if: any receipt in a higher bucket than the portfolio supports.'
+flag_if: any receipt in a higher bucket than the portfolio supports.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - dpd
+  Collections file:
+  - receipt_id
+  - lan
+  - receipt_date
+  - dpd_month_start
+  - dpd_bucket
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/col_01.sql
+  status: implemented

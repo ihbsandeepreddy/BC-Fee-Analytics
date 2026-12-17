@@ -1,0 +1,43 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DTL-02
+source_sheet: A4A
+source_row: 18
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- F2 90+DPD collection fee
+- F5 Liability sourcing & servicing
+risk: Transactions on holidays or at night may be system-generated or not with a real customer.
+title: Activity at odd times
+procedure: '1. Tag every receipt and cash transaction falling on a Sunday or bank holiday.
+
+  2. Tag cash transactions between 11 pm and 5 am.
+
+  3. Summarise by branch and AGENT_ID.
+
+  Flag if: a branch or agent with more than 2% of its activity at odd times.'
+flag_if: a branch or agent with more than 2% of its activity at odd times.
+reports:
+- number: '4'
+  name: Collections file
+- number: '8'
+  name: Cash transactions
+columns:
+  Collections file:
+  - receipt_id
+  - branch_code
+  - receipt_date
+  Cash transactions:
+  - transaction_id
+  - transaction_date
+  - transaction_time
+  - agent_id
+data_source_raw: Collections file, Cash transactions
+assertions:
+- Occurrence
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_02.sql
+  status: implemented

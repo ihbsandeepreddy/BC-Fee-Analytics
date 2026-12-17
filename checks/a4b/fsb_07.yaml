@@ -1,0 +1,55 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FSB-07
+source_sheet: A4B
+source_row: 29
+group: B. BC fraud to support the Bank
+group_code: FSB
+fee_tests:
+- Bank's books (NPA, income, deposits)
+- F2 90+DPD collection fee
+risk: Interest is recorded as collected on non-paying loans, inflating the Bank's interest income
+  (₹673.82 crore misbooked, found May 2025).
+title: Interest recorded without cash
+procedure: '1. Receipts on 90+DPD or written-off loans with interest only and no principal.
+
+  2. Of these, those with mode OTHER (not cash or digital), or reversed later.
+
+  3. Interest yield by branch vs the product rate.
+
+  Flag if: interest-only non-cash receipts on overdue loans; branch yield well above the product
+  rate.'
+flag_if: interest-only non-cash receipts on overdue loans; branch yield well above the product
+  rate.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - product_type
+  - closing_pos
+  Collections file:
+  - receipt_id
+  - lan
+  - receipt_date
+  - collection_amount
+  - principal_collected
+  - interest_collected
+  - dpd_month_start
+  - collection_mode
+  - write_off_flag
+  - reversal_flag
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Occurrence
+- Fraud reporting (Sec 143(12))
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fsb_07.sql
+  status: implemented

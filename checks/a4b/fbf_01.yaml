@@ -1,0 +1,59 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-01
+source_sheet: A4B
+source_row: 9
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+- F4 Share of LPF & charges
+risk: 'Ghost borrowers: loans to people who do not exist raise AUM, and with it the base fee and
+  LPF share.'
+title: Ghost borrowers
+procedure: '1. List customers created on the same day as their first loan, with the loan paid
+  out in cash.
+
+  2. Add customers sharing a KYC number, mobile or bank account with an unrelated customer (different
+  HOUSEHOLD_ID).
+
+  3. Check which of these loans have never had a receipt, or only receipts in cash.
+
+  Flag if: a loan meets 2 or more of these signs. Pick these for borrower confirmation or a field
+  visit.'
+flag_if: a loan meets 2 or more of these signs. Pick these for borrower confirmation or a field
+  visit.
+reports:
+- number: '2'
+  name: Customer Master
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+columns:
+  Customer Master:
+  - customer_id
+  - customer_creation_date
+  - kyc_number_masked
+  - mobile_number_masked
+  - bank_account_number_masked
+  - household_id
+  Disbursement register:
+  - lan
+  - customer_id
+  - branch_code
+  - disbursement_date
+  - disbursement_mode
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_mode
+data_source_raw: Customer Master, Disbursement register, Collections file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_01.sql
+  status: implemented

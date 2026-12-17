@@ -1,0 +1,44 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: COL-02
+source_sheet: A4A
+source_row: 47
+group: 8. Collections & Closure
+group_code: COL
+fee_tests:
+- F2 90+DPD collection fee
+risk: Staff hold back collections until a loan crosses 90 DPD, when the fee starts at 25%.
+title: Waiting for day 91
+procedure: '1. Estimate DPD on the day of each receipt.
+
+  2. Chart collections by DPD day from 60 to 120, and around 180 and 360.
+
+  3. Compare branches.
+
+  Flag if: a dip just before and a jump just after 90, 180 or 360 DPD.'
+flag_if: a dip just before and a jump just after 90, 180 or 360 DPD.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - dpd
+  Collections file:
+  - lan
+  - branch_code
+  - receipt_date
+  - collection_amount
+  - dpd_month_start
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/col_02.sql
+  status: implemented

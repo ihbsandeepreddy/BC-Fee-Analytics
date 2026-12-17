@@ -1,0 +1,44 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: INT-02
+source_sheet: A4A
+source_row: 38
+group: 6. Interest Income
+group_code: INT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F2 90+DPD collection fee
+risk: Interest collected does not match the size of the book, suggesting receipts or POS are wrong.
+title: Interest yield on the book
+procedure: '1. Yield = interest collected in the month x 12 / average CLOSING_POS, by product
+  and branch.
+
+  2. Compare with the product''s contractual rate and with other branches.
+
+  Flag if: branch yield more than 2 standard deviations from its product average.'
+flag_if: branch yield more than 2 standard deviations from its product average.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - branch_code
+  - product_type
+  - closing_pos
+  Collections file:
+  - lan
+  - branch_code
+  - receipt_date
+  - interest_collected
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Accuracy
+- Occurrence
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/int_02.sql
+  status: implemented

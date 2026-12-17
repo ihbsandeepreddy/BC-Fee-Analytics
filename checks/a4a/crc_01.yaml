@@ -1,0 +1,71 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: CRC-01
+source_sheet: A4A
+source_row: 13
+group: 2. Cross-Report Completeness
+group_code: CRC
+fee_tests:
+- All fees
+risk: A fee is earned on a record that has no loan or customer behind it.
+title: Orphan records
+procedure: '1. Match LAN in reports 3, 4, 6 and 9 to the portfolio file.
+
+  2. Match CUSTOMER_ID in reports 1, 3, 7, 9, 10 and 11 to the Customer Master.
+
+  3. List records found in one report but not the other, with the fee attached.
+
+  Flag if: any fee-earning record with no matching loan or customer.'
+flag_if: any fee-earning record with no matching loan or customer.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '2'
+  name: Customer Master
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+- number: '6'
+  name: LPF and other charges
+- number: '7'
+  name: Accounts opened
+- number: '9'
+  name: Insurance policies
+- number: '10'
+  name: Scheme enrolments
+- number: '11'
+  name: Complaints registers
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  Customer Master:
+  - customer_id
+  Disbursement register:
+  - lan
+  - customer_id
+  Collections file:
+  - lan
+  LPF and other charges:
+  - lan
+  Accounts opened:
+  - customer_id
+  Insurance policies:
+  - lan
+  - customer_id
+  Scheme enrolments:
+  - customer_id
+  Complaints registers:
+  - customer_id
+  - lan
+data_source_raw: Portfolio file, Customer Master, Disbursement register, Collections file, LPF
+  and other charges, Accounts opened, Insurance policies, Scheme enrolments, Complaints registers
+assertions:
+- Occurrence
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/crc_01.sql
+  status: implemented

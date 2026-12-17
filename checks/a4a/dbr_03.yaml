@@ -1,0 +1,57 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DBR-03
+source_sheet: A4A
+source_row: 53
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F5 Liability sourcing & servicing
+- F6 Insurance referral
+- F8 Government schemes
+risk: Accounts, insurance and schemes are added to a loan without the borrower knowing.
+title: Products bundled with the loan
+procedure: '1. For each new loan, list other products opened within 7 days.
+
+  2. Bundling rate by branch, and how many were cancelled, closed or reversed within 90 days.
+
+  Flag if: branch where nearly every loan carries a product; early exit rate above 5%.'
+flag_if: branch where nearly every loan carries a product; early exit rate above 5%.
+reports:
+- number: '3'
+  name: Disbursement register
+- number: '7'
+  name: Accounts opened
+- number: '9'
+  name: Insurance policies
+- number: '10'
+  name: Scheme enrolments
+columns:
+  Disbursement register:
+  - lan
+  - customer_id
+  - branch_code
+  - disbursement_date
+  Accounts opened:
+  - customer_id
+  - account_type
+  - account_opening_date
+  - account_closure_date
+  Insurance policies:
+  - lan
+  - customer_id
+  - insurance_date
+  - policy_cancellation_date
+  Scheme enrolments:
+  - customer_id
+  - scheme_type
+  - scheme_date
+  - reversal_flag
+data_source_raw: Disbursement register, Accounts opened, Insurance policies, Scheme enrolments
+assertions:
+- Occurrence
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_03.sql
+  status: implemented

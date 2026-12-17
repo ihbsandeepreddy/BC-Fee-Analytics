@@ -1,0 +1,50 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-03
+source_sheet: A4A
+source_row: 22
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F2 90+DPD collection fee
+risk: Collection fee is charged at the wrong DPD rate, or at full rate on Bank-agency collections.
+title: 90+DPD collection fee
+procedure: '1. Keep receipts with DPD at start of month above 90, net of reversals.
+
+  2. Apply 25% (91-180), 30% (181-360), 35% (above 360).
+
+  3. Where COLLECTED_BY = BANK_AGENCY, apply 10% instead.
+
+  4. Compare with booked fee.
+
+  Flag if: difference above the threshold in any month.'
+flag_if: difference above the threshold in any month.
+reports:
+- number: '4'
+  name: Collections file
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Collections file:
+  - receipt_id
+  - lan
+  - receipt_date
+  - collection_amount
+  - dpd_month_start
+  - dpd_bucket
+  - collected_by
+  - reversal_flag
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Collections file, Fee ledger and invoices
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_03.sql
+  status: implemented

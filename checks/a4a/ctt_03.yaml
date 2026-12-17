@@ -1,0 +1,70 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: CTT-03
+source_sheet: A4A
+source_row: 60
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- All fees
+risk: Fees of April 2027 are booked in March 2027, or March fees are left out.
+title: Cut-off for all streams
+procedure: '1. For March 2027, rebuild each stream''s fee using event dates only.
+
+  2. Compare with March billing and year-end unbilled revenue.
+
+  Flag if: events dated outside the month billed.'
+flag_if: events dated outside the month billed.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '6'
+  name: LPF and other charges
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+- number: '9'
+  name: Insurance policies
+- number: '10'
+  name: Scheme enrolments
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Portfolio file:
+  - report_month
+  - closing_pos
+  Collections file:
+  - receipt_id
+  - receipt_date
+  LPF and other charges:
+  - lan
+  - charge_date
+  Accounts opened:
+  - account_number_masked
+  - account_opening_date
+  Cash transactions:
+  - transaction_id
+  - transaction_date
+  Insurance policies:
+  - policy_number
+  - insurance_date
+  Scheme enrolments:
+  - enrolment_id
+  - scheme_date
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Portfolio file, Collections file, LPF and other charges, Accounts opened, Cash
+  transactions, Insurance policies, Scheme enrolments, Fee ledger and invoices
+assertions:
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_03.sql
+  status: implemented

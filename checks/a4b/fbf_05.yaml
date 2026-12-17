@@ -1,0 +1,42 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-05
+source_sheet: A4B
+source_row: 13
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F2 90+DPD collection fee
+risk: Collections by the Bank's own agency are tagged as BFIL's, to earn 25% to 35% instead of
+  10%.
+title: Agency collections relabelled
+procedure: '1. For each loan, list who collected each receipt over the year.
+
+  2. Find loans that switch from BANK_AGENCY to BFIL or BFIL_AGENCY.
+
+  3. Track the BANK_AGENCY share by branch and month.
+
+  Flag if: a branch''s BANK_AGENCY share falls sharply with no change in agencies; loans switching
+  back and forth.'
+flag_if: a branch's BANK_AGENCY share falls sharply with no change in agencies; loans switching
+  back and forth.
+reports:
+- number: '4'
+  name: Collections file
+columns:
+  Collections file:
+  - receipt_id
+  - lan
+  - branch_code
+  - receipt_date
+  - collection_amount
+  - collected_by
+data_source_raw: Collections file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_05.sql
+  status: implemented

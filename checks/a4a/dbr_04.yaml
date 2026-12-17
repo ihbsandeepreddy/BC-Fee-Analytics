@@ -1,0 +1,51 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DBR-04
+source_sheet: A4A
+source_row: 54
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F9 Complaint clawback
+- All fees
+risk: Complaints reveal loans not taken, payments not recorded or products not wanted.
+title: What complaints are telling us
+procedure: '1. Group complaint descriptions: loan not taken, payment not recorded, product not
+  wanted, staff conduct.
+
+  2. Trace each to the loan, receipt or product that earned a fee.
+
+  Flag if: complaint that contradicts a fee-earning record; complaint downgraded to a query.'
+flag_if: complaint that contradicts a fee-earning record; complaint downgraded to a query.
+reports:
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+- number: '11'
+  name: Complaints registers
+columns:
+  Disbursement register:
+  - lan
+  - disbursement_date
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  Complaints registers:
+  - register_source
+  - complaint_id
+  - customer_id
+  - lan
+  - complaint_type
+  - complaint_description
+  - upheld_flag
+data_source_raw: Disbursement register, Collections file, Complaints registers
+assertions:
+- Occurrence
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_04.sql
+  status: implemented

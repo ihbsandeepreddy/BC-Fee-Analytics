@@ -1,0 +1,43 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: NPA-04
+source_sheet: A4A
+source_row: 43
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Some tranches perform far better than similar ones, which may be manipulated.
+title: Vintage curves
+procedure: '1. For each tranche, plot 90+DPD % against months since disbursement.
+
+  2. Compare tranches of the same product and state.
+
+  Flag if: a tranche stays flat or improves while its peers worsen.'
+flag_if: a tranche stays flat or improves while its peers worsen.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - state
+  - product_type
+  - closing_pos
+  - dpd
+  Disbursement register:
+  - lan
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Portfolio file, Disbursement register
+assertions:
+- Classification
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_04.sql
+  status: implemented

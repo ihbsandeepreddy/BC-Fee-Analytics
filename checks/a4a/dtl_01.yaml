@@ -1,0 +1,66 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DTL-01
+source_sheet: A4A
+source_row: 17
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- All fees
+risk: Dates that cannot be right point to back-dated or made-up records.
+title: Dates in the wrong order
+procedure: '1. Check these pairs: receipt before disbursement, account closed before opened, policy
+  cancelled before issued, write-off before disbursement, customer created after the loan.
+
+  2. Check no date falls after the REPORT_MONTH of the file.
+
+  Flag if: any record breaks the order.'
+flag_if: any record breaks the order.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '2'
+  name: Customer Master
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+- number: '7'
+  name: Accounts opened
+- number: '9'
+  name: Insurance policies
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  Customer Master:
+  - customer_id
+  - customer_creation_date
+  Disbursement register:
+  - lan
+  - customer_id
+  - disbursement_date
+  Collections file:
+  - lan
+  - receipt_date
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_date
+  Accounts opened:
+  - account_opening_date
+  - account_closure_date
+  Insurance policies:
+  - insurance_date
+  - policy_cancellation_date
+data_source_raw: Portfolio file, Customer Master, Disbursement register, Collections file, Write-off
+  / restructure / transfer lists, Accounts opened, Insurance policies
+assertions:
+- Occurrence
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_01.sql
+  status: implemented

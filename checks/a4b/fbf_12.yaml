@@ -1,0 +1,39 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-12
+source_sheet: A4B
+source_row: 20
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F9 Complaint clawback
+risk: Complaints are closed, rejected or redated to keep the complaint % below a clawback slab.
+title: Complaints suppressed to avoid clawback
+procedure: '1. Closed within 1 day and not upheld, by EMPLOYEE_ID and branch.
+
+  2. Complaints dated on the first days of a quarter vs the last days of the previous one.
+
+  3. Recompute the slab if suppressed complaints are counted.
+
+  Flag if: the slab changes; one employee closing many complaints as not upheld.'
+flag_if: the slab changes; one employee closing many complaints as not upheld.
+reports:
+- number: '11'
+  name: Complaints registers
+columns:
+  Complaints registers:
+  - register_source
+  - complaint_id
+  - complaint_date
+  - branch_code
+  - employee_id
+  - complaint_closure_date
+  - upheld_flag
+data_source_raw: Complaints registers
+assertions:
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_12.sql
+  status: implemented

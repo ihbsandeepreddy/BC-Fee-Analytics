@@ -1,0 +1,52 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-02
+source_sheet: A4A
+source_row: 21
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Tranches are put in a better slab than their 90+DPD earns.
+title: Tranche performance fee
+procedure: '1. A tranche = all loans disbursed in one month.
+
+  2. 90+DPD % = POS of loans above 90 DPD / total DISBURSEMENT_AMOUNT of the tranche.
+
+  3. Pick the Table I slab and fee % from the Fee Grid sheet.
+
+  4. Fee = tranche average Standard AUM x slab %.
+
+  Flag if: any tranche in a different slab from BFIL''s working.'
+flag_if: any tranche in a different slab from BFIL's working.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  - dpd
+  Disbursement register:
+  - lan
+  - disbursement_date
+  - disbursement_amount
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Portfolio file, Disbursement register, Fee ledger and invoices
+assertions:
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_02.sql
+  status: implemented

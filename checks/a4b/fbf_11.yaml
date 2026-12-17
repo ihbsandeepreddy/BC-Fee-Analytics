@@ -1,0 +1,46 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-11
+source_sheet: A4B
+source_row: 19
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F4 Share of LPF & charges
+risk: Charges are raised twice, or on loans never paid out, to raise BFIL's 50% share.
+title: Charges with nothing behind them
+procedure: '1. Count PROCESSING_FEE rows per LAN.
+
+  2. List charges on LANs not in the disbursement register.
+
+  3. List waivers or refunds posted after the quarter end for charges inside the quarter.
+
+  Flag if: more than one processing fee per loan; any charge without a disbursement; refunds pushed
+  into the next quarter.'
+flag_if: more than one processing fee per loan; any charge without a disbursement; refunds pushed
+  into the next quarter.
+reports:
+- number: '3'
+  name: Disbursement register
+- number: '6'
+  name: LPF and other charges
+columns:
+  Disbursement register:
+  - lan
+  - disbursement_date
+  LPF and other charges:
+  - lan
+  - charge_type
+  - charge_date
+  - charge_amount
+  - waiver_amount
+  - refund_amount
+data_source_raw: Disbursement register, LPF and other charges
+assertions:
+- Occurrence
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_11.sql
+  status: implemented

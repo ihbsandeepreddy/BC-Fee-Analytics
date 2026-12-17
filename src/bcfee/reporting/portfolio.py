@@ -1,0 +1,254 @@
+"""Queries behind the dashboards: data readiness, the loan book and the BC fee.
+
+Every function takes a DuckDB connection to the engagement catalog (with the check
+helper views installed, see :func:`connect`) and returns a pandas DataFrame. They read
+Silver only, so PII stays tokenised.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+
+from bcfee.checks import sql as sqlkit
+from bcfee.dictionary import load_dictionary
+from bcfee.storage import Engagement, Manifest, refresh_catalog
+from bcfee.types import sql_str
+
+DPD_BUCKETS = ("Current", "1-30", "31-60", "61-90", "91-180", "180+")
+
+
+def connect(e: Engagement | str | Path, refresh: bool = True) -> duckdb.DuckDBPyConnection:
+    """A read-only catalog connection with the helper views (``v_portfolio``,
+    ``v_fee_compare`` ...)."""
+    e = e if isinstance(e, Engagement) else Engagement(Path(e).resolve())
+    if refresh or not e.catalog_path.exists():
+        refresh_catalog(e)
+    con = duckdb.connect(str(e.catalog_path), read_only=True)
+    sqlkit.install(con)
+    return con
+
+
+def _df(con: duckdb.DuckDBPyConnection, q: str) -> pd.DataFrame:
+    return con.sql(q).df()
+
+
+def readiness(e: Engagement | str | Path) -> pd.DataFrame:
+    """One row per report of the data request (and the fee ledger and control totals):
+    received, files, rows, rejects, missing required columns."""
+    e = e if isinstance(e, Engagement) else Engagement(Path(e).resolve())
+    loads = Manifest.read(e).current_loads()
+    rows = []
+    for r in load_dictionary().reports:
+        mine = [x for x in loads if x.report == r.slug]
+        ok = [x for x in mine if x.status == "silver"]
+        rows.append(
+            {
+                "report": r.name,
+                "slug": r.slug,
+                "received": bool(ok),
+                "status": ("Loaded" if ok else ("Needs mapping" if mine else "Not received")),
+                "tapes": len({x.as_on_date for x in ok}),
+                "latest_tape": max((x.as_on_date for x in ok), default=None),
+                "rows": sum(x.rows_silver for x in ok),
+                "rejected": sum(x.rows_rejected for x in mine),
+                "duplicate_keys": sum(x.duplicate_keys for x in ok),
+                "missing_required": ", ".join(
+                    sorted({c for x in mine for c in x.missing_required})
+                ),
+                "warnings": sum(len(x.warnings) for x in mine),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def months(con: duckdb.DuckDBPyConnection) -> list:
+    """Portfolio months loaded, oldest first."""
+    return [r[0] for r in con.execute("SELECT month FROM v_months ORDER BY month").fetchall()]
+
+
+def fee_streams() -> dict[str, str]:
+    """Fee code to stream name (F1 to F9) from the fee grid."""
+    from bcfee.feegrid import stream_names
+
+    return stream_names()
+
+
+def fee_comparison(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Recomputed and booked fee by month and stream (F1 to F9), with the difference
+    (booked minus recomputed). Months before the first booking show booked as blank."""
+    df = _df(
+        con,
+        """SELECT fee_month AS month, fee_code,
+                  CAST(recomputed_fee AS DOUBLE) AS recomputed,
+                  CAST(booked_fee AS DOUBLE) AS booked,
+                  CAST(difference AS DOUBLE) AS difference
+           FROM v_fee_compare ORDER BY fee_month, fee_code""",
+    )
+    if not df.empty:
+        df["stream"] = df.fee_code.map(fee_streams()).fillna(df.fee_code)
+    return df
+
+
+def fee_summary(con: duckdb.DuckDBPyConnection, start=None, end=None) -> pd.DataFrame:
+    """Recomputed vs booked fee by stream over the period (months between ``start`` and
+    ``end``, default: months with a booking), with the difference and its % of booked."""
+    where = []
+    if start:
+        where.append(f"fee_month >= {sql_str(str(start))}::DATE")
+    if end:
+        where.append(f"fee_month <= {sql_str(str(end))}::DATE")
+    if not where:
+        where.append("booked_fee IS NOT NULL")
+    df = _df(
+        con,
+        f"""SELECT fee_code, CAST(sum(recomputed_fee) AS DOUBLE) AS recomputed,
+                   CAST(coalesce(sum(booked_fee), 0) AS DOUBLE) AS booked,
+                   CAST(coalesce(sum(booked_fee), 0) - sum(recomputed_fee) AS DOUBLE) AS difference,
+                   count(*) FILTER (WHERE abs(difference) > 1) AS months_with_difference
+            FROM v_fee_compare WHERE {" AND ".join(where)} GROUP BY fee_code ORDER BY fee_code""",
+    )
+    if not df.empty:
+        df.insert(1, "stream", df.fee_code.map(fee_streams()).fillna(df.fee_code))
+        df["difference_pct"] = (df.difference / df.booked.where(df.booked != 0) * 100).round(2)
+    return df
+
+
+def aum_trend(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Average Standard AUM (the F1 / F3 / F7 base) and loans by month and product."""
+    return _df(
+        con,
+        """SELECT month, product_type AS product, CAST(avg_std AS DOUBLE) AS avg_std_aum,
+                  CAST(closing_total AS DOUBLE) AS closing_pos, loans
+           FROM v_std_aum ORDER BY month, product""",
+    )
+
+
+def dpd_mix(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Principal outstanding (not written off) by month and DPD bucket, with shares."""
+    df = _df(
+        con,
+        """SELECT month,
+                  CASE WHEN coalesce(dpd, 0) <= 0 THEN 'Current'
+                       WHEN dpd <= 30 THEN '1-30' WHEN dpd <= 60 THEN '31-60'
+                       WHEN dpd <= 90 THEN '61-90' WHEN dpd <= 180 THEN '91-180'
+                       ELSE '180+' END AS bucket,
+                  CAST(sum(closing_pos) AS DOUBLE) AS pos, count(*) AS loans
+           FROM v_portfolio
+           WHERE coalesce(closing_pos, 0) > 0 AND NOT coalesce(write_off_flag, FALSE)
+           GROUP BY ALL""",
+    )
+    if df.empty:
+        return df
+    df["share_pct"] = df.pos / df.groupby("month").pos.transform("sum") * 100
+    df["order"] = df.bucket.map({b: i for i, b in enumerate(DPD_BUCKETS)})
+    return df.sort_values(["month", "order"]).reset_index(drop=True)
+
+
+def npa_trend(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """90+ DPD % of principal outstanding (not written off) by month and product: the
+    ratio behind the performance fee slabs."""
+    return _df(
+        con,
+        """SELECT month, coalesce(product_type, '(blank)') AS product,
+                  CAST(coalesce(sum(closing_pos) FILTER (WHERE dpd > 90), 0) * 100.0
+                       / nullif(sum(closing_pos), 0) AS DOUBLE) AS npa_pct
+           FROM v_portfolio
+           WHERE coalesce(closing_pos, 0) > 0 AND NOT coalesce(write_off_flag, FALSE)
+           GROUP BY ALL ORDER BY month, product""",
+    )
+
+
+def collections_90(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Receipts on loans over 90 DPD (the F2 base) by month and collector."""
+    return _df(
+        con,
+        """SELECT month, coalesce(collected_by, '(blank)') AS collected_by,
+                  CAST(sum(collection_amount) AS DOUBLE) AS amount, count(*) AS receipts
+           FROM v_coll WHERE NOT is_reversed AND dpd_month_start > 90
+           GROUP BY ALL ORDER BY month, collected_by""",
+    )
+
+
+def complaint_rate(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Complaints as % of customers by quarter, with the F9 clawback slab and deduction.
+    Quarters without a customer base (complaints dated outside the period) are left out;
+    DTL-01 reports those."""
+    return _df(
+        con,
+        """SELECT quarter, complaints, customers, complaints_pct, slab,
+                  CAST(deduction_pct AS DOUBLE) AS deduction_pct
+           FROM v_complaint_rate WHERE customers IS NOT NULL ORDER BY quarter""",
+    )
+
+
+def loan_history(con: duckdb.DuckDBPyConnection, lan: str) -> pd.DataFrame:
+    """Every portfolio month of one LAN."""
+    return _df(
+        con,
+        f"""SELECT month, product_type, CAST(closing_pos AS DOUBLE) AS closing_pos, dpd,
+                   asset_class, write_off_flag
+            FROM v_portfolio WHERE lan = {sql_str(lan)} ORDER BY month""",
+    )
+
+
+def loan_receipts(con: duckdb.DuckDBPyConnection, lan: str) -> pd.DataFrame:
+    """Every receipt of one LAN."""
+    return _df(
+        con,
+        f"""SELECT receipt_id, receipt_date, CAST(collection_amount AS DOUBLE) AS amount,
+                   dpd_month_start, collection_mode, collected_by, is_reversed, write_off_flag
+            FROM v_coll WHERE lan = {sql_str(lan)} ORDER BY receipt_date""",
+    )
+
+
+def loan_profile(con: duckdb.DuckDBPyConnection, lan: str) -> dict:
+    """Register terms of one LAN (customer ID only; names stay tokenised)."""
+    df = _df(
+        con,
+        f"""SELECT lan, customer_id, product_type, branch_code, disbursement_date,
+                   CAST(disbursement_amount AS DOUBLE) AS disbursement_amount, disbursement_mode,
+                   old_lan, in_register
+            FROM v_disb WHERE lan = {sql_str(lan)}""",
+    )
+    return df.iloc[0].to_dict() if len(df) else {}
+
+
+def loan_dimensions(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """LAN to product and branch, to slice exceptions."""
+    return _df(con, "SELECT lan, product_type, branch_code FROM v_disb")
+
+
+def exceptions_frame(con: duckdb.DuckDBPyConnection, exceptions) -> pd.DataFrame:
+    """A run's exceptions (Arrow, dispositions applied) with the LAN, product, branch and
+    agent or employee, for slicing. The LAN is the entity for loan-level tests, else
+    ``details.lan``; branch, agent and employee come from the details when the test gives them.
+    """
+    con.register("_x", exceptions)
+    try:
+        return (
+            con.sql(
+                """SELECT x.*, l.product_type AS product,
+                      coalesce(x.d_branch, l.branch_code,
+                               CASE WHEN x.entity_type = 'branch' THEN x.entity_id END) AS branch,
+                      coalesce(x.d_agent,
+                               CASE WHEN x.entity_type = 'agent' THEN x.entity_id END) AS agent,
+                      coalesce(x.d_employee,
+                               CASE WHEN x.entity_type = 'employee' THEN x.entity_id END)
+                        AS employee
+               FROM (SELECT *, CASE WHEN entity_type = 'lan' THEN entity_id
+                                    ELSE json_extract_string(details, '$.lan') END AS lan,
+                            json_extract_string(details, '$.branch_code') AS d_branch,
+                            json_extract_string(details, '$.agent_id') AS d_agent,
+                            coalesce(json_extract_string(details, '$.employee_id'),
+                                     json_extract_string(details, '$.approver_id')) AS d_employee
+                     FROM _x) x
+               LEFT JOIN v_disb l USING (lan)"""
+            )
+            .df()
+            .drop(columns=["d_branch", "d_agent", "d_employee"])
+        )
+    finally:
+        con.unregister("_x")

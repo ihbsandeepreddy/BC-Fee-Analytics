@@ -1,0 +1,50 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-03
+source_sheet: A4B
+source_row: 11
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F2 90+DPD collection fee
+risk: Bank's own money is lent and paid straight back on a 90+DPD loan, earning a 25% to 35% collection
+  fee.
+title: Collections recycled from new loans
+procedure: '1. Find receipts on 90+DPD loans made within 7 days of a new disbursement to the same
+  customer, same HOUSEHOLD_ID, or OLD_LAN = that loan.
+
+  2. Compare the receipt with the new loan amount.
+
+  Flag if: receipt is 50% or more of the new loan. Value the collection fee earned on it.'
+flag_if: receipt is 50% or more of the new loan. Value the collection fee earned on it.
+reports:
+- number: '2'
+  name: Customer Master
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+columns:
+  Customer Master:
+  - customer_id
+  - household_id
+  Disbursement register:
+  - lan
+  - customer_id
+  - disbursement_date
+  - disbursement_amount
+  - old_lan
+  Collections file:
+  - receipt_id
+  - lan
+  - receipt_date
+  - collection_amount
+  - dpd_month_start
+data_source_raw: Customer Master, Disbursement register, Collections file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_03.sql
+  status: implemented

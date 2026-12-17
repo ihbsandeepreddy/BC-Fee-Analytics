@@ -1,0 +1,54 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: RFR-03
+source_sheet: A4A
+source_row: 34
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Written-off or transferred loans still earn base fee, or rescheduled loans come back as
+  current.
+title: Loans leaving or re-entering the base
+procedure: '1. Follow every loan in report 5 for 3 months after EVENT_DATE.
+
+  2. Check written-off and transferred loans drop out of Standard AUM.
+
+  3. Check rescheduled loans did not reset DPD to zero.
+
+  4. List loans that leave the portfolio with no receipt and no event.
+
+  Flag if: any of the above.'
+flag_if: any of the above.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  - dpd
+  - write_off_flag
+  Collections file:
+  - lan
+  - principal_collected
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_type
+  - event_date
+  - dpd_before_event
+data_source_raw: Portfolio file, Collections file, Write-off / restructure / transfer lists
+assertions:
+- Occurrence
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_03.sql
+  status: implemented

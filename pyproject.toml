@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bc-fee-analytics"
+version = "0.1.0"
+description = "Lekhāparīkṣā · BC Fee Analytics: local-first analytics for auditing business correspondent fees (DuckDB + Parquet)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.1",
+    "pyarrow>=15",
+    "pydantic>=2.6",
+    "PyYAML>=6.0",
+    "openpyxl>=3.1",
+    "numpy>=1.26",  # duckdb needs it for Python UDFs and Arrow registration
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+ui = ["streamlit>=1.49", "altair>=5.4", "pandas>=2.2"]
+pdf = ["reportlab>=4.0"]
+all = ["bc-fee-analytics[ui,pdf]"]
+
+[project.scripts]
+bcfee = "bcfee.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"bcfee.dictionary" = ["data/*.yaml"]
+"bcfee.feegrid" = ["*.yaml"]
+"bcfee.ui" = ["*.svg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

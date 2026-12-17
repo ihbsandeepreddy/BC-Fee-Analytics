@@ -1,0 +1,50 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-11
+source_sheet: A4A
+source_row: 30
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F9 Complaint clawback
+risk: Clawback is under-deducted (wrong slab, wrong denominator, or not deducted at all).
+title: Complaint clawback
+procedure: '1. Complaints % = complaints in the quarter (both registers, no duplicates) / customers
+  at start of quarter, including written-off.
+
+  2. Pick the Table VII deduction %.
+
+  3. Deduction = % x total fees of the quarter; check it was taken in the next month''s invoice.
+
+  Flag if: slab or amount differs from BFIL''s.'
+flag_if: slab or amount differs from BFIL's.
+reports:
+- number: '2'
+  name: Customer Master
+- number: '11'
+  name: Complaints registers
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Customer Master:
+  - report_month
+  - customer_id
+  - customer_status
+  Complaints registers:
+  - register_source
+  - complaint_id
+  - complaint_date
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Customer Master, Complaints registers, Fee ledger and invoices
+assertions:
+- Completeness
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_11.sql
+  status: implemented

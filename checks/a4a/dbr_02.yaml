@@ -1,0 +1,45 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DBR-02
+source_sheet: A4A
+source_row: 52
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+- F4 Share of LPF & charges
+risk: Loans pushed out at month end without proper consent, as seen in May 2021.
+title: Disbursement bursts
+procedure: '1. Disbursements by branch and day.
+
+  2. Share of the month disbursed in the last 3 days.
+
+  3. First-instalment payment rate on those loans vs the rest.
+
+  Flag if: last 3 days above 40% of the month; burst loans with no first instalment paid.'
+flag_if: last 3 days above 40% of the month; burst loans with no first instalment paid.
+reports:
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+columns:
+  Disbursement register:
+  - lan
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+  - disbursement_mode
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+data_source_raw: Disbursement register, Collections file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_02.sql
+  status: implemented

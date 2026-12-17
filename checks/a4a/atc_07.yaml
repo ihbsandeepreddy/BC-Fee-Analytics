@@ -1,0 +1,40 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-07
+source_sheet: A4A
+source_row: 26
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F5 Liability sourcing & servicing
+risk: Large withdrawals are split into small ones to earn the ₹5 minimum many times.
+title: Cash transactions split for fees
+procedure: '1. Add up transactions by account, day and type.
+
+  2. Reprice each day''s total as one transaction.
+
+  3. Extra fee = actual fee - repriced fee. Rank agents by extra fee.
+
+  Flag if: top 10 agents by extra fee; more than 3 same-type transactions on one account in one
+  day.'
+flag_if: top 10 agents by extra fee; more than 3 same-type transactions on one account in one
+  day.
+reports:
+- number: '8'
+  name: Cash transactions
+columns:
+  Cash transactions:
+  - transaction_id
+  - account_number_masked
+  - transaction_date
+  - transaction_type
+  - transaction_amount
+  - agent_id
+data_source_raw: Cash transactions
+assertions:
+- Occurrence
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_07.sql
+  status: implemented

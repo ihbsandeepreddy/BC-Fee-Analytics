@@ -1,0 +1,46 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DBR-05
+source_sheet: A4A
+source_row: 55
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- All fees
+risk: Problems cluster in a few branches; we need to know where to visit.
+title: Branch risk ranking
+procedure: '1. Score each branch on the exceptions from NPA-02, NPA-03, COL-02, COL-03, DBR-01
+  and DBR-02, weighted by fee earned.
+
+  2. Rank branches.
+
+  3. Pick the top 10 for visits and borrower confirmation, plus 2 at random.
+
+  Flag if: branch in the top 10.'
+flag_if: branch in the top 10.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - branch_name
+  - state
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_05.sql
+  status: implemented
+builds_on:
+- NPA-02
+- NPA-03
+- COL-02
+- COL-03
+- DBR-01
+- DBR-02

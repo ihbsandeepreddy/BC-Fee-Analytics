@@ -1,0 +1,46 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-05
+source_sheet: A4A
+source_row: 24
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F5 Liability sourcing & servicing
+risk: Fee claimed on renewed accounts or at the wrong rate per account type.
+title: Liability sourcing fee
+procedure: '1. Keep new accounts only (RENEWAL_FLAG = N).
+
+  2. Price each: CA 100, SA 25, RD 10, FD 0.5% of OPENING_AMOUNT capped at 100.
+
+  3. Compare with booked fee.
+
+  Flag if: difference above the threshold; fee on renewals; accounts closed within 30 days.'
+flag_if: difference above the threshold; fee on renewals; accounts closed within 30 days.
+reports:
+- number: '7'
+  name: Accounts opened
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Accounts opened:
+  - account_number_masked
+  - account_type
+  - account_opening_date
+  - opening_amount
+  - account_closure_date
+  - renewal_flag
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Accounts opened, Fee ledger and invoices
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_05.sql
+  status: implemented

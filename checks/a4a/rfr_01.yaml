@@ -1,0 +1,56 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: RFR-01
+source_sheet: A4A
+source_row: 32
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F2 90+DPD collection fee
+- F3 BSS AUM fee
+risk: Loans appear or disappear between months without a reason, inflating AUM.
+title: Loan book roll-forward
+procedure: '1. By product and month: opening POS + disbursements - principal collected - write-off/transfer
+  = expected closing POS.
+
+  2. Compare with actual closing POS.
+
+  Flag if: unexplained difference above 0.1% of the book.'
+flag_if: unexplained difference above 0.1% of the book.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - product_type
+  - closing_pos
+  Disbursement register:
+  - lan
+  - disbursement_amount
+  Collections file:
+  - lan
+  - principal_collected
+  - reversal_flag
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_type
+  - event_amount
+data_source_raw: Portfolio file, Disbursement register, Collections file, Write-off / restructure
+  / transfer lists
+assertions:
+- Completeness
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_01.sql
+  status: implemented

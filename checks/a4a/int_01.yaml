@@ -1,0 +1,39 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: INT-01
+source_sheet: A4A
+source_row: 37
+group: 6. Interest Income
+group_code: INT
+fee_tests:
+- F2 90+DPD collection fee
+risk: Interest is part of the 90+DPD collections base, so wrong interest inflates the collection
+  fee.
+title: Principal and interest split
+procedure: '1. Check PRINCIPAL_COLLECTED + INTEREST_COLLECTED = COLLECTION_AMOUNT for every receipt.
+
+  2. On written-off loans, check interest collected is not more than plausible (for example above
+  30% of the receipt).
+
+  Flag if: split does not add up; interest share out of line by branch.'
+flag_if: split does not add up; interest share out of line by branch.
+reports:
+- number: '4'
+  name: Collections file
+columns:
+  Collections file:
+  - receipt_id
+  - lan
+  - branch_code
+  - collection_amount
+  - principal_collected
+  - interest_collected
+  - write_off_flag
+data_source_raw: Collections file
+assertions:
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/int_01.sql
+  status: implemented

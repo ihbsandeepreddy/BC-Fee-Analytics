@@ -1,0 +1,510 @@
+"""The check runner (blueprint module M6).
+
+A run:
+
+1. **Readiness.** Each check's required reports (``-- requires:`` or the spec's report list
+   reports) must have a current Silver load, else the check is *Not run, data not
+   received*. A check with no implementation file yet is *Not started*.
+2. **Plan.** Checks run in ``builds_on`` order (DBR-05, DBR-06 and FEF-10 after the tests
+   whose exceptions they read through ``v_run_exceptions``).
+3. **Execute.** SQL runs on the engagement catalog (Silver views plus the helper views of
+   :mod:`bcfee.checks.sql`); Python checks get a :class:`RunContext`.
+4. **Write.** Exceptions and one summary row per check go to
+   ``results/run_id=<uuid>/exceptions.parquet`` and ``check_runs.parquet``
+   (``bcfee.schemas.EXCEPTIONS_SCHEMA`` / ``CHECK_RUNS_SCHEMA``), with ``run.json``: the
+   period, the code version and every client file (SHA-256) the run read.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import traceback
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from bcfee import __version__
+from bcfee.checks import sql as sqlkit
+from bcfee.checks.catalog import CheckSpec, Implementation, checks_dir, load_catalog
+from bcfee.checks.catalog import load_implementation as _load_impl
+from bcfee.checks.raw import DataNotAvailable
+from bcfee.dictionary import Dictionary, load_dictionary
+from bcfee.schemas import CHECK_RUNS_SCHEMA, EXCEPTIONS_SCHEMA, CheckStatus, Severity
+from bcfee.storage import Engagement, open_catalog
+from bcfee.storage.parquet import COMPRESSION, COMPRESSION_LEVEL, LayerWriteError
+
+_KNOWN = {
+    "entity_id",
+    "entity_type",
+    "severity",
+    "amount_at_risk",
+    "expected",
+    "actual",
+    "difference",
+    "as_on_date",
+    "source_report",
+    "source_load_id",
+    "source_row_no",
+}
+
+
+@dataclass
+class RunContext:
+    """What a check sees: the catalog connection, the period and its parameters."""
+
+    con: duckdb.DuckDBPyConnection
+    engagement: Engagement
+    period_start: date
+    period_end: date
+    as_on_date: date | None
+    prev_tape: date | None
+    tapes: list[date]
+    params: dict[str, Any] = field(default_factory=dict)
+    settings: dict[str, Any] = field(default_factory=dict)
+
+    def values(self) -> dict[str, Any]:
+        return {
+            "period_start": self.period_start,
+            "period_end": self.period_end,
+            "as_on_date": self.as_on_date,
+            "prev_tape": self.prev_tape,
+            **self.settings,
+            **self.params,
+        }
+
+    def sql(self, text: str) -> str:
+        return sqlkit.render(text, self.values())
+
+    def query(self, text: str) -> pa.Table:
+        """Run SQL (placeholders rendered) and return the full result."""
+        return self.con.sql(self.sql(text)).to_arrow_table()
+
+
+@dataclass
+class CheckResult:
+    ref: str
+    status: CheckStatus
+    exceptions: pa.Table | None
+    population: int | None
+    params: dict[str, Any]
+    started_at: datetime
+    runtime: float
+    message: str | None = None
+
+    @property
+    def exception_count(self) -> int:
+        return 0 if self.exceptions is None else self.exceptions.num_rows
+
+
+@dataclass
+class RunSummary:
+    run_id: str
+    results: dict[str, CheckResult]
+    results_dir: Path | None
+
+    def by_status(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for r in self.results.values():
+            out[r.status.value] = out.get(r.status.value, 0) + 1
+        return out
+
+    def flagged(self, ref: str) -> set[str]:
+        r = self.results.get(ref)
+        if r is None or r.exceptions is None:
+            return set()
+        return set(r.exceptions.column("entity_id").to_pylist())
+
+
+# --------------------------------------------------------------------------- readiness
+
+
+def _received(con: duckdb.DuckDBPyConnection) -> set[str]:
+    rows = con.execute(
+        "SELECT DISTINCT report FROM loads WHERE is_current AND status = 'silver'"
+    ).fetchall()
+    return {r[0] for r in rows}
+
+
+def required_reports(spec: CheckSpec, impl: Implementation | None, d: Dictionary) -> list[str]:
+    """Report slugs a check needs. ``-- requires:`` wins; else the spec's reports."""
+    if impl is not None and impl.requires is not None:
+        return list(impl.requires)
+    out: list[str] = []
+    for r in spec.reports:
+        name = r.get("name") if isinstance(r, dict) else r
+        if not name or name == "ALL":
+            continue
+        try:
+            slug = d.report(name).slug
+        except KeyError:
+            continue  # sources outside report list (system screens, collateral register ...)
+        if slug not in out:
+            out.append(slug)
+    return out
+
+
+def plan(specs: dict[str, CheckSpec]) -> list[str]:
+    """Refs in dependency order (``builds_on``), stable by sheet then ref otherwise."""
+    order: list[str] = []
+    seen: set[str] = set()
+
+    def visit(ref: str, stack: tuple[str, ...] = ()) -> None:
+        if ref in seen or ref not in specs:
+            return
+        if ref in stack:
+            raise ValueError(f"builds_on cycle: {' -> '.join(stack + (ref,))}")
+        deps = specs[ref].builds_on
+        if "ALL" in deps:
+            deps = [r for r in specs if r != ref and "ALL" not in specs[r].builds_on]
+        for dep in deps:
+            visit(dep, stack + (ref,))
+        seen.add(ref)
+        order.append(ref)
+
+    for ref in sorted(specs, key=lambda r: (specs[r].sheet, r)):
+        visit(ref)
+    return order
+
+
+# --------------------------------------------------------------------------- execution
+
+
+def _context(
+    con: duckdb.DuckDBPyConnection,
+    e: Engagement,
+    period_start: date | None,
+    period_end: date | None,
+) -> RunContext:
+    tapes = [r[0] for r in con.execute("SELECT tape FROM v_tapes ORDER BY tape").fetchall()]
+    if not tapes:
+        tapes = [
+            r[0]
+            for r in con.execute(
+                "SELECT DISTINCT as_on_date FROM loads WHERE is_current ORDER BY 1"
+            ).fetchall()
+        ]
+    end = period_end or (tapes[-1] if tapes else date.today())
+    start = period_start or (tapes[0].replace(day=1) if tapes else end.replace(day=1))
+    in_period = [t for t in tapes if t <= end]
+    as_on = in_period[-1] if in_period else None
+    prev = in_period[-2] if len(in_period) > 1 else None
+    from bcfee import settings
+
+    return RunContext(con, e, start, end, as_on, prev, tapes, settings=settings.sql_params(e))
+
+
+def _to_table(con: duckdb.DuckDBPyConnection, out: Any) -> pa.Table:
+    if isinstance(out, pa.Table):
+        return out
+    if isinstance(out, duckdb.DuckDBPyRelation):
+        return out.to_arrow_table()
+    if hasattr(out, "to_arrow") and not isinstance(out, str):  # polars
+        return out.to_arrow()
+    if hasattr(out, "columns") and hasattr(out, "to_dict"):  # pandas
+        return pa.Table.from_pandas(out, preserve_index=False)
+    raise TypeError(f"unsupported check output {type(out).__name__}")
+
+
+def _severity_sql(rules: dict[str, str]) -> str:
+    parts = [
+        f"WHEN ({rules[lvl]}) THEN '{Severity[lvl.upper()].value}'"
+        for lvl in ("high", "medium", "low")
+        if rules.get(lvl)
+    ]
+    return f"CASE {' '.join(parts)} ELSE 'Medium' END" if parts else "'Medium'"
+
+
+def _normalise(
+    con: duckdb.DuckDBPyConnection,
+    raw: pa.Table,
+    run_id: str,
+    spec: CheckSpec,
+    impl: Implementation,
+    source_report: str | None,
+    as_on: date | None,
+) -> pa.Table:
+    cols = raw.column_names
+    if "entity_id" not in cols:
+        raise ValueError("check output has no entity_id column")
+    name = "_check_out"
+    con.register(name, raw)
+    try:
+
+        def col(c: str, default: str = "NULL") -> str:
+            return f'"{c}"' if c in cols else default
+
+        amt_default = (
+            f'"{spec.amount_at_risk}"'
+            if spec.amount_at_risk and spec.amount_at_risk in cols
+            else "NULL"
+        )
+        extra = [c for c in cols if c not in _KNOWN and c != spec.amount_at_risk]
+        if spec.amount_at_risk in cols and spec.amount_at_risk not in _KNOWN:
+            extra.append(spec.amount_at_risk)
+        details = (
+            "to_json(struct_pack(" + ", ".join(f'"{c}" := "{c}"' for c in extra) + "))::VARCHAR"
+            if extra
+            else "NULL"
+        )
+        rules = {**impl.severity, **spec.severity}
+        add_amt = "" if "amount_at_risk" in cols else f", {amt_default} AS amount_at_risk"
+        q = f"""
+        WITH b AS (SELECT *{add_amt} FROM {name})
+        SELECT {sqlkit.literal(run_id)} AS run_id,
+               {sqlkit.literal(spec.ref)} AS check_ref,
+               CAST({col("entity_type", sqlkit.literal(spec.entity))} AS VARCHAR) AS entity_type,
+               CAST("entity_id" AS VARCHAR) AS entity_id,
+               coalesce(CASE WHEN CAST({col("severity")} AS VARCHAR) IN ('High','Medium','Low')
+                             THEN CAST({col("severity")} AS VARCHAR) END,
+                        {_severity_sql(rules)}) AS severity,
+               TRY_CAST(amount_at_risk AS DECIMAL(18,2)) AS amount_at_risk,
+               CAST({col("expected")} AS VARCHAR) AS expected,
+               CAST({col("actual")} AS VARCHAR) AS actual,
+               TRY_CAST({col("difference")} AS DECIMAL(18,2)) AS difference,
+               {details} AS details,
+               TRY_CAST({col("as_on_date", sqlkit.literal(as_on))} AS DATE) AS as_on_date,
+               CAST({col("source_report", sqlkit.literal(source_report))} AS VARCHAR)
+                 AS source_report,
+               CAST({col("source_load_id")} AS VARCHAR) AS source_load_id,
+               TRY_CAST({col("source_row_no")} AS BIGINT) AS source_row_no,
+               CAST(NULL AS VARCHAR) AS status,
+               CAST(NULL AS VARCHAR) AS reviewer,
+               CAST(NULL AS VARCHAR) AS comment
+        FROM b WHERE "entity_id" IS NOT NULL
+        """
+        t = con.sql(q).to_arrow_table()
+    finally:
+        con.unregister(name)
+    return t.cast(EXCEPTIONS_SCHEMA)
+
+
+def run_check(
+    ctx: RunContext,
+    spec: CheckSpec,
+    impl: Implementation,
+    run_id: str,
+    source_report: str | None,
+    overrides: dict[str, Any] | None = None,
+) -> CheckResult:
+    started = datetime.now(UTC).replace(tzinfo=None)
+    t0 = time.perf_counter()
+    params = {**impl.params}
+    params.update({k: v for k, v in spec.param_defaults().items() if v is not None})
+    params.update(overrides or {})
+    for k in spec.params:
+        params.setdefault(k, None)
+    ctx.params = params
+    try:
+        if impl.kind == "sql":
+            raw = ctx.query(impl.sql or "")
+        else:
+            out = impl.module.run(ctx)
+            raw = ctx.query(out) if isinstance(out, str) else _to_table(ctx.con, out)
+        exc = _normalise(ctx.con, raw, run_id, spec, impl, source_report, ctx.as_on_date)
+        pop = None
+        if impl.population:
+            pop = ctx.con.execute(ctx.sql(impl.population)).fetchall()[0][0]
+        elif source_report:
+            pop = ctx.con.execute(f"SELECT count(*) FROM silver_{source_report}").fetchall()[0][0]
+        status = CheckStatus.EXCEPTIONS if exc.num_rows else CheckStatus.NO_EXCEPTIONS
+        return CheckResult(spec.ref, status, exc, pop, params, started, time.perf_counter() - t0)
+    except DataNotAvailable as err:
+        return CheckResult(
+            spec.ref,
+            CheckStatus.NOT_RUN,
+            None,
+            None,
+            params,
+            started,
+            time.perf_counter() - t0,
+            str(err),
+        )
+    except Exception as err:  # a failing check must not stop the run
+        msg = f"{type(err).__name__}: {err}\n{traceback.format_exc(limit=3)}"
+        return CheckResult(
+            spec.ref,
+            CheckStatus.FAILED,
+            None,
+            None,
+            params,
+            started,
+            time.perf_counter() - t0,
+            msg[:4000],
+        )
+
+
+def _json_default(v: Any) -> Any:
+    if isinstance(v, date | datetime):
+        return v.isoformat()
+    if isinstance(v, Decimal):
+        return str(v)
+    return str(v)
+
+
+def _run_manifest(e: Engagement, run_id: str, ctx: RunContext, sheets, refs) -> dict:
+    """``run.json``: what the run covered and which client files it read."""
+    from bcfee.storage import Manifest
+
+    loads = [
+        {
+            "load_id": r.load_id,
+            "report": r.report,
+            "as_on_date": r.as_on_date.isoformat(),
+            "source_name": r.source_name,
+            "sha256": r.sha256,
+            "rows_silver": r.rows_silver,
+            "rows_rejected": r.rows_rejected,
+        }
+        for r in Manifest.read(e).current_loads()
+        if r.status == "silver"
+    ]
+    return {
+        "run_id": run_id,
+        "engagement": e.root.name,
+        "created_at": datetime.now(UTC).replace(tzinfo=None).isoformat(timespec="seconds"),
+        "period_start": ctx.period_start.isoformat() if ctx.period_start else None,
+        "period_end": ctx.period_end.isoformat() if ctx.period_end else None,
+        "as_on_date": ctx.as_on_date.isoformat() if ctx.as_on_date else None,
+        "sheets": list(sheets),
+        "refs": list(refs) if refs else None,
+        "code_version": __version__,
+        "loads": loads,
+    }
+
+
+def _write(
+    e: Engagement, run_id: str, results: dict[str, CheckResult], manifest: dict | None = None
+) -> Path:
+    out = e.results_dir(run_id)
+    if out.exists():
+        raise LayerWriteError(f"{out} already exists; results are written once")
+    out.mkdir(parents=True)
+    if manifest is not None:
+        (out / "run.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    tables = [r.exceptions for r in results.values() if r.exceptions is not None]
+    exc = pa.concat_tables(tables) if tables else EXCEPTIONS_SCHEMA.empty_table()
+    rows = []
+    for r in results.values():
+        amt = None
+        if r.exceptions is not None and r.exceptions.num_rows:
+            vals = [v for v in r.exceptions.column("amount_at_risk").to_pylist() if v is not None]
+            amt = sum(vals, Decimal("0")) if vals else None
+        rows.append(
+            {
+                "run_id": run_id,
+                "check_ref": r.ref,
+                "status": r.status.value,
+                "population_count": r.population,
+                "exception_count": r.exception_count if r.exceptions is not None else None,
+                "amount_at_risk": amt,
+                "parameters": json.dumps(r.params, default=_json_default, sort_keys=True),
+                "started_at": r.started_at,
+                "runtime_seconds": round(r.runtime, 4),
+                "code_version": __version__,
+                "message": r.message,
+            }
+        )
+    runs = pa.Table.from_pylist(rows, schema=CHECK_RUNS_SCHEMA)
+    for name, t in (("exceptions", exc), ("check_runs", runs)):
+        pq.write_table(
+            t,
+            out / f"{name}.parquet",
+            compression=COMPRESSION,
+            compression_level=COMPRESSION_LEVEL,
+        )
+    return out
+
+
+def _share_exceptions(con: duckdb.DuckDBPyConnection, results: dict[str, CheckResult]) -> None:
+    """Expose the exceptions found so far as ``v_run_exceptions`` (for DBR-05, DBR-06, FEF-10)."""
+    tables = [r.exceptions for r in results.values() if r.exceptions is not None]
+    con.register("v_run_exceptions", pa.concat_tables(tables))
+
+
+def run_checks(
+    engagement: Engagement | str | Path,
+    refs: list[str] | None = None,
+    *,
+    sheets: tuple[str, ...] = ("a4a", "a4b"),
+    period_start: date | None = None,
+    period_end: date | None = None,
+    params: dict[str, dict[str, Any]] | None = None,
+    catalog_root: Path | None = None,
+    write: bool = True,
+    dictionary: Dictionary | None = None,
+    progress: Callable[[int, int, str], None] | None = None,
+) -> RunSummary:
+    """Run the catalog (or ``refs``) over an engagement and write the Results layer.
+
+    ``params`` overrides parameters per check: ``{"AC-05": {"tolerance_abs": 5}}``.
+    ``progress(done, total, ref)`` is called before each check (for progress bars).
+    """
+    e = engagement if isinstance(engagement, Engagement) else Engagement(Path(engagement).resolve())
+    d = dictionary or load_dictionary()
+    root = Path(catalog_root or checks_dir())
+    specs = load_catalog(root, sheets)
+    if refs:
+        missing = [r for r in refs if r not in specs]
+        if missing:
+            raise KeyError(f"unknown check refs: {', '.join(missing)}")
+        specs = {r: specs[r] for r in refs}
+    run_id = str(uuid.uuid4())
+    con = open_catalog(e, d)
+    try:
+        sqlkit.install(con)
+        con.register("v_run_exceptions", EXCEPTIONS_SCHEMA.empty_table())
+        ctx = _context(con, e, period_start, period_end)
+        received = _received(con)
+        results: dict[str, CheckResult] = {}
+        order = plan(specs)
+        for i, ref in enumerate(order):
+            if progress:
+                progress(i, len(order), ref)
+            spec = specs[ref]
+            now = datetime.now(UTC).replace(tzinfo=None)
+            impl = _load_impl(spec, root)
+            if impl is None:
+                results[ref] = CheckResult(
+                    ref,
+                    CheckStatus.NOT_STARTED,
+                    None,
+                    None,
+                    {},
+                    now,
+                    0.0,
+                    f"no implementation at {spec.impl_file}",
+                )
+                continue
+            need = required_reports(spec, impl, d)
+            lacking = [s for s in need if s not in received]
+            if lacking:
+                results[ref] = CheckResult(
+                    ref,
+                    CheckStatus.NOT_RUN,
+                    None,
+                    None,
+                    {},
+                    now,
+                    0.0,
+                    "not received: " + ", ".join(lacking),
+                )
+                continue
+            src = need[0] if need else None
+            results[ref] = run_check(ctx, spec, impl, run_id, src, (params or {}).get(ref))
+            if results[ref].exception_count:
+                _share_exceptions(con, results)
+        out = None
+        if write:
+            out = _write(e, run_id, results, _run_manifest(e, run_id, ctx, sheets, refs))
+    finally:
+        con.close()
+    return RunSummary(run_id, results, out)

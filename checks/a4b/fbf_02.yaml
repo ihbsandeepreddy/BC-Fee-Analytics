@@ -1,0 +1,49 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-02
+source_sheet: A4B
+source_row: 10
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Staff pay instalments themselves so overdue loans stay Standard and keep earning base and
+  performance fee.
+title: Staff-funded instalments
+procedure: '1. Take cash receipts on loans at 30 to 90 DPD.
+
+  2. Look for receipts of exactly one instalment, on many loans, in one branch, on the same day,
+  near month end.
+
+  3. Check whether those loans fall overdue again next month.
+
+  Flag if: 10 or more such receipts in one branch and day, and most loans fall overdue again.'
+flag_if: 10 or more such receipts in one branch and day, and most loans fall overdue again.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - dpd
+  Collections file:
+  - receipt_id
+  - lan
+  - branch_code
+  - receipt_date
+  - collection_amount
+  - collection_mode
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Occurrence
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_02.sql
+  status: implemented

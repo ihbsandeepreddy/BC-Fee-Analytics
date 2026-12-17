@@ -1,0 +1,56 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-10
+source_sheet: A4B
+source_row: 18
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F6 Insurance referral
+- F8 Government schemes
+risk: Policies and scheme enrolments are added without consent, or PMJJBY dates moved into June
+  to earn ₹41 instead of ₹11.
+title: Insurance and scheme enrolments forced or redated
+procedure: '1. Policies on customers with no active loan, or issued after the loan closed.
+
+  2. Policies or enrolments cancelled or reversed within 30 days.
+
+  3. Daily PMJJBY enrolments around 31 May / 1 June and other season changes.
+
+  Flag if: any policy with no active loan; early cancellation above 5% in a branch; a spike on
+  the first days of a higher-rate season.'
+flag_if: any policy with no active loan; early cancellation above 5% in a branch; a spike on the
+  first days of a higher-rate season.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '9'
+  name: Insurance policies
+- number: '10'
+  name: Scheme enrolments
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  Insurance policies:
+  - policy_number
+  - lan
+  - customer_id
+  - insurance_date
+  - policy_cancellation_date
+  Scheme enrolments:
+  - enrolment_id
+  - customer_id
+  - scheme_type
+  - scheme_date
+  - reversal_flag
+data_source_raw: Portfolio file, Insurance policies, Scheme enrolments
+assertions:
+- Occurrence
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_10.sql
+  status: implemented

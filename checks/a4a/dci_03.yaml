@@ -1,0 +1,62 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DCI-03
+source_sheet: A4A
+source_row: 11
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: Blank or invalid values (negative DPD, unknown product, zero amounts) distort the fee calculation.
+title: Blanks and invalid values
+procedure: '1. Count blanks in every Core column.
+
+  2. Check values against the allowed values on the Reports & Columns sheet (for example PRODUCT_TYPE
+  must be MFI, BMS, BSS or OTHER).
+
+  3. Check amounts are above zero and DPD is zero or more.
+
+  Flag if: any blank or invalid value in a column used to compute a fee.'
+flag_if: any blank or invalid value in a column used to compute a fee.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+- number: '9'
+  name: Insurance policies
+- number: '10'
+  name: Scheme enrolments
+columns:
+  Portfolio file:
+  - product_type
+  - closing_pos
+  - dpd
+  - asset_class
+  Collections file:
+  - collection_amount
+  - dpd_month_start
+  - dpd_bucket
+  - collected_by
+  Accounts opened:
+  - account_type
+  Cash transactions:
+  - transaction_type
+  - transaction_status
+  Insurance policies:
+  - insurance_type
+  Scheme enrolments:
+  - scheme_type
+data_source_raw: Portfolio file, Collections file, Accounts opened, Cash transactions, Insurance
+  policies, Scheme enrolments
+assertions:
+- Accuracy
+priority: Core
+impl:
+  kind: python
+  file: checks/a4a/dci_03.py
+  status: implemented

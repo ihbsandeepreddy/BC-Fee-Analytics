@@ -1,0 +1,44 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FSB-04
+source_sheet: A4B
+source_row: 26
+group: B. BC fraud to support the Bank
+group_code: FSB
+fee_tests:
+- Bank's books (NPA, income, deposits)
+risk: Receipts posted before quarter end and reversed after it, to show better collection efficiency
+  and lower NPA.
+title: Quarter-end receipts reversed later
+procedure: '1. Pair reversals with the original receipt.
+
+  2. Keep receipts dated in the last 5 days of a quarter and reversed in the next quarter.
+
+  Flag if: any such receipt on a loan that would otherwise have been above 90 DPD at quarter end.'
+flag_if: any such receipt on a loan that would otherwise have been above 90 DPD at quarter end.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - dpd
+  Collections file:
+  - receipt_id
+  - lan
+  - branch_code
+  - receipt_date
+  - collection_amount
+  - reversal_flag
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Occurrence
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fsb_04.sql
+  status: implemented

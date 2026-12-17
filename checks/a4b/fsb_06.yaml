@@ -1,0 +1,53 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FSB-06
+source_sheet: A4B
+source_row: 28
+group: B. BC fraud to support the Bank
+group_code: FSB
+fee_tests:
+- Bank's books (NPA, income, deposits)
+risk: Write-offs and transfers are timed at quarter end to reduce the Bank's reported gross NPA.
+title: Write-offs and transfers timed for quarter end
+procedure: '1. Write-offs and transfers by month: share in the last month of each quarter.
+
+  2. Write-offs of loans below 180 DPD, or with receipts in the last 3 months.
+
+  3. Transferred loans that reappear in the portfolio later.
+
+  Flag if: more than 50% in the last month of a quarter; early write-off of paying loans; any
+  loan reappearing.'
+flag_if: more than 50% in the last month of a quarter; early write-off of paying loans; any loan
+  reappearing.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_type
+  - event_date
+  - event_amount
+  - dpd_before_event
+  - approver_id
+data_source_raw: Portfolio file, Collections file, Write-off / restructure / transfer lists
+assertions:
+- Classification
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fsb_06.sql
+  status: implemented

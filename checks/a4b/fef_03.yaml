@@ -1,0 +1,56 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FEF-03
+source_sheet: A4B
+source_row: 37
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- Loss to customers or BFIL
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Loans are taken in customers' names and paid into an account staff control (mule account).
+title: Loans paid into shared accounts
+procedure: '1. Group customers by BANK_ACCOUNT_NUMBER_MASKED and MOBILE_NUMBER_MASKED.
+
+  2. Remove genuine households using HOUSEHOLD_ID.
+
+  3. Check repayment and complaints on these loans.
+
+  Flag if: one account or mobile linked to 3 or more unrelated customers; such loans with complaints
+  of ''loan not taken''.'
+flag_if: one account or mobile linked to 3 or more unrelated customers; such loans with complaints
+  of 'loan not taken'.
+reports:
+- number: '2'
+  name: Customer Master
+- number: '3'
+  name: Disbursement register
+- number: '11'
+  name: Complaints registers
+columns:
+  Customer Master:
+  - customer_id
+  - household_id
+  - mobile_number_masked
+  - bank_account_number_masked
+  - branch_code
+  Disbursement register:
+  - lan
+  - customer_id
+  - disbursement_date
+  - disbursement_amount
+  - disbursement_mode
+  Complaints registers:
+  - complaint_id
+  - customer_id
+  - complaint_type
+data_source_raw: Customer Master, Disbursement register, Complaints registers
+assertions:
+- Occurrence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_03.sql
+  status: implemented

@@ -1,0 +1,50 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: CTT-04
+source_sheet: A4A
+source_row: 61
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+- F9 Complaint clawback
+risk: Performance fee and clawback are estimates; the March quarter clawback is deducted only
+  in April.
+title: Hindsight on estimates
+procedure: '1. Compare each month''s first estimate with the amount finally accepted by the Bank.
+
+  2. Check for one-way bias.
+
+  3. Build our own figure for the March 2027 quarter clawback and check it is provided for.
+
+  Flag if: estimates always too high; no provision for the March quarter clawback.'
+flag_if: estimates always too high; no provision for the March quarter clawback.
+reports:
+- number: '2'
+  name: Customer Master
+- number: '11'
+  name: Complaints registers
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Customer Master:
+  - report_month
+  - customer_id
+  Complaints registers:
+  - complaint_id
+  - complaint_date
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Customer Master, Complaints registers, Fee ledger and invoices
+assertions:
+- Accuracy
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_04.sql
+  status: implemented

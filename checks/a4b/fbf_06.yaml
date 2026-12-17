@@ -1,0 +1,42 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-06
+source_sheet: A4B
+source_row: 14
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Disbursement dates are moved so loans land in a better-performing tranche.
+title: Disbursement dates changed
+procedure: '1. Compare DISBURSEMENT_DATE in the portfolio file with the disbursement register
+  for every LAN.
+
+  2. Also compare DISBURSEMENT_AMOUNT.
+
+  Flag if: any difference, especially loans moved across a month end.'
+flag_if: any difference, especially loans moved across a month end.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - disbursement_date
+  - disbursement_amount
+  Disbursement register:
+  - lan
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Portfolio file, Disbursement register
+assertions:
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_06.sql
+  status: implemented

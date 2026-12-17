@@ -1,0 +1,44 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: COL-03
+source_sheet: A4A
+source_row: 48
+group: 8. Collections & Closure
+group_code: COL
+fee_tests:
+- F2 90+DPD collection fee
+risk: Receipts posted at month end and reversed later earn a fee with no cash.
+title: Receipts that do not stick
+procedure: '1. Pair each reversal with its original receipt.
+
+  2. Measure the share of cash receipts in the last 3 days of the month, by branch.
+
+  Flag if: reversal in the next month; branch cash share more than 2 standard deviations above
+  its state.'
+flag_if: reversal in the next month; branch cash share more than 2 standard deviations above its
+  state.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - lan
+  - state
+  Collections file:
+  - receipt_id
+  - lan
+  - branch_code
+  - receipt_date
+  - collection_amount
+  - collection_mode
+  - reversal_flag
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/col_03.sql
+  status: implemented

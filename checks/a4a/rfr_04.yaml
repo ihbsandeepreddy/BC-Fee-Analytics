@@ -1,0 +1,39 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: RFR-04
+source_sheet: A4A
+source_row: 35
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F9 Complaint clawback
+risk: Customer base used for the complaints % is overstated, which lowers the clawback.
+title: Customer count roll-forward
+procedure: '1. Opening customers + new customers - closed = closing customers, by quarter.
+
+  2. Agree customer count to distinct CUSTOMER_ID in the portfolio file.
+
+  Flag if: difference above 1%.'
+flag_if: difference above 1%.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '2'
+  name: Customer Master
+columns:
+  Portfolio file:
+  - report_month
+  - customer_id
+  Customer Master:
+  - report_month
+  - customer_id
+  - customer_creation_date
+  - customer_status
+data_source_raw: Portfolio file, Customer Master
+assertions:
+- Accuracy
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_04.sql
+  status: implemented

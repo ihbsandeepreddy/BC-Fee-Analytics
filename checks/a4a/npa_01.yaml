@@ -1,0 +1,40 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: NPA-01
+source_sheet: A4A
+source_row: 40
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Overdue loans are tagged Standard, which keeps them in the fee base.
+title: Standard vs NPA tagging
+procedure: '1. Re-tag each loan yourself: Standard if DPD 0-90, NPA if above 90.
+
+  2. Compare with ASSET_CLASS.
+
+  3. Value the fee on loans BFIL tags Standard but you tag NPA.
+
+  Flag if: any loan above 90 DPD tagged STANDARD.'
+flag_if: any loan above 90 DPD tagged STANDARD.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - closing_pos
+  - dpd
+  - asset_class
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_01.sql
+  status: implemented

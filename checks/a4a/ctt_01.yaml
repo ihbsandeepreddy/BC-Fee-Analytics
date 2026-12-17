@@ -1,0 +1,55 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: CTT-01
+source_sheet: A4A
+source_row: 58
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- All fees
+risk: Total revenue is misstated even though each test looks fine on its own.
+title: Independent revenue expectation
+procedure: '1. Before seeing the ledger, predict revenue by stream and month from volumes x contract
+  rates.
+
+  2. Compare with booked revenue.
+
+  Flag if: difference above the threshold in any stream-month.'
+flag_if: difference above the threshold in any stream-month.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Portfolio file:
+  - report_month
+  - product_type
+  - closing_pos
+  - dpd
+  Disbursement register:
+  - disbursement_date
+  - disbursement_amount
+  Collections file:
+  - receipt_date
+  - collection_amount
+  - dpd_bucket
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Portfolio file, Disbursement register, Collections file, Fee ledger and invoices
+assertions:
+- Occurrence
+- Completeness
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_01.sql
+  status: implemented

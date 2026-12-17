@@ -1,0 +1,70 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DCI-02
+source_sheet: A4A
+source_row: 10
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: The same loan, receipt, account or policy appears twice and earns the fee twice.
+title: Duplicates
+procedure: '1. For each report, test the Key columns marked on the Reports & Columns sheet for
+  repeats.
+
+  2. Also test near-duplicates: same LAN, same amount, same date but a different ID.
+
+  3. Value the fee attached to each repeat.
+
+  Flag if: any exact duplicate key; any near-duplicate carrying a fee.'
+flag_if: any exact duplicate key; any near-duplicate carrying a fee.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+- number: '9'
+  name: Insurance policies
+- number: '10'
+  name: Scheme enrolments
+- number: '11'
+  name: Complaints registers
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  Collections file:
+  - receipt_id
+  - lan
+  - receipt_date
+  - collection_amount
+  Accounts opened:
+  - account_number_masked
+  Cash transactions:
+  - transaction_id
+  - account_number_masked
+  - transaction_date
+  - transaction_amount
+  Insurance policies:
+  - policy_number
+  Scheme enrolments:
+  - enrolment_id
+  - account_number_masked
+  - scheme_type
+  Complaints registers:
+  - register_source
+  - complaint_id
+data_source_raw: Portfolio file, Collections file, Accounts opened, Cash transactions, Insurance
+  policies, Scheme enrolments, Complaints registers
+assertions:
+- Occurrence
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_02.sql
+  status: implemented

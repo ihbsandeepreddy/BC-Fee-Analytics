@@ -1,0 +1,55 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FEF-05
+source_sheet: A4B
+source_row: 39
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- Loss to customers or BFIL
+- F5 Liability sourcing & servicing
+risk: Agents withdraw cash from customers' deposit accounts without their knowledge.
+title: Unauthorised withdrawals by agents
+procedure: '1. Withdrawals between 11 pm and 5 am, or many accounts served by one agent within
+  minutes.
+
+  2. Withdrawals that take the balance from the opening deposit to nearly nil.
+
+  3. Match complaints of ''money withdrawn without my knowledge''.
+
+  Flag if: any matching complaint; an agent with 10 or more accounts in one hour.'
+flag_if: any matching complaint; an agent with 10 or more accounts in one hour.
+reports:
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+- number: '11'
+  name: Complaints registers
+columns:
+  Accounts opened:
+  - account_number_masked
+  - customer_id
+  - opening_amount
+  Cash transactions:
+  - transaction_id
+  - account_number_masked
+  - transaction_date
+  - transaction_time
+  - transaction_type
+  - transaction_amount
+  - transaction_status
+  - agent_id
+  Complaints registers:
+  - complaint_id
+  - customer_id
+  - complaint_description
+data_source_raw: Accounts opened, Cash transactions, Complaints registers
+assertions:
+- Occurrence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_05.sql
+  status: implemented

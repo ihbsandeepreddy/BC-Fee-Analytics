@@ -1,0 +1,38 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: CRC-03
+source_sheet: A4A
+source_row: 15
+group: 2. Cross-Report Completeness
+group_code: CRC
+fee_tests:
+- F9 Complaint clawback
+risk: BFIL's register leaves out complaints the Bank received, which lowers the clawback.
+title: BFIL vs Bank complaints registers
+procedure: '1. Split report 11 by REGISTER_SOURCE.
+
+  2. Match the Bank''s complaints to BFIL''s by CUSTOMER_ID, LAN and date (within 7 days).
+
+  3. List complaints held only by the Bank.
+
+  Flag if: any Bank complaint not in BFIL''s register.'
+flag_if: any Bank complaint not in BFIL's register.
+reports:
+- number: '11'
+  name: Complaints registers
+columns:
+  Complaints registers:
+  - register_source
+  - complaint_id
+  - complaint_date
+  - customer_id
+  - lan
+  - complaint_type
+data_source_raw: Complaints registers
+assertions:
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/crc_03.sql
+  status: implemented

@@ -1,0 +1,45 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-08
+source_sheet: A4A
+source_row: 27
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F6 Insurance referral
+risk: Fee claimed on cancelled policies or on types that do not earn it.
+title: Insurance referral fee
+procedure: '1. Count policies by type; only CREDIT_SHIELD and HOSPICASH earn ₹75 each.
+
+  2. Remove policies cancelled in the free-look period.
+
+  3. Compare with booked fee.
+
+  Flag if: difference above the threshold; policy with no linked loan.'
+flag_if: difference above the threshold; policy with no linked loan.
+reports:
+- number: '9'
+  name: Insurance policies
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Insurance policies:
+  - policy_number
+  - lan
+  - insurance_type
+  - insurance_date
+  - policy_cancellation_date
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Insurance policies, Fee ledger and invoices
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_08.sql
+  status: implemented

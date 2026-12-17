@@ -1,0 +1,48 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FEF-02
+source_sheet: A4B
+source_row: 36
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- Loss to customers or BFIL
+risk: 'Teeming and lading: one customer''s cash is used to cover another''s shortfall, so the
+  gap moves around.'
+title: Payments posted late or in catch-up lumps
+procedure: '1. For each loan, find months with no receipt followed by a lump receipt covering
+  2 or more instalments.
+
+  2. Rate of such catch-ups by branch.
+
+  Flag if: a branch with a catch-up rate more than 2 standard deviations above its state; same
+  customers repeatedly.'
+flag_if: a branch with a catch-up rate more than 2 standard deviations above its state; same customers
+  repeatedly.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - state
+  - dpd
+  Collections file:
+  - receipt_id
+  - lan
+  - branch_code
+  - receipt_date
+  - collection_amount
+  - collection_mode
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_02.sql
+  status: implemented

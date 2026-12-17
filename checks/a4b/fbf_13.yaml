@@ -1,0 +1,38 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-13
+source_sheet: A4B
+source_row: 21
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- All fees
+risk: Fee is invoiced or booked with no event behind it, or adjusted by hand at quarter end.
+title: Fee booked without events
+procedure: '1. Compare invoiced fee by stream and month with the fee recomputed from the reports
+  (A4A program, RFR-02).
+
+  2. List manual adjustments and credit notes, and their dates.
+
+  Flag if: invoiced fee above recomputed fee in the last month of a quarter; credit notes after
+  the year end for earlier months.'
+flag_if: invoiced fee above recomputed fee in the last month of a quarter; credit notes after
+  the year end for earlier months.
+reports:
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Fee ledger and invoices
+assertions:
+- Occurrence
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_13.sql
+  status: implemented

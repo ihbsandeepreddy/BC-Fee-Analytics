@@ -1,0 +1,51 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: NPA-02
+source_sheet: A4A
+source_row: 41
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: DPD is reduced without any payment, so an overdue loan looks current.
+title: Cures without cash
+procedure: '1. Compare each loan''s DPD with the previous month.
+
+  2. For loans where DPD went down, look for a receipt in the month.
+
+  3. Group the rest as rescheduled, corrected or unexplained.
+
+  Flag if: any unexplained cure; branches where more than 5% of cures have no cash.'
+flag_if: any unexplained cure; branches where more than 5% of cures have no cash.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - dpd
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  - reversal_flag
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_type
+  - event_date
+data_source_raw: Portfolio file, Collections file, Write-off / restructure / transfer lists
+assertions:
+- Occurrence
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_02.sql
+  status: implemented

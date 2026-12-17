@@ -1,0 +1,42 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-04
+source_sheet: A4B
+source_row: 12
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F2 90+DPD collection fee
+risk: DPD is aged up on paper so a receipt falls in a higher bucket (30% or 35% instead of 25%).
+title: DPD aged faster than the calendar
+procedure: '1. For each loan, compare DPD_MONTH_START with DPD at the previous month end in the
+  portfolio file.
+
+  2. DPD can rise by at most the days in the month.
+
+  Flag if: DPD rose by more than the days in the month, or crossed 180 or 360 just before a receipt.'
+flag_if: DPD rose by more than the days in the month, or crossed 180 or 360 just before a receipt.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - dpd
+  Collections file:
+  - receipt_id
+  - lan
+  - receipt_date
+  - dpd_month_start
+  - dpd_bucket
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_04.sql
+  status: implemented

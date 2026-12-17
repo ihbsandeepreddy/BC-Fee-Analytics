@@ -1,0 +1,74 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DCI-01
+source_sheet: A4A
+source_row: 9
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: Reports given to us are incomplete, so every fee test below is run on a partial population.
+title: Control totals
+procedure: '1. For each report and month, total the record count and the main amount column.
+
+  2. Agree these totals to a system report taken by our team from the Bank''s system (not prepared
+  by BFIL).
+
+  3. Record the difference for each report.
+
+  Flag if: any count differs, or any amount differs by more than 0.1%.'
+flag_if: any count differs, or any amount differs by more than 0.1%.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+- number: '6'
+  name: LPF and other charges
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+- number: '9'
+  name: Insurance policies
+- number: '10'
+  name: Scheme enrolments
+- number: '11'
+  name: Complaints registers
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  Disbursement register:
+  - lan
+  - disbursement_amount
+  Collections file:
+  - receipt_id
+  - collection_amount
+  LPF and other charges:
+  - lan
+  - charge_amount
+  Accounts opened:
+  - account_number_masked
+  Cash transactions:
+  - transaction_id
+  - transaction_amount
+  Insurance policies:
+  - policy_number
+  Scheme enrolments:
+  - enrolment_id
+  Complaints registers:
+  - complaint_id
+data_source_raw: Portfolio file, Disbursement register, Collections file, LPF and other charges,
+  Accounts opened, Cash transactions, Insurance policies, Scheme enrolments, Complaints registers
+assertions:
+- Completeness
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_01.sql
+  status: implemented

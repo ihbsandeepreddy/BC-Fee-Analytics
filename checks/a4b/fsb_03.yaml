@@ -1,0 +1,47 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FSB-03
+source_sheet: A4B
+source_row: 25
+group: B. BC fraud to support the Bank
+group_code: FSB
+fee_tests:
+- Bank's books (NPA, income, deposits)
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: DPD is improved just for the quarter-end date the Bank reports NPA on, then slips back.
+title: Quarter-end DPD window dressing
+procedure: '1. For each quarter end, list loans whose DPD went down from the month before.
+
+  2. Check their DPD one month after the quarter end.
+
+  3. Check for cash behind the improvement.
+
+  Flag if: DPD improved at quarter end with no cash, and went back up the next month.'
+flag_if: DPD improved at quarter end with no cash, and went back up the next month.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - branch_code
+  - closing_pos
+  - dpd
+  - asset_class
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  - reversal_flag
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fsb_03.sql
+  status: implemented

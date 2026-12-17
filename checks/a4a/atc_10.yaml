@@ -1,0 +1,46 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-10
+source_sheet: A4A
+source_row: 29
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F8 Government schemes
+risk: PMJJBY fee charged at the wrong seasonal rate, or on renewals and reversals.
+title: Government scheme fee
+procedure: '1. Keep new, non-reversed enrolments.
+
+  2. Price: APY 75, PMSBY 2, PMJJBY by month of SCHEME_DATE (Jun-Aug 41, Sep-Nov 33, Dec-Feb 22,
+  Mar-May 11).
+
+  3. Compare with booked fee.
+
+  Flag if: difference above the threshold; fee on renewals or reversals.'
+flag_if: difference above the threshold; fee on renewals or reversals.
+reports:
+- number: '10'
+  name: Scheme enrolments
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Scheme enrolments:
+  - enrolment_id
+  - scheme_type
+  - scheme_date
+  - renewal_flag
+  - reversal_flag
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Scheme enrolments, Fee ledger and invoices
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_10.sql
+  status: implemented

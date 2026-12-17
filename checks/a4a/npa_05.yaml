@@ -1,0 +1,60 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: NPA-05
+source_sheet: A4A
+source_row: 44
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Write-offs or rescheduling just before month end push a tranche into a better slab.
+title: Tranches just inside a better slab
+procedure: '1. List tranches within 0.10 points below a slab cut-off (1%, 2%, 3%, 4%, 5%).
+
+  2. Show what moved the ratio in the last 10 days of the month: cash, write-off, rescheduling
+  or transfer.
+
+  3. Recompute the slab without the non-cash items.
+
+  Flag if: the slab holds only because of non-cash items.'
+flag_if: the slab holds only because of non-cash items.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  - dpd
+  Disbursement register:
+  - lan
+  - disbursement_date
+  - disbursement_amount
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_type
+  - event_date
+  - event_amount
+  - approver_id
+data_source_raw: Portfolio file, Disbursement register, Collections file, Write-off / restructure
+  / transfer lists
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_05.sql
+  status: implemented

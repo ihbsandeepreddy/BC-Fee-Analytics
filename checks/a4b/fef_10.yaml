@@ -1,0 +1,56 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FEF-10
+source_sheet: A4B
+source_row: 44
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- All fees
+- Bank's books (NPA, income, deposits)
+- Loss to customers or BFIL
+risk: 'Management override: the same people approve the exceptions found in both categories.'
+title: Same people behind the red flags
+procedure: '1. Collect APPROVER_ID, AGENT_ID and EMPLOYEE_ID from every exception in this sheet.
+
+  2. Count how many tests each person appears in.
+
+  Flag if: a person in 2 or more tests, or in more than one category. Take to the engagement partner
+  the same day.'
+flag_if: a person in 2 or more tests, or in more than one category. Take to the engagement partner
+  the same day.
+reports:
+- number: '5'
+  name: Write-off / restructure / transfer lists
+- number: '7'
+  name: Accounts opened
+- number: '8'
+  name: Cash transactions
+- number: '11'
+  name: Complaints registers
+columns:
+  Write-off / restructure / transfer lists:
+  - lan
+  - approver_id
+  Accounts opened:
+  - account_number_masked
+  - agent_id
+  Cash transactions:
+  - transaction_id
+  - agent_id
+  Complaints registers:
+  - complaint_id
+  - employee_id
+  - employee_name
+data_source_raw: Write-off / restructure / transfer lists, Accounts opened, Cash transactions,
+  Complaints registers
+assertions:
+- Occurrence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_10.sql
+  status: implemented
+builds_on:
+- ALL

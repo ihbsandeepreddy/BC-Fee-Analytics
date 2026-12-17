@@ -1,0 +1,45 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FEF-06
+source_sheet: A4B
+source_row: 40
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- Loss to customers or BFIL
+risk: Receipts are reversed after the customer paid, and the cash is kept.
+title: Receipts reversed and not reposted
+procedure: '1. List reversed receipts with no new receipt of the same amount on the loan within
+  7 days.
+
+  2. Count by branch.
+
+  Flag if: reversal of a cash receipt not reposted; a branch with reversals more than 2 standard
+  deviations above its state.'
+flag_if: reversal of a cash receipt not reposted; a branch with reversals more than 2 standard
+  deviations above its state.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+columns:
+  Portfolio file:
+  - lan
+  - state
+  Collections file:
+  - receipt_id
+  - lan
+  - branch_code
+  - receipt_date
+  - collection_amount
+  - collection_mode
+  - reversal_flag
+data_source_raw: Portfolio file, Collections file
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_06.sql
+  status: implemented

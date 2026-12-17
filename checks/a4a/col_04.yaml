@@ -1,0 +1,42 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: COL-04
+source_sheet: A4A
+source_row: 49
+group: 8. Collections & Closure
+group_code: COL
+fee_tests:
+- F2 90+DPD collection fee
+risk: Loans are written off early and then recovered, earning the 35% top rate.
+title: Recoveries soon after write-off
+procedure: '1. Days from write-off to first recovery, and total recovered vs amount written off.
+
+  2. Group by APPROVER_ID.
+
+  Flag if: recovery within 30 days; recovery above the amount due; one approver behind many cases.'
+flag_if: recovery within 30 days; recovery above the amount due; one approver behind many cases.
+reports:
+- number: '4'
+  name: Collections file
+- number: '5'
+  name: Write-off / restructure / transfer lists
+columns:
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  - write_off_flag
+  Write-off / restructure / transfer lists:
+  - lan
+  - event_type
+  - event_date
+  - event_amount
+  - approver_id
+data_source_raw: Collections file, Write-off / restructure / transfer lists
+assertions:
+- Occurrence
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/col_04.sql
+  status: implemented

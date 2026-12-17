@@ -1,0 +1,39 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FBF-09
+source_sheet: A4B
+source_row: 17
+group: A. BC fee based fraud
+group_code: FBF
+fee_tests:
+- F5 Liability sourcing & servicing
+risk: Cash is deposited and withdrawn on the same account the same day, earning two fees with
+  no real business.
+title: Round-trip cash transactions
+procedure: '1. Pair deposits and withdrawals of the same amount on the same account within 1 day.
+
+  2. Summarise by AGENT_ID.
+
+  Flag if: an agent with 10 or more round trips in a month.'
+flag_if: an agent with 10 or more round trips in a month.
+reports:
+- number: '8'
+  name: Cash transactions
+columns:
+  Cash transactions:
+  - transaction_id
+  - account_number_masked
+  - transaction_date
+  - transaction_time
+  - transaction_type
+  - transaction_amount
+  - transaction_status
+  - agent_id
+data_source_raw: Cash transactions
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fbf_09.sql
+  status: implemented

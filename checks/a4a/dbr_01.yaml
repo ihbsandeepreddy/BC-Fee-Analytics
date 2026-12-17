@@ -1,0 +1,47 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: DBR-01
+source_sheet: A4A
+source_row: 51
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Fictitious borrowers share a phone, KYC or bank account.
+title: Shared identity clusters
+procedure: '1. Link customers sharing a KYC number, mobile or bank account.
+
+  2. Remove genuine families using HOUSEHOLD_ID.
+
+  3. Rank clusters by loans outstanding.
+
+  Flag if: 3 or more unrelated customers in one cluster; one bank account receiving several customers''
+  loans.'
+flag_if: 3 or more unrelated customers in one cluster; one bank account receiving several customers'
+  loans.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '2'
+  name: Customer Master
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  - branch_code
+  - closing_pos
+  Customer Master:
+  - customer_id
+  - household_id
+  - kyc_number_masked
+  - mobile_number_masked
+  - bank_account_number_masked
+data_source_raw: Portfolio file, Customer Master
+assertions:
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_01.sql
+  status: implemented

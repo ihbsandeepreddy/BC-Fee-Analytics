@@ -1,0 +1,45 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: ATC-06
+source_sheet: A4A
+source_row: 25
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F5 Liability sourcing & servicing
+risk: Fee claimed on failed or reversed transactions, or outside the min/max.
+title: Liability servicing fee
+procedure: '1. Keep TRANSACTION_STATUS = SUCCESS only.
+
+  2. Fee per transaction = 0.4% of amount, at least 5 and at most 20.
+
+  3. Compare with booked fee.
+
+  Flag if: difference above the threshold; any fee on FAILED or REVERSED.'
+flag_if: difference above the threshold; any fee on FAILED or REVERSED.
+reports:
+- number: '8'
+  name: Cash transactions
+- number: GL
+  name: Fee ledger and invoices
+columns:
+  Cash transactions:
+  - transaction_id
+  - transaction_date
+  - transaction_type
+  - transaction_amount
+  - transaction_status
+  Fee ledger and invoices:
+  - fee_month
+  - fee_code
+  - entry_type
+  - fee_amount
+data_source_raw: Cash transactions, Fee ledger and invoices
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_06.sql
+  status: implemented

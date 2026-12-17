@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+# Engagement data never goes in git: client files, Parquet layers, catalogs.
+engagements/
+*.parquet
+*.duckdb
+*.duckdb.wal
+# Source workbook stays in the project files, not the repo.
+*.xlsx
+!tests/fixtures/*.xlsx

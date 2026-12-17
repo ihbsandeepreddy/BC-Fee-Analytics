@@ -1,0 +1,56 @@
+# Generated from the program workbook by `bcfee catalog build`; workbook
+# fields are refreshed on every build, other fields are kept.
+ref: FEF-01
+source_sheet: A4B
+source_row: 35
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- Loss to customers or BFIL
+- F2 90+DPD collection fee
+risk: Staff take the customer's cash and do not post it, so the loan looks overdue and the customer
+  is chased again.
+title: Cash collected but not credited
+procedure: '1. Take complaints of ''paid but not credited''.
+
+  2. Check whether a receipt was posted for that loan within 30 days before the complaint.
+
+  3. Count such complaints by EMPLOYEE_ID and branch.
+
+  Flag if: any complaint with no receipt behind it; an employee named in 2 or more.'
+flag_if: any complaint with no receipt behind it; an employee named in 2 or more.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '4'
+  name: Collections file
+- number: '11'
+  name: Complaints registers
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - dpd
+  Collections file:
+  - lan
+  - receipt_date
+  - collection_amount
+  - collection_mode
+  Complaints registers:
+  - complaint_id
+  - complaint_date
+  - lan
+  - branch_code
+  - complaint_type
+  - complaint_description
+  - employee_id
+  - employee_name
+data_source_raw: Portfolio file, Collections file, Complaints registers
+assertions:
+- Occurrence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_01.sql
+  status: implemented
