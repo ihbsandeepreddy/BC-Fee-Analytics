@@ -22,6 +22,9 @@ stops at about 10 lakh rows; a client book can produce more). Sheets, in order:
    risk score.
 7. **BC fee schedule** - per fee stream the tests and results with the fee recomputed vs
    booked over the review period, and the recomputation by month and stream.
+   **BC fee computation** - the base and performance fee per tranche (one branch's loans
+   disbursed in one month) for every month, on the tranche's average Standard AUM, with
+   live Excel formulas. Its CSV ``bc_fee_computation.csv`` has every row.
 8. **Control totals** / **Data profile** - row counts and totals per file, and a
    column-by-column profile (filled, missing, distinct, min, max, total).
 9. **Review and sign-off** - preparer and reviewer of each test, review notes, audit trail.
@@ -717,6 +720,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
             ("register", "Exception register"),
             ("lanwise", "LAN-wise exceptions"),
             ("fees", "BC fee schedule"),
+            ("tranche", "BC fee computation"),
             ("totals", "Control totals"),
             ("profile", "Data profile"),
             ("signoff", "Review and sign-off"),
@@ -757,6 +761,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     _register(wb, titles["register"], ctx, con, files)
     _lanwise(wb, titles["lanwise"], ctx, con)
     _fee_schedule(wb, titles["fees"], ctx, con, fees, fee_ok, start, end)
+    _fee_computation(wb, titles["tranche"], ctx, con)
     _totals(wb, titles["totals"], ctx, e)
     _profile(wb, titles["profile"], ctx, e, con)
     _signoff_sheet(wb, titles["signoff"], ctx, e, rows, so)
@@ -833,6 +838,13 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             "recomputed vs booked over the review period, and the recomputation by month.",
         ),
         (
+            "tranche",
+            "Recompute the base and performance fee branch-wise: per tranche (a branch's "
+            "loans disbursed in one month) the average Standard AUM (NPA and written-off "
+            "excluded), 90+ DPD % (GNPA + written-off POS over disbursement), the slab and "
+            "the fee, with Excel formulas you can follow.",
+        ),
+        (
             "totals",
             "Cross-check each file's rows and amount totals with the client's own reports "
             "and the GL.",
@@ -880,6 +892,7 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
     csvs = [
         ("exception_register.csv", "Every exception (the Exception register, uncapped)"),
         ("lan_wise_exceptions.csv", "One row per LAN flagged"),
+        ("bc_fee_computation.csv", "The BC fee computation by tranche, every month"),
     ]
     csvs += [
         (
@@ -1796,6 +1809,97 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
                 for v in (r.recomputed, r.booked, r.difference)
             ]
         )
+
+
+# --- 7b. BC fee computation by tranche ------------------------------------------------------
+
+#: Column, header, kind; ``None`` kind = a formula built in ``_fee_computation``.
+_TRANCHE_COLS = [
+    Col("Month", "month", "date"),
+    Col("Product", "product_type"),
+    Col("Branch", "branch_code"),
+    Col("Disbursement month (tranche)", "disb_month"),
+    Col("Loans", "loans", "int"),
+    Col("Total loan amount", "disbursed", "amount"),
+    Col("Standard POS, previous month", "opening_std", "amount"),
+    Col("Standard POS, this month", "closing_std", "amount"),
+    Col("Average Standard AUM (ANR)", "avg_std", "amount"),
+    Col("GNPA POS on book", "gnpa_pos", "amount"),
+    Col("Written-off POS", "wo_pos", "amount"),
+    Col("90+ DPD POS (incl. written off)", "pos_90", "amount"),
+    Col("90+ DPD % of disbursement", "dpd90_pct", "pct"),
+    Col("Base rate % p.a.", "base_pct", "pct"),
+    Col("Days", "days", "int"),
+    Col("Base fee", "base_fee", "amount"),
+    Col("Performance fee % p.a.", "perf_pct", "pct"),
+    Col("Performance fee", "perf_fee", "amount"),
+    Col("Total BC fee", "total_fee", "amount"),
+]
+# Formula per key, with {r} for the row (columns as in _TRANCHE_COLS: A Month ... S Total).
+_TRANCHE_FORMULAS = {
+    "avg_std": "=ROUND(AVERAGE(G{r},H{r}),2)",
+    "pos_90": "=J{r}+K{r}",
+    "dpd90_pct": "=IF(F{r}=0,0,L{r}/F{r}*100)",
+    "base_fee": "=ROUND(I{r}*N{r}/100*O{r}/365,2)",
+    "perf_fee": "=ROUND(I{r}*Q{r}/100*O{r}/365,2)",
+    "total_fee": "=P{r}+R{r}",
+}
+
+
+def _fee_computation(wb, title, ctx: Ctx, con) -> None:
+    """The BC fee by tranche (branch x disbursement month), as in the client's fee
+    computation: average Standard AUM, 90+ DPD % and slab, base and performance fee."""
+    cols = _TRANCHE_COLS
+    s = Sheet(
+        wb,
+        title,
+        "AW-06",
+        "Base and performance fee per tranche (a branch's loans disbursed in one month) on "
+        "the average Standard AUM; NPA and written-off loans earn no fee.",
+        cols,
+        ctx,
+        freeze_col="E",
+    )
+    ws = s.ws
+    from bcfee.reporting.portfolio import fee_by_tranche
+
+    df = fee_by_tranche(con) if _has(con, "v_fee_tranche") else None
+    total = 0 if df is None else len(df)
+    if not total:
+        s.note("No portfolio or disbursement file loaded: the computation needs reports 1 and 2.")
+        return
+    s.note(
+        "Average Standard AUM = (Standard POS previous month + this month) / 2; the first "
+        "month uses this month's. 90+ DPD % = (GNPA POS + written-off POS) / total loan "
+        "amount, which sets the Table I slab. Base fee = Avg Std AUM x base rate x days / "
+        "365; performance fee = Avg Std AUM x slab % x days / 365 (MFI, BMS, BSS)."
+    )
+    if total > ctx.cap:
+        s.note(
+            f"Showing the first {ctx.cap:,} of {total:,} rows. The full list is in "
+            f"{ctx.csv_rel}/bc_fee_computation.csv."
+        )
+    out = _CsvOut(ctx.csv_dir / "bc_fee_computation.csv", cols)
+    try:
+        for rec in df.to_dict("records"):
+            out.write({k: _clean(v) for k, v in rec.items()})
+            if out.rows > ctx.cap:
+                continue
+            r = s.row + 1
+            cells = []
+            for c in cols:
+                f = _TRANCHE_FORMULAS.get(c.key)
+                if f:
+                    cells.append(
+                        _cell(ws, f.format(r=r), fmt=_FMT[c.kind], align=_TOP, border=_BORDER,
+                              formula=True)
+                    )  # fmt: skip
+                else:
+                    cells.append(_value_cell(ws, c, rec.get(c.key)))
+            s.append(cells)
+    finally:
+        out.close()
+    s.filter()
 
 
 # --- 10. Configuration ---------------------------------------------------------------------

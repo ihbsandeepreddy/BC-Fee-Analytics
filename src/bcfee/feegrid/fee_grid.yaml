@@ -84,6 +84,9 @@ assumptions:
   - Bank-onboarded agency - the 10% replaces the 25% to 35%.
   - Clawback "total fees" are the quarter's fees.
   - Standard AUM = DPD 0 to 90, not written off; average of opening and closing.
-  - Tranche = one calendar month of disbursement (per product).
+  - Tranche = one branch's loans disbursed in one calendar month (branch x disbursement month,
+    per product); 90+DPD % = (GNPA POS on book + written-off POS) / the tranche's disbursement.
+  - Base and performance fees are computed per tranche on its average Standard AUM
+    (opening and closing Standard POS, NPA and written-off loans excluded) x days / 365.
   - Insurance fee is reversed if the policy is cancelled in the free-look period.
 free_look_days: 30

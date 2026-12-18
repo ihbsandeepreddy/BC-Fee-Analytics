@@ -219,13 +219,14 @@ scope ran and nothing is Open.
 `write_working_papers(e, run_id=None, out=None, max_rows=None)` writes the analytics
 workbook in the Loans Analytics layout and house style, `Analytics_Workbook_<stamp>.xlsx`,
 with the sibling folder `Analytics_Workbook_<stamp>_csv/` holding every exception list in
-full (`exception_register.csv`, `lan_wise_exceptions.csv`, one `<report slug>.csv` per client
+full (`exception_register.csv`, `lan_wise_exceptions.csv`, `bc_fee_computation.csv`, one `<report slug>.csv` per client
 report with exceptions). Sheets: How to use (with the run and settings), Summary (headline
 numbers, by type and by fee, by branch and product), MIS and Charts (15 charts, each
 beside its data), Basic Analytics and Fraud Risk Analytics (sheets A4A and A4B) in the programs' 15 columns (Analytics Code ...
 Team Conclusion) followed by severity counts, open items, amount at risk, links to the
 exceptions (sheet and CSV), parameters and sign-off, Exception register, LAN-wise exceptions
-(risk score), BC fee schedule (by stream over the review period and by month), Control
+(risk score), BC fee schedule (by stream over the review period and by month), BC fee
+computation (per tranche and month, with Excel formulas for the average, 90+ DPD % and fees), Control
 totals, Data profile, Review and sign-off, Configuration (engagement values, review period, holidays, team and every test parameter with its default, client value and value used), and `Exc - <report>` for a report with 500 or
 more exceptions. A sheet is capped at `max_rows` (default 1,000,000); the CSV holds every
 row. The analyses behind the sheets are in `bcfee.reporting.insights`. Exports are never
@@ -272,7 +273,11 @@ rest (`impl`, `builds_on`, `params`).
   (`month`, `is_standard`), `v_months(month, prev_month)`, `v_customer` / `v_customer_m`,
   `v_loan`, `v_disb` (register joined to the portfolio, `tranche`), `v_coll` (`month`,
   `is_reversed`), `v_events`, `v_complaints` (`quarter`), `v_std_aum` (average Standard AUM
-  by product and month), `v_tranche` (90+DPD % and performance slab per tranche),
+  by product and month), `v_tranche` (per month and tranche = `product_type`, `branch_code`,
+  disbursement month `tranche`, `tranche_id` = branch|YYYYMM: disbursed, opening / closing /
+  average Standard POS, GNPA and written-off POS, `pos_90`, `dpd90_pct` = pos_90 /
+  disbursed, slab, `perf_pct`, `base_pct`, `days`), `v_fee_tranche` (`base_fee`, `perf_fee`,
+  `total_fee` per tranche = avg_std x rate x days / 365),
   `v_complaint_rate`, `v_fee_recomputed` (fee_month, fee_code, recomputed_fee for F1 to
   F9), `v_fee_booked` (non-estimate ledger entries), `v_fee_compare` (difference = booked -
   recomputed), `v_run_exceptions` (exceptions of tests already run in this run, for
@@ -365,7 +370,9 @@ Chrome app window and stops the engine when it closes (`bcfee.window`).
   (portfolio months), receipts}`; `GET /api/e/<e>/schedules?run=` - `{run_id, period_start,
   period_end, threshold, by_fee (F1 to F9 with tests and recomputed / booked /
   difference), by_type}` over the review period (default the financial year);
-  `GET /api/e/<e>/review` also gives the `threshold`.
+  `GET /api/e/<e>/review` also gives the `threshold`; `GET /api/e/<e>/fee-tranches?month=` -
+  `{months, month (default latest), rows (bcfee.reporting.portfolio.TRANCHE_COLUMNS),
+  totals, columns: [{key, label}]}`, the BC fee computation by tranche.
 
 ## 6. Synthetic data
 

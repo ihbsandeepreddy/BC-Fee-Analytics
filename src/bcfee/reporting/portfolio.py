@@ -150,6 +150,55 @@ def dpd_mix(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     return df.sort_values(["month", "order"]).reset_index(drop=True)
 
 
+#: The columns of the BC fee computation by tranche (branch x disbursement month), as in
+#: the client's BC fee working.
+TRANCHE_COLUMNS = (
+    ("product_type", "Product"),
+    ("branch_code", "Branch"),
+    ("disb_month", "Disbursement month"),
+    ("loans", "Loans"),
+    ("disbursed", "Total loan amount"),
+    ("opening_std", "Standard POS, previous month"),
+    ("closing_std", "Standard POS, this month"),
+    ("avg_std", "Average Standard AUM (ANR)"),
+    ("gnpa_pos", "GNPA POS on book"),
+    ("wo_pos", "Written-off POS"),
+    ("pos_90", "90+ DPD POS (incl. written off)"),
+    ("dpd90_pct", "90+ DPD % of disbursement"),
+    ("base_pct", "Base rate % p.a."),
+    ("base_fee", "Base fee"),
+    ("perf_pct", "Performance fee % p.a."),
+    ("perf_fee", "Performance fee"),
+    ("total_fee", "Total BC fee"),
+    ("days", "Days"),
+)
+
+
+def fee_by_tranche(con: duckdb.DuckDBPyConnection, month=None) -> pd.DataFrame:
+    """The base and performance fee per tranche (one branch's loans disbursed in one month)
+    for ``month`` (default: every month), on the tranche's average Standard AUM (opening and
+    closing Standard POS; NPA and written-off loans excluded) x days / 365. 90+ DPD % = (GNPA
+    POS on book + written-off POS) / the tranche's disbursement."""
+    where = f"WHERE month = {sql_str(str(month))}::DATE" if month else ""
+    return _df(
+        con,
+        f"""SELECT month, product_type, branch_code, strftime(tranche, '%Y-%m') AS disb_month,
+                   loans, CAST(disbursed AS DOUBLE) AS disbursed,
+                   CAST(opening_std AS DOUBLE) AS opening_std,
+                   CAST(closing_std AS DOUBLE) AS closing_std,
+                   CAST(avg_std AS DOUBLE) AS avg_std, CAST(gnpa_pos AS DOUBLE) AS gnpa_pos,
+                   CAST(wo_pos AS DOUBLE) AS wo_pos, CAST(pos_90 AS DOUBLE) AS pos_90,
+                   CAST(dpd90_pct AS DOUBLE) AS dpd90_pct, CAST(base_pct AS DOUBLE) AS base_pct,
+                   CAST(base_fee AS DOUBLE) AS base_fee,
+                   CAST(CASE WHEN product_type IN ('MFI', 'BMS', 'BSS') THEN perf_pct ELSE 0 END
+                        AS DOUBLE) AS perf_pct,
+                   CAST(perf_fee AS DOUBLE) AS perf_fee, CAST(total_fee AS DOUBLE) AS total_fee,
+                   days
+            FROM v_fee_tranche {where}
+            ORDER BY month, product_type, branch_code, tranche""",
+    )
+
+
 def npa_trend(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """90+ DPD % of principal outstanding (not written off) by month and product: the
     ratio behind the performance fee slabs."""

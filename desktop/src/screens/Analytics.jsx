@@ -3,7 +3,7 @@ import { Header, Card, Btn, Stat, Msg, NeedEngagement } from "../ui.jsx";
 import { api, count, money, pct } from "../api.js";
 import { Columns, Lines, HBars, Legend, ChartCard, PALETTE, short } from "../charts.jsx";
 
-const TABS = [["fee", "BC fee"], ["portfolio", "Portfolio"], ["risk", "Audit risk"]];
+const TABS = [["fee", "BC fee"], ["tranche", "Fee computation"], ["portfolio", "Portfolio"], ["risk", "Audit risk"]];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const mon = (m) => { const [y, mm] = String(m).split("-"); return MONTHS[Number(mm) - 1] + " " + y.slice(2); };
 const n = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -96,6 +96,8 @@ export default function Analytics({ go, engagement, overview }) {
         </div>
       )}
 
+      {tab === "tranche" && <FeeComputation engagement={engagement} stamp={overview?.loads} />}
+
       {tab === "portfolio" && (
         <div className="grid2" key="portfolio">
           <ChartCard title="Average Standard AUM by product" sub="The base for F1, F3 and F7 (0-90 DPD, not written off)"><Columns labels={ml} series={aumBy} stacked title="Standard AUM" fmt={inr} /><Legend items={aumBy.map((s) => s.name)} /></ChartCard>
@@ -120,5 +122,49 @@ export default function Analytics({ go, engagement, overview }) {
         ) : <Card><b>No exceptions to chart yet.</b><span className="muted">Run the tests to see where the risk sits.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
       )}
     </>
+  );
+}
+
+const MONEY_KEYS = new Set(["disbursed", "opening_std", "closing_std", "avg_std", "gnpa_pos", "wo_pos", "pos_90", "base_fee", "perf_fee", "total_fee"]);
+const PCT_KEYS = new Set(["dpd90_pct", "base_pct", "perf_pct"]);
+
+function FeeComputation({ engagement, stamp }) {
+  const [month, setMonth] = useState("");
+  const [t, setT] = useState(null);
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  useEffect(() => { setT(null); setErr(""); api.feeTranches(engagement, month).then(setT).catch((e) => setErr(e.message)); }, [engagement, month, stamp]);
+  if (err) return <Msg tone="err">{err}</Msg>;
+  if (!t) return <div className="skeleton" style={{ height: 240 }} />;
+  if (!t.rows.length) return <Card><b>No tranches for this month.</b><span className="muted">The computation needs report 1 (Portfolio file) and report 2 (Disbursements).</span></Card>;
+  const cols = t.columns;
+  const tot = t.totals || {};
+  const needle = q.trim().toLowerCase();
+  const rows = needle ? t.rows.filter((r) => [r.product_type, r.branch_code, r.disb_month].some((v) => String(v ?? "").toLowerCase().includes(needle))) : t.rows;
+  const cell = (k, v) => (v === null || v === undefined ? "-" : MONEY_KEYS.has(k) ? money(v) : PCT_KEYS.has(k) ? pct(v, 2) : k === "disb_month" ? mon(String(v).slice(0, 7)) : k === "loans" || k === "days" ? count(v) : v);
+  const shown = rows.slice(0, 500);
+  return (
+    <div className="grid2" key="tranche">
+      <div className="grid3 span2" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))" }}>
+        <Stat tone="violet" label="Average Standard AUM" value={inr(tot.avg_std)} sub="(previous + this month's Standard POS) / 2" />
+        <Stat label="Base fee" value={inr(tot.base_fee)} sub="Avg Std AUM x base rate x days / 365" />
+        <Stat label="Performance fee" value={inr(tot.perf_fee)} sub="Table I slab on each tranche's 90+ DPD %" />
+        <Stat tone="lime" label="Total BC fee" value={inr(tot.total_fee)} sub={`${count(t.rows.length)} tranches · ${mon(String(t.month).slice(0, 7))}`} />
+      </div>
+      <ChartCard className="span2" title="BC fee computation by tranche" sub="Tranche = one branch's loans disbursed in one month. Only Standard POS earns the fee (NPA and written-off excluded); 90+ DPD % = (GNPA POS + written-off POS) / total loan amount.">
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <label className="muted small">Month <select value={t.month ? String(t.month).slice(0, 10) : ""} onChange={(e) => setMonth(e.target.value)}>{t.months.map((m) => <option key={m} value={String(m).slice(0, 10)}>{mon(String(m).slice(0, 7))}</option>)}</select></label>
+          <input placeholder="Filter by product, branch or month" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 240 }} />
+          <span className="muted small">{rows.length > shown.length ? `First ${count(shown.length)} of ${count(rows.length)} tranches; the workbook has all of them.` : `${count(rows.length)} tranches`}</span>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr>{cols.map((c) => <th key={c.key} className={MONEY_KEYS.has(c.key) || PCT_KEYS.has(c.key) || c.key === "loans" || c.key === "days" ? "r" : ""}>{c.label}</th>)}</tr></thead>
+            <tbody>{shown.map((r, i) => <tr key={i}>{cols.map((c) => <td key={c.key} className={MONEY_KEYS.has(c.key) || PCT_KEYS.has(c.key) || c.key === "loans" || c.key === "days" ? "r" : ""}>{cell(c.key, r[c.key])}</td>)}</tr>)}</tbody>
+            <tfoot><tr>{cols.map((c, i) => <td key={c.key} className={MONEY_KEYS.has(c.key) || c.key === "loans" ? "r" : ""}><b>{i === 0 ? "Total" : MONEY_KEYS.has(c.key) || c.key === "loans" ? cell(c.key, tot[c.key]) : ""}</b></td>)}</tr></tfoot>
+          </table>
+        </div>
+      </ChartCard>
+    </div>
   );
 }

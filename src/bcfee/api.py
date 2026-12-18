@@ -505,6 +505,35 @@ class Service:
 
         return records(pf.readiness(self.eng(name)))
 
+    def fee_tranches(self, name: str, q: dict[str, str] | None = None) -> dict[str, Any]:
+        """The BC fee computation by tranche (branch x disbursement month) for one month
+        (default: the latest), with the month's totals."""
+        from bcfee.reporting import portfolio as pf
+
+        e = self.eng(name)
+        with self._locked():
+            con = pf.connect(e, refresh=False)
+        try:
+            try:
+                months = [
+                    m
+                    for (m,) in con.execute(
+                        "SELECT DISTINCT month FROM v_tranche ORDER BY 1"
+                    ).fetchall()
+                ]
+            except Exception:  # noqa: BLE001 - no portfolio loaded
+                return {"months": [], "month": None, "rows": [], "totals": {}}
+            month = (q or {}).get("month") or (str(months[-1]) if months else None)
+            df = pf.fee_by_tranche(con, month) if month else None
+            rows = records(df) if df is not None else []
+            keys = ("loans", "disbursed", "opening_std", "closing_std", "avg_std", "gnpa_pos",
+                    "wo_pos", "pos_90", "base_fee", "perf_fee", "total_fee")  # fmt: skip
+            totals = {k: sum(float(r.get(k) or 0) for r in rows) for k in keys}
+            return {"months": jsonable(months), "month": month, "rows": rows, "totals": totals,
+                    "columns": [{"key": k, "label": v} for k, v in pf.TRANCHE_COLUMNS]}  # fmt: skip
+        finally:
+            con.close()
+
     def portfolio(self, name: str) -> dict[str, Any]:
         """The MIS and Charts page: fee recomputed vs booked by stream and month, the
         Standard AUM behind F1 / F3 / F7, DPD mix, 90+ % (performance slabs), receipts over
@@ -1198,6 +1227,7 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/e/(?P<name>[^/]+)/mapping", "save_mapping"),
         ("GET", r"/e/(?P<name>[^/]+)/readiness", "readiness"),
         ("GET", r"/e/(?P<name>[^/]+)/portfolio", "portfolio"),
+        ("GET", r"/e/(?P<name>[^/]+)/fee-tranches", "fee_tranches"),
         ("GET", r"/e/(?P<name>[^/]+)/lan/(?P<lan>[^/]+)", "lan"),
         ("GET", r"/e/(?P<name>[^/]+)/runs", "runs"),
         ("POST", r"/e/(?P<name>[^/]+)/runs", "start_run"),
@@ -1313,7 +1343,7 @@ def make_handler(svc: Service, token: str, static_dir: Path | None, port: int):
                 out = svc.folder(q.get("path", ""), q.get("recursive", "") in ("1", "true"))
             elif fn in ("exceptions",):
                 out = svc.exceptions(args["name"], args["run_id"], q)
-            elif fn in ("review_state", "schedules"):
+            elif fn in ("review_state", "schedules", "fee_tranches"):
                 out = getattr(svc, fn)(args["name"], q)
             elif fn == "overview":
                 out = svc.overview(args["name"], key)

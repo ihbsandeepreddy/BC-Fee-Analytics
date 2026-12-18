@@ -16,7 +16,7 @@ programs' own columns. Everything stays on the auditor's computer.
 | Basic Analytics (44) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
 | Fraud Risk Analytics (34) | FBF BC fee fraud (13) · FSB BC fraud to support the Bank (11) · FEF employee fraud (10) |
 | Engine | DuckDB over Parquet (zstd), Landing → Bronze → Silver, files written once; every number traces to a client file and its SHA-256 |
-| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, MIS and Charts, Basic Analytics / Fraud Risk Analytics in the 15-column format, Exception register, LAN-wise exceptions, BC fee schedule, Control totals, Data profile, Review and sign-off, Configuration) with every exception list in full as CSV files beside it, and a PDF summary |
+| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, MIS and Charts, Basic Analytics / Fraud Risk Analytics in the 15-column format, Exception register, LAN-wise exceptions, BC fee schedule, BC fee computation, Control totals, Data profile, Review and sign-off, Configuration) with every exception list in full as CSV files beside it, and a PDF summary |
 
 ## Start
 
@@ -58,7 +58,8 @@ The left menu runs the audit in order, with **Overview** showing which steps are
 7. **Run tests** - Basic Analytics and Fraud Risk Analytics, with a progress bar; click a test for its procedure.
 8. **Exceptions** - filter by test, severity or status; record a disposition (explained,
    misstatement, control deficiency, follow up); open a LAN's months and receipts.
-9. **MIS and Charts** - fee booked vs recomputed by stream and month, Standard AUM,
+9. **MIS and Charts** - fee booked vs recomputed by stream and month, the fee computation
+   by tranche (branch x disbursement month), Standard AUM,
    DPD mix, 90+ DPD %, F2 receipts by collector, complaint rate, exceptions by type.
 10. **Review and sign-off** - preparer and reviewer sign-off, review notes, the BC fee
     schedule, summary by type and the audit trail.
@@ -89,8 +90,10 @@ files, Parquet and DuckDB files never go into git.
 
 `src/bcfee/feegrid/fee_grid.yaml` holds the fee grid (revised structure effective 1 January
 2026) and the program's contract assumptions. The recompute (`v_fee_recomputed`) works per
-stream and month: base fee on average Standard AUM (DPD 0 to 90, not written off) by
-product; the tranche performance fee by 90+DPD % to disbursement; 25 / 30 / 35% of receipts
+stream and month. A tranche is one branch's loans disbursed in one month (`v_tranche`,
+`v_fee_tranche`): base fee = average Standard AUM (previous and this month's Standard POS;
+NPA and written-off excluded) x base rate x days / 365; performance fee at the Table I slab
+for the tranche's 90+DPD % = (GNPA POS + written-off POS) / disbursement; 25 / 30 / 35% of receipts
 over 90 DPD (10% where the Bank's agency collects); 50% of net charges; per-account,
 per-transaction, per-policy and per-enrolment fees; and the quarterly complaint clawback.
 `v_fee_compare` sets it against the booked ledger (estimates excluded). **Agree every rate

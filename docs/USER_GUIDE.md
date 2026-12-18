@@ -72,7 +72,12 @@ The left menu lists the steps in order; **Overview** shows which are done.
 10. **MIS and Charts.** The fee recomputed from the grid against the fee booked, by
     stream and month; the Standard AUM behind F1, F3 and F7; the DPD mix and 90+ DPD % behind
     the performance slabs; receipts over 90 DPD (F2) by collector; the complaint rate and
-    the F9 clawback; and exceptions by type of analytics.
+    the F9 clawback; and exceptions by type of analytics. **Fee computation** shows the base
+    and performance fee per tranche, where a tranche is one branch's loans disbursed in one
+    month: average Standard AUM = (previous + this month's Standard POS) / 2 (NPA and
+    written-off loans earn no fee), 90+ DPD % = (GNPA POS + written-off POS) / total loan
+    amount, base fee = average Standard AUM x base rate x days / 365, and the performance fee
+    at the Table I slab. Pick a month and filter by branch.
 11. **Review and sign-off.** Sign each test off as preparer, then as reviewer (a different
     person). Reviewers raise **review notes**; the preparer responds and the reviewer clears
     them, and a test with an open note cannot be signed as reviewed. **BC fee schedule**
@@ -81,7 +86,7 @@ The left menu lists the steps in order; **Overview** shows which are done.
     disposition, sign-off and note; it is an append-only file in `<engagement>\review\`.
 12. **Outputs.** Export the analytics workbook, laid out as in Loans Analytics: How to use,
     Summary, MIS and Charts, Basic Analytics, Fraud Risk Analytics, Exception register,
-    LAN-wise exceptions, BC fee schedule,
+    LAN-wise exceptions, BC fee schedule, BC fee computation (per tranche, with formulas),
     Control totals, Data profile, and Review and sign-off. Every exception list is also saved
     in full as CSV files in the `_csv` folder beside the workbook. Export the PDF summary too. Exports are kept in
     `<engagement>\exports\` and never overwritten.

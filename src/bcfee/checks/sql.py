@@ -166,26 +166,43 @@ CREATE OR REPLACE TEMP VIEW v_std_aum AS
 CREATE OR REPLACE TEMP VIEW v_tranche AS
   WITH t AS (
     SELECT p.month, coalesce(p.product_type, d.product_type, 'OTHER') AS product_type,
-           d.tranche,
-           sum(CASE WHEN p.dpd > 90 THEN p.closing_pos ELSE 0 END) AS pos_90,
+           coalesce(d.branch_code, p.branch_code, '(blank)') AS branch_code, d.tranche,
+           sum(CASE WHEN p.dpd > 90 AND NOT coalesce(p.write_off_flag, FALSE)
+                    THEN p.closing_pos ELSE 0 END) AS gnpa_pos,
+           sum(CASE WHEN coalesce(p.write_off_flag, FALSE) THEN p.closing_pos ELSE 0 END)
+             AS wo_pos,
            sum(CASE WHEN p.is_standard THEN p.closing_pos ELSE 0 END) AS closing_std
     FROM v_portfolio p JOIN v_disb d ON d.lan = p.lan
     WHERE d.tranche IS NOT NULL GROUP BY ALL),
   amt AS (
-    SELECT coalesce(product_type, 'OTHER') AS product_type, tranche,
+    SELECT coalesce(product_type, 'OTHER') AS product_type,
+           coalesce(branch_code, '(blank)') AS branch_code, tranche,
            sum(disbursement_amount) AS disbursed, count(*) AS loans
     FROM v_disb WHERE tranche IS NOT NULL GROUP BY ALL)
-  SELECT t.month, t.product_type, t.tranche, amt.loans, amt.disbursed, t.pos_90,
-         round(100.0 * t.pos_90 / nullif(amt.disbursed, 0), 4) AS dpd90_pct,
-         perf_slab(100.0 * t.pos_90 / nullif(amt.disbursed, 0)) AS slab,
-         perf_fee_pct(100.0 * t.pos_90 / nullif(amt.disbursed, 0)) AS perf_pct,
-         coalesce(p.closing_std, t.closing_std) AS opening_std, t.closing_std,
-         (coalesce(p.closing_std, t.closing_std) + t.closing_std) / 2 AS avg_std,
+  SELECT t.month, t.product_type, t.branch_code, t.tranche,
+         t.branch_code || '|' || strftime(t.tranche, '%Y%m') AS tranche_id,
+         amt.loans, amt.disbursed, t.gnpa_pos, t.wo_pos, t.gnpa_pos + t.wo_pos AS pos_90,
+         round(100.0 * (t.gnpa_pos + t.wo_pos) / nullif(amt.disbursed, 0), 4) AS dpd90_pct,
+         perf_slab(100.0 * (t.gnpa_pos + t.wo_pos) / nullif(amt.disbursed, 0)) AS slab,
+         perf_fee_pct(100.0 * (t.gnpa_pos + t.wo_pos) / nullif(amt.disbursed, 0)) AS perf_pct,
+         base_rate_pct(t.product_type) AS base_pct,
+         CASE WHEN m.prev_month IS NULL THEN t.closing_std ELSE coalesce(p.closing_std, 0) END
+           AS opening_std, t.closing_std,
+         (CASE WHEN m.prev_month IS NULL THEN t.closing_std ELSE coalesce(p.closing_std, 0) END
+          + t.closing_std) / 2 AS avg_std,
          day(t.month) AS days
-  FROM t JOIN amt USING (product_type, tranche)
+  FROM t JOIN amt USING (product_type, branch_code, tranche)
   JOIN v_months m ON m.month = t.month
   LEFT JOIN t p ON p.month = m.prev_month AND p.product_type = t.product_type
-    AND p.tranche = t.tranche;
+    AND p.branch_code = t.branch_code AND p.tranche = t.tranche;
+CREATE OR REPLACE TEMP VIEW v_fee_tranche AS
+  SELECT *, avg_std * base_pct / 100 * days / 365 AS base_fee,
+         CASE WHEN product_type IN ('MFI', 'BMS', 'BSS')
+              THEN avg_std * perf_pct / 100 * days / 365 ELSE 0 END AS perf_fee,
+         avg_std * base_pct / 100 * days / 365
+           + CASE WHEN product_type IN ('MFI', 'BMS', 'BSS')
+                  THEN avg_std * perf_pct / 100 * days / 365 ELSE 0 END AS total_fee
+  FROM v_tranche;
 CREATE OR REPLACE TEMP VIEW v_complaint_rate AS
   WITH c AS (
     SELECT quarter, count(DISTINCT coalesce(customer_id, '') || '|' || coalesce(lan, '') || '|'

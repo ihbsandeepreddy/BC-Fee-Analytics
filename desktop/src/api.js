@@ -59,6 +59,7 @@ export const api = {
   saveMapping: (name, report, updates) => call("POST", e(name) + "/mapping", { body: { report, updates } }),
   readiness: (name) => call("GET", e(name) + "/readiness"),
   portfolio: (name) => call("GET", e(name) + "/portfolio"),
+  feeTranches: (name, month) => call("GET", e(name) + "/fee-tranches", { query: month ? { month } : {} }),
   lan: (name, lan) => call("GET", e(name) + "/lan/" + encodeURIComponent(lan)),
   runChecks: (name, body) => call("POST", e(name) + "/runs", { body }),
   checks: (name, run) => call("GET", e(name) + "/runs/" + run + "/checks"),

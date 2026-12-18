@@ -104,7 +104,8 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     wb = openpyxl.load_workbook(out, read_only=True)
     assert wb.sheetnames == [
         "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Exception register",
-        "LAN-wise exceptions", "BC fee schedule", "Control totals", "Data profile",
+        "LAN-wise exceptions", "BC fee schedule", "BC fee computation", "Control totals",
+        "Data profile",
         "Review and sign-off", "Configuration",
     ]  # fmt: skip
     rows = lambda name: list(wb[name].iter_rows(values_only=True))  # noqa: E731

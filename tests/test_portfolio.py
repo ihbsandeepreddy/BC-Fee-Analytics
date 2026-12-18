@@ -80,3 +80,11 @@ def test_workbook_on_the_demo_book(book):
     assert {"portfolio.csv", "lan_wise_exceptions.csv"} <= {p.name for p in csv_dir.iterdir()}
     fees = [r for r in wb["BC fee schedule"].iter_rows(values_only=True) if r and r[0] == "F1"]
     assert round(fees[0][9]) == 80000  # the planted F1 over-booking
+    comp = wb["BC fee computation"]
+    head = [r for r in comp.iter_rows(values_only=True) if r and r[0] == "Month"][0]
+    assert head[8] == "Average Standard AUM (ANR)" and head[-1] == "Total BC fee"
+    body = [r for r in comp.iter_rows(values_only=False) if r[0].value and r[1].value in ("MFI",)]
+    assert body and str(body[0][8].value).startswith("=ROUND(AVERAGE(")
+    with (csv_dir / "bc_fee_computation.csv").open(encoding="utf-8-sig") as fh:
+        tr = list(csv.DictReader(fh))
+    assert len(tr) == len(pf.fee_by_tranche(pf.connect(e)))
