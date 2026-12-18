@@ -219,13 +219,17 @@ scope ran and nothing is Open.
 `write_working_papers(e, run_id=None, out=None, max_rows=None)` writes the analytics
 workbook in the Loans Analytics layout and house style, `Analytics_Workbook_<stamp>.xlsx`,
 with the sibling folder `Analytics_Workbook_<stamp>_csv/` holding every exception list in
-full (`exception_register.csv`, `lan_wise_exceptions.csv`, `bc_fee_computation.csv`, one `<report slug>.csv` per client
+full (`exception_register.csv`, `lan_wise_exceptions.csv` (CSV only, no sheet), `bc_fee_computation.csv`, one `<report slug>.csv` per client
 report with exceptions). Sheets: How to use (with the run and settings), Summary (headline
 numbers, by type and by fee, by branch and product), MIS and Charts (15 charts, each
 beside its data), Basic Analytics and Fraud Risk Analytics (sheets A4A and A4B) in the programs' 15 columns (Analytics Code ...
 Team Conclusion) followed by severity counts, open items, amount at risk, links to the
 exceptions (sheet and CSV), parameters and sign-off, Exception register, LAN-wise exceptions
-(risk score), BC fee schedule (by stream over the review period and by month), BC fee
+BC fee schedule (by stream over the review period and by month), Input reports (the
+Master Reco layout by month and quarter, `bcfee.reporting.reco`, variances above
+`workbook.tolerable_deviation_pct` in orange), High-risk samples and High-risk customers
+(`insights.pick_samples`: one per test with exceptions except DCI/CRC, then by risk score
+across branches; counts `workbook.risk_samples` / `risk_customers`), BC fee
 computation (per tranche and month, with Excel formulas for the average, 90+ DPD % and fees), Control
 totals, Data profile, Review and sign-off, Configuration (engagement values, review period, holidays, team and every test parameter with its default, client value and value used), and `Exc - <report>` for a report with 500 or
 more exceptions. A sheet is capped at `max_rows` (default 1,000,000); the CSV holds every
@@ -392,3 +396,18 @@ standard column names as headers and the programs' file names
    slab rate, F9 on the quarter's fees, F7 rate per product) follow the A4A program; agree
    them to the signed BC agreement before relying on the fee recompute.
 2. The threshold (default ₹1,00,000) is an engagement setting; the partner approves it.
+
+### Changes of 18 Dec 2026
+
+* Settings: `workbook: {password, risk_samples, risk_customers, tolerable_deviation_pct}`.
+  With a password every sheet is protected; only `_FILL_INPUT` (yellow) cells are unlocked.
+  Every sheet's header block starts with `Audit firm` (`team.firm` · FRN); `HEADER_ROWS` = 9.
+* The run's default period is the settings' financial year up to its latest tape; the
+  workbook and PDF show that period (`period_text`) and times in IST (`bcfee.timeutil`).
+* Engine: a test whose spec `columns:` were not received still runs; `message` names them
+  (`missing_columns`).
+* API (5c): `POST /api/engagements {name, firm?, frn?, client?}`; `POST /api/pick-folder
+  {initial}` -> `{path|null}` (the PC's own folder dialog; 501 where there is none);
+  `GET /api/folder` also returns `preview: [{file, report, method, score, candidates}]`
+  (`workflow.preview_files`); `POST /api/e/<e>/load-folder` takes `reports: {file: slug}`.
+

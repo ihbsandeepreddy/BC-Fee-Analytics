@@ -16,7 +16,7 @@ programs' own columns. Everything stays on the auditor's computer.
 | Basic Analytics (44) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
 | Fraud Risk Analytics (34) | FBF BC fee fraud (13) · FSB BC fraud to support the Bank (11) · FEF employee fraud (10) |
 | Engine | DuckDB over Parquet (zstd), Landing → Bronze → Silver, files written once; every number traces to a client file and its SHA-256 |
-| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, MIS and Charts, Basic Analytics / Fraud Risk Analytics in the 15-column format, Exception register, LAN-wise exceptions, BC fee schedule, BC fee computation, Control totals, Data profile, Review and sign-off, Configuration) with every exception list in full as CSV files beside it, and a PDF summary |
+| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, MIS and Charts, Basic Analytics / Fraud Risk Analytics in the 15-column format, Exception register, BC fee schedule, BC fee computation, Input reports, High-risk samples, High-risk customers, Control totals, Data profile, Review and sign-off, Configuration) with every exception list in full as CSV files beside it, and a PDF summary |
 
 ## Start
 
