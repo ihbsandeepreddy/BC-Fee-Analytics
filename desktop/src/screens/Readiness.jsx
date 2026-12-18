@@ -14,9 +14,7 @@ export default function Readiness({ go, engagement, overview }) {
   const view = show === "Received" ? received : show === "Not received" ? rows.filter((r) => !r.received) : show === "Issues" ? issues : rows;
   return (
     <>
-      <Header eyebrow="Step 4" title="Data readiness">
-        <Btn onClick={() => go("run")} disabled={!received.length}>Continue to tests</Btn>
-      </Header>
+      <Header eyebrow="Step 4" title="Data readiness" step="readiness" go={go} />
       <div className="grid4">
         <Stat tone="violet" label="Reports received" value={`${received.length} of ${rows.length}`} />
         <Stat label="Rows loaded" value={count(rows.reduce((s, r) => s + r.rows, 0))} />

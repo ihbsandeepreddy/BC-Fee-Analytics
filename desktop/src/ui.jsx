@@ -1,4 +1,5 @@
 import React from "react";
+import { STEPS } from "./steps.js";
 
 // The headline's last word gets the highlighter stroke.
 const hl = (title) => {
@@ -6,12 +7,21 @@ const hl = (title) => {
   const i = title.lastIndexOf(" ");
   return i < 0 ? <span className="hl">{title}</span> : <>{title.slice(0, i + 1)}<span className="hl">{title.slice(i + 1)}</span></>;
 };
-export const Header = ({ eyebrow, title, children }) => (
-  <header className="head">
-    <div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{hl(title)}</h1></div>
-    <div className="head-actions">{children}</div>
-  </header>
-);
+/** Every screen's title block: the step, the title, an optional one-line purpose under it,
+ * the screen's own actions, and (with ``step`` and ``go``) the same "Next: ..." button. */
+export const Header = ({ eyebrow, title, sub, step, go, children }) => {
+  const i = STEPS.findIndex((s) => s.id === step);
+  const next = i >= 0 && i < STEPS.length - 1 ? STEPS[i + 1] : null;
+  return (
+    <>
+      <header className="head">
+        <div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{hl(title)}</h1></div>
+        <div className="head-actions">{children}{next && go && <button className="btn ghost" onClick={() => go(next.id)}>Next: {next.label}</button>}</div>
+      </header>
+      {sub && <p className="muted head-sub">{sub}</p>}
+    </>
+  );
+};
 export const Card = ({ children, className = "", ...p }) => <section className={"card " + className} {...p}>{children}</section>;
 export const Btn = ({ kind = "primary", children, ...p }) => <button className={"btn " + kind} {...p}>{children}</button>;
 export const Badge = ({ tone = "gray", children }) => <span className={"badge " + tone}>{children}</span>;

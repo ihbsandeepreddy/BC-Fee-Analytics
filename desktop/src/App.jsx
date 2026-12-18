@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { api, setPiiKey } from "./api.js";
+import { api, setPiiKey, ist } from "./api.js";
 import { STEPS } from "./steps.js";
 import Start from "./screens/Start.jsx";
 import Load from "./screens/Load.jsx";
@@ -89,7 +89,7 @@ export default function App() {
         <div className="rail-label">Review steps</div>
         {STEPS.map((s, i) => (
           <button key={s.id} className={"nav" + (screen === s.id ? " on" : "")} onClick={() => go(s.id)}>
-            <span className={"num" + (done[s.id] ? " done" : "")}>{done[s.id] ? "✓" : i + 1}</span>
+            <span className={"num" + (done[s.id] ? " done" : "")} title={done[s.id] ? "Done" : undefined}>{i + 1}</span>
             <span className="grow">{s.label}</span>
             {s.id === "exceptions" && done.run && open > 0 && <span className="pill">{open.toLocaleString("en-IN")}</span>}
           </button>
@@ -101,7 +101,7 @@ export default function App() {
         <div className="grow" />
         <div className="note">
           {engagement ? <><b>{engagement}</b><br /></> : <><b>No engagement open.</b><br /></>}
-          {overview && runId && <>Run {overview.runs.find((r) => r.run_id === runId)?.created_at?.replace("T", " ")}<br /></>}
+          {overview && runId && <>Run {overview.runs.find((r) => r.run_id === runId)?.created_at && ist(overview.runs.find((r) => r.run_id === runId).created_at)}<br /></>}
           <span className="live" /><b>Runs locally.</b> Client data stays on this computer.
         </div>
         </div>

@@ -94,7 +94,7 @@ export default function Settings({ go, engagement, refresh }) {
   };
   return (
     <>
-      <Header eyebrow="Step 6" title="Analytics settings">
+      <Header eyebrow="Step 6" title="Analytics settings" step="settings" go={go}>
         <Btn kind="ghost" onClick={reset}>Restore defaults</Btn>
         <Btn disabled={busy} onClick={save}>{busy ? "Saving…" : "Save settings"}</Btn>
         <Btn kind="lime" onClick={async () => { await save(); go("run"); }}>Save and run tests</Btn>

@@ -120,3 +120,13 @@ export const pct = (v, d = 1) => (v === null || v === undefined || v === "" ? "-
 // window has called it for a few minutes (Chromium slows timers in hidden windows to once a
 // minute, which is still often enough).
 if (TOKEN) setInterval(() => { fetch("/api/ping", { headers: { "X-Bcfee-Token": TOKEN } }).catch(() => {}); }, 30000);
+
+/** A stored UTC time ("2026-12-18T11:10:00") in India Standard Time: "18-Dec-2026 16:40 IST". */
+export const ist = (t) => {
+  if (!t) return "";
+  const s = String(t);
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(" ", "T") + "Z");
+  if (Number.isNaN(d.getTime())) return s;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute} IST`;
+};

@@ -67,6 +67,7 @@ from bcfee.reporting import insights, summary
 from bcfee.reporting.results import RunData, _eng, check_table, load_run, program_name
 from bcfee.storage import Engagement, Manifest
 from bcfee.storage.parquet import LayerWriteError
+from bcfee.timeutil import IST, ist_text
 from bcfee.types import sql_str
 
 EXCEL_MAX_ROWS = 1_048_576
@@ -405,7 +406,7 @@ _SIGN_COLS = [
 def _signed(x: dict | None) -> str | None:
     if not x:
         return None
-    out = f"{x.get('name')} · {str(x.get('at') or '')[:16].replace('T', ' ')}"
+    out = f"{x.get('name')} · {ist_text(x.get('at'))}"
     return out + " (earlier run: sign again)" if x.get("stale") else out
 
 
@@ -559,15 +560,13 @@ def _signoff_sheet(wb, title, ctx: Ctx, e, rows, so) -> None:
                 _cell(ws, n["text"], align=_WRAP, border=_BORDER),
                 _cell(
                     ws,
-                    f"{n['raised_by']} · {n['raised_at'][:16].replace('T', ' ')}",
+                    f"{n['raised_by']} · {ist_text(n['raised_at'])}",
                     border=_BORDER,
                 ),
                 _cell(ws, n["response"], align=_WRAP, border=_BORDER),
                 _cell(
                     ws,
-                    f"{n['cleared_by']} · {n['cleared_at'][:16].replace('T', ' ')}"
-                    if n["cleared_at"]
-                    else None,
+                    f"{n['cleared_by']} · {ist_text(n['cleared_at'])}" if n["cleared_at"] else None,
                     border=_BORDER,
                 ),
                 _cell(ws, n["status"].title(), border=_BORDER),
@@ -577,14 +576,14 @@ def _signoff_sheet(wb, title, ctx: Ctx, e, rows, so) -> None:
         s.note("No review notes raised.")
     s.append([])
     s.section("Audit trail (latest 2,000 events)", 6)
-    heads = ("When (UTC)", "Event", "By", "Details", "Windows user", "Id")
+    heads = ("When (IST)", "Event", "By", "Details", "Windows user", "Id")
     s.append([_cell(ws, h, _F_HEAD, _FILL_HEAD, border=_BORDER) for h in heads])
     skip = {"id", "at", "event", "name", "os_user"}
     for ev in list(reversed(signoff.events(e)))[:2000]:
         det = "; ".join(f"{k}: {v}" for k, v in ev.items() if k not in skip and v not in (None, ""))
         s.append(
             [
-                _cell(ws, str(ev.get("at", "")).replace("T", " "), border=_BORDER),
+                _cell(ws, ist_text(ev.get("at"), seconds=True), border=_BORDER),
                 _cell(ws, str(ev.get("event", "")).replace("_", " "), border=_BORDER),
                 _cell(ws, ev.get("name"), border=_BORDER),
                 _cell(ws, det[:500], align=_WRAP, border=_BORDER),
@@ -647,7 +646,7 @@ def write_working_papers(
     e = _eng(engagement)
     run = load_run(e, run_id)
     if out is None:
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        stamp = datetime.now(IST).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
         out = e.root / "exports" / f"run_id={run.run_id}" / f"Analytics_Workbook_{stamp}.xlsx"
     out = Path(out)
     if out.exists():
@@ -670,7 +669,7 @@ def write_working_papers(
         firm=firm,
         password=str((st.get("workbook") or {}).get("password") or ""),
         run_id=run.run_id,
-        run_at=str(m.get("created_at") or "")[:16].replace("T", " "),
+        run_at=ist_text(m.get("created_at")),
         as_on=as_on,
         csv_dir=csv_dir,
         csv_rel=csv_dir.name,
@@ -970,6 +969,18 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             ]
         )
     s.append([])
+    s.section("What the counts mean", 3)
+    for label, text in (
+        ("Tests with exceptions", "How many tests flagged at least one record (a test "
+         "counts once)."),
+        ("Exceptions (records)", "How many records the tests flagged in all: one LAN flagged by "
+         "three tests is three exceptions."),
+        ("Distinct LANs flagged", "How many different loans were flagged by any test (a LAN "
+         "counts once, however many tests flagged it)."),
+    ):  # fmt: skip
+        s.append([_cell(ws, label, _F_BOLD, border=_BORDER), _cell(ws, text, align=_WRAP,
+                  border=_BORDER)])  # fmt: skip
+    s.append([])
     s.section("Colour key", 3)
     for label, font, fill, text in (
         ("Header", _F_HEAD, _FILL_HEAD, "Column headings"),
@@ -991,11 +1002,11 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
     sc = insights.SCORING
     for label, v in (
         ("Run ID", run.run_id),
-        ("Run at (UTC)", ctx.run_at),
+        ("Run at", ctx.run_at),
         ("Data as on", m.get("as_on_date")),
         ("Programs", ", ".join(program_name(x) for x in m.get("sheets") or [])),
         ("Code version", m.get("code_version")),
-        ("Exported at (UTC)", datetime.now(UTC).strftime("%Y-%m-%d %H:%M")),
+        ("Exported at", ist_text(datetime.now(UTC))),
         ("Client", st.get("client")),
         ("Financial year", f"{st.get('fy_start')} to {st.get('fy_end')}"),
         (
@@ -1068,11 +1079,17 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
     k = [
         ("Tests in scope", len(rows)),
         ("Tests run", sum(1 for r in rows if r["run_status"] not in summary._NOT_RUN)),
-        ("Tests with exceptions", sum(1 for r in rows if r["exceptions"])),
-        ("Exceptions", one("SELECT count(*) FROM _x")),
+        (
+            "Tests with exceptions (tests that flagged at least one record)",
+            sum(1 for r in rows if r["exceptions"]),
+        ),
+        ("Exceptions (records flagged, all tests)", one("SELECT count(*) FROM _x")),
         ("High severity", one("SELECT count(*) FROM _x WHERE severity = 'High'")),
         ("Open (not yet reviewed)", one("SELECT count(*) FROM _x WHERE status = 'Open'")),
-        ("LANs flagged", one("SELECT count(DISTINCT lan_key) FROM _x")),
+        (
+            "Distinct LANs flagged (a LAN counts once)",
+            one("SELECT count(DISTINCT lan_key) FROM _x"),
+        ),
         ("Amount at risk (₹)", one("SELECT sum(amount_at_risk) FROM _x")),
     ]
     s.section("Headline numbers", 2)
@@ -1085,8 +1102,8 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
         )
     s.append([])
     s.section("Coverage by Type of Analytics (Done = every test ran and was reviewed)", 9)
-    head = ["Program · Type", "Tests", "Run", "No data", "With exceptions", "Exceptions",
-            "Open", "Amount at risk", "Status"]  # fmt: skip
+    head = ["Program · Type", "Tests", "Run", "No data", "Tests with exceptions",
+            "Exceptions (records)", "Open", "Amount at risk", "Status"]  # fmt: skip
     s.append([_cell(ws, h, _F_HEAD, _FILL_HEAD, align=_WRAP, border=_BORDER) for h in head])
     first = s.row + 1
     types = summary.by_type(run)
@@ -1140,8 +1157,8 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
                           f"L{top}", _SEV_COLORS)  # fmt: skip
     s.append([])
     s.section("By fee stream (recomputed vs booked over the review period)", 9)
-    head = ["Fee · Stream", "Tests", "With exceptions", "Exceptions", "Open", "Recomputed",
-            "Booked", "Difference", "Status"]  # fmt: skip
+    head = ["Fee · Stream", "Tests", "Tests with exceptions", "Exceptions (records)", "Open",
+            "Recomputed", "Booked", "Difference", "Status"]  # fmt: skip
     s.append([_cell(ws, h, _F_HEAD, _FILL_HEAD, align=_WRAP, border=_BORDER) for h in head])
     first = s.row + 1
     for f in fees:
@@ -1168,7 +1185,13 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
         s.append(
             [
                 _cell(ws, h, _F_HEAD, _FILL_HEAD, align=_WRAP, border=_BORDER)
-                for h in (label.title(), "LANs flagged", "Exceptions", "High", "Amount at risk")
+                for h in (
+                    label.title(),
+                    "Distinct LANs flagged",
+                    "Exceptions (records)",
+                    "High",
+                    "Amount at risk",
+                )
             ]
         )
         branch = (
@@ -1494,7 +1517,7 @@ def _charts(wb, title, ctx: Ctx, con, fee_ok: bool) -> None:
         block(
             f"{i}. Exceptions by {label}",
             None,
-            [label.title(), "Exceptions", "of which High", "LANs flagged"],
+            [label.title(), "Exceptions (records)", "of which High", "Distinct LANs flagged"],
             [list(d) for d in data],
             kind="bar", fmts={1: "#,##0", 2: "#,##0", 3: "#,##0"}, only=(2, 3),
             colors=["1F3864", "E04F5F"],
@@ -1811,7 +1834,7 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
         Col("Stream", "stream", "text"),
         Col("Tests", "tests", "int"),
         Col("Run", "run", "int"),
-        Col("With exceptions", "with_exceptions", "int"),
+        Col("Tests with exceptions", "with_exceptions", "int"),
         Col("Exceptions", "exceptions", "int"),
         Col("Open", "open", "int"),
         Col("Recomputed", "recomputed", "amount"),
@@ -2140,7 +2163,7 @@ def _risk_list(wb, title, ctx: Ctx, con, kind: str, count: int) -> None:
                 Col("Branch", "branch_code"),
                 Col("Products", "products"),
                 Col("Loans", "loans", "int"),
-                Col("LANs flagged", "lans_flagged", "int"),
+                Col("Distinct LANs flagged", "lans_flagged", "int"),
                 Col("POS (latest month)", "closing_pos", "amount"),
                 Col("Worst DPD", "dpd", "int"),
             ]

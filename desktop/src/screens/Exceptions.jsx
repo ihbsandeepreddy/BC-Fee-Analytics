@@ -36,8 +36,8 @@ export default function Exceptions({ go, engagement, runId, overview, refresh, s
     setLan(null);
     if (focus?.lan) api.lan(engagement, focus.lan).then(setLan).catch(() => setLan(null));
   }, [focus?.lan]);
-  if (!engagement) return <><Header eyebrow="Step 8" title="Exception explorer" /><NeedEngagement go={go} /></>;
-  if (!runId) return <><Header eyebrow="Step 8" title="Exception explorer" /><NeedRun go={go} /></>;
+  if (!engagement) return <><Header eyebrow="Step 8" title="Exceptions" /><NeedEngagement go={go} /></>;
+  if (!runId) return <><Header eyebrow="Step 8" title="Exceptions" /><NeedRun go={go} /></>;
 
   const picked = data ? data.rows.filter((r) => sel[key(r)]) : [];
   const targets = picked.length ? picked : focus ? [focus] : [];
@@ -53,7 +53,7 @@ export default function Exceptions({ go, engagement, runId, overview, refresh, s
   const allOn = data && data.rows.length > 0 && data.rows.every((r) => sel[key(r)]);
   return (
     <>
-      <Header eyebrow="Step 8" title="Exception explorer">
+      <Header eyebrow="Step 8" title="Exceptions" step="exceptions" go={go}>
         {data && <span className="muted">{count(data.counts.open)} open of {count(data.counts.total)}</span>}
       </Header>
       {data && data.counts.total === 0 && <Card><b>This run has no exceptions.</b></Card>}

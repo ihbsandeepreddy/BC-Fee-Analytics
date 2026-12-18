@@ -30,6 +30,7 @@ from bcfee.reporting.results import RunData, _eng, check_table, load_run
 from bcfee.schemas import CheckStatus
 from bcfee.storage import Engagement
 from bcfee.storage.parquet import LayerWriteError
+from bcfee.timeutil import IST, ist_text
 
 _INK = "#1F2933"
 _MUTED = "#616E7C"
@@ -138,7 +139,7 @@ def write_summary_pdf(
     e = _eng(engagement)
     run: RunData = load_run(e, run_id)
     if out is None:
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        stamp = datetime.now(IST).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
         out = e.root / "exports" / f"run_id={run.run_id}" / f"summary_{stamp}.pdf"
     out = Path(out)
     if out.exists():
@@ -193,9 +194,9 @@ def write_summary_pdf(
         ("Engagement", m.get("engagement") or e.root.name),
         ("Period", f"{m.get('period_start')} to {m.get('period_end')}"),
         ("Data as on", m.get("as_on_date")),
-        ("Run", f"{run.run_id} at {m.get('created_at')} UTC"),
+        ("Run", f"{run.run_id} at {ist_text(m.get('created_at'))}"),
         ("Code version", m.get("code_version")),
-        ("Generated", datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")),
+        ("Generated", ist_text(datetime.now(UTC))),
     ]
     story.append(grid([[P(k, muted), P(v, body)] for k, v in facts], [32 * mm, 150 * mm],
                       head=False, zebra=False))  # fmt: skip

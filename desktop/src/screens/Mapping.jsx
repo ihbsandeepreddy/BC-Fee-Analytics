@@ -42,7 +42,7 @@ export default function Mapping({ go, engagement, overview, refresh }) {
   const mapped = rep.headers.filter((h) => ["exact", "confirmed"].includes(h.method)).length;
   return (
     <>
-      <Header eyebrow="Step 3" title="Column mapping">
+      <Header eyebrow="Step 3" title="Column mapping" step="mapping" go={go}>
         <Btn disabled={busy || changes.length === 0} onClick={save}>{busy ? "Rebuilding…" : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
       </Header>
       <Card>

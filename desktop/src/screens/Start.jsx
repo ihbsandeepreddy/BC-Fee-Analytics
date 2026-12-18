@@ -55,7 +55,7 @@ export default function Start({ go, state, refreshState, engagement, setEngageme
   }, [state]);
   return (
     <>
-      <Header eyebrow="Step 1" title="Start an engagement" />
+      <Header eyebrow="Step 1" title="Start" step={engagement ? "start" : undefined} go={go} sub="Create an engagement (with the audit firm and client), open an existing one, or try the synthetic demo." />
       <div className="split">
         <Card className="grow1">
           <h2>New engagement</h2>

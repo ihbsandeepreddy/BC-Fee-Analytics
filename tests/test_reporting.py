@@ -117,9 +117,15 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     k = {
         r[0]: r[1]
         for r in summ
-        if r and r[0] in ("Tests in scope", "Exceptions", "Open (not yet reviewed)")
+        if r
+        and r[0]
+        in ("Tests in scope", "Exceptions (records flagged, all tests)", "Open (not yet reviewed)")
     }
-    assert k == {"Tests in scope": 2, "Exceptions": 2, "Open (not yet reviewed)": 1}
+    assert k == {
+        "Tests in scope": 2,
+        "Exceptions (records flagged, all tests)": 2,
+        "Open (not yet reviewed)": 1,
+    }
     h = _find(summ, "Program · Type")
     assert summ[h + 1][:4] == ("Basic Analytics · T. Test", 2, 1, 1) and summ[h + 1][8] == "Open"
     f1 = next(r for r in summ if r and r[0] == "F1 MFI & BMS AUM fee")

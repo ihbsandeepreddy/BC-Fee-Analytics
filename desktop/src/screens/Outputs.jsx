@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Header, Card, Btn, Badge, Msg, NeedEngagement } from "../ui.jsx";
-import { api } from "../api.js";
+import { api, ist } from "../api.js";
 
 export default function Outputs({ go, engagement, runId, overview, refresh }) {
   const [list, setList] = useState([]);
@@ -46,12 +46,12 @@ export default function Outputs({ go, engagement, runId, overview, refresh }) {
     catch (e) { setMsg(["err", e.message]); }
   };
   const run = overview?.runs.find((r) => r.run_id === runId);
-  const runLabel = (id) => overview?.runs.find((r) => r.run_id === id)?.created_at?.replace("T", " ") || "an earlier run";
+  const runLabel = (id) => ist(overview?.runs.find((r) => r.run_id === id)?.created_at) || "an earlier run";
   const mine = list.filter((f) => f.run_id === runId);
   const older = list.filter((f) => f.run_id !== runId);
   const Row = (f) => (
     <div className="row export-row" key={f.path}>
-      <span className="grow left export-meta"><b>{f.kind}</b><span className="muted small export-file" title={f.file}>{f.file}</span><span className="muted small">{f.modified.replace("T", " ")} · {f.size_kb.toLocaleString("en-IN")} KB</span></span>
+      <span className="grow left export-meta"><b>{f.kind}</b><span className="muted small export-file" title={f.file}>{f.file}</span><span className="muted small">{ist(f.modified)} · {f.size_kb.toLocaleString("en-IN")} KB</span></span>
       <span className="export-actions">
         <Btn kind="small ghost" onClick={() => open(f, false)}>{f.folder ? "Open folder" : "Open"}</Btn>
         {!f.folder && <Btn kind="small ghost" onClick={() => open(f, true)}>Show in folder</Btn>}
@@ -61,12 +61,12 @@ export default function Outputs({ go, engagement, runId, overview, refresh }) {
   );
   return (
     <>
-      <Header eyebrow="Step 11" title="Outputs" />
+      <Header eyebrow="Step 11" title="Outputs" sub="Export the analytics workbook (Excel with CSV lists) and the PDF summary for the run." />
       <Msg tone={msg[0]}>{msg[1]}</Msg>
       <div className="split">
         <Card className="grow1">
           <h2>Export</h2>
-          {runId ? <p className="muted">For the run of {run?.created_at?.replace("T", " ")}. Files go to the engagement’s exports folder and are never overwritten.</p>
+          {runId ? <p className="muted">For the run of {ist(run?.created_at)}. Files go to the engagement’s exports folder and are never overwritten.</p>
             : <p className="muted">No test run yet: run the tests first.</p>}
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
             <li><b>Workbook:</b> how to use, summary (by type of analytics and by fee F1 to F9), <b>MIS and Charts</b> (15 charts), the Basic Analytics and Fraud Risk Analytics sheets in your 15 columns (with sign-offs), exception register, LAN-wise exceptions, BC fee schedule, control totals, data profile, and review and sign-off, and the configuration used (settings and every test parameter). Every exception list is also saved in full as CSV files in a folder beside the workbook.</li>
@@ -81,7 +81,7 @@ export default function Outputs({ go, engagement, runId, overview, refresh }) {
           <h2>Exports</h2>
           {overview && <p className="muted small">Folder: <code>{overview.root}{overview.root.includes("\\") ? "\\" : "/"}exports</code></p>}
           {list.length === 0 && <p className="muted">Nothing exported yet.</p>}
-          {runId && list.length > 0 && <div className="label">This run{run ? ` (${run.created_at.replace("T", " ")})` : ""}</div>}
+          {runId && list.length > 0 && <div className="label">This run{run ? ` (${ist(run.created_at)})` : ""}</div>}
           {runId && list.length > 0 && mine.length === 0 && <p className="muted small">Nothing exported for this run yet: use the buttons on the left.</p>}
           <div className="stack">{mine.map(Row)}</div>
           {older.length > 0 && (

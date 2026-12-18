@@ -42,9 +42,7 @@ export default function Find({ go, engagement }) {
 
   return (
     <>
-      <Header eyebrow="Step 5" title="Find records">
-        <Btn kind="ghost" onClick={() => go("settings")}>Next: Analytics settings</Btn>
-      </Header>
+      <Header eyebrow="Step 5" title="Find records" step="find" go={go} />
       <Card>
         <p className="sub" style={{ margin: 0 }}>Search any value, such as a LAN or customer ID, across all loaded reports or one. Each match shows its file and row number.</p>
         {!src && !err && <div className="skeleton" style={{ height: 48 }} />}

@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1177,7 +1177,9 @@ class Service:
                 "kind": kind(f),
                 "folder": f.is_dir(),
                 "size_kb": size(f),
-                "modified": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
+                "modified": datetime.fromtimestamp(f.stat().st_mtime, UTC)
+                .replace(tzinfo=None)
+                .isoformat(timespec="seconds"),
                 "path": str(f.relative_to(e.root / "exports")).replace("\\", "/"),
             }
             for f in workflow.list_exports(e)

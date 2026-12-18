@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Header, Card, Btn, Badge, Field, Msg, NeedEngagement, Stat } from "../ui.jsx";
-import { api, waitJob, money, count } from "../api.js";
+import { api, waitJob, money, count, ist } from "../api.js";
 
 const TONE = { "Run, no exceptions": "lime", Reviewed: "lime", "Run, exceptions to review": "orange", "Run failed": "orange", "Not run, data not received": "gray", "Not started": "gray" };
 
@@ -49,8 +49,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
   const rows = (data?.checks || []).filter((c) => (!group || c.group === group) && (!status || c.status === status) && (!t || c.ref.toLowerCase().includes(t) || c.title.toLowerCase().includes(t)));
   return (
     <>
-      <Header eyebrow="Step 7" title="Run tests">
-        {runId && !running && <Btn kind="ghost" onClick={() => go("exceptions")}>Review exceptions</Btn>}
+      <Header eyebrow="Step 7" title="Run tests" step="run" go={go}>
         <Btn disabled={running || !overview?.steps.readiness || !sheets.length} onClick={start}>{running ? "Running…" : "Run tests"}</Btn>
       </Header>
       <Card>
@@ -63,7 +62,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
           {overview && overview.runs.length > 0 && (
             <Field id="run" label="Run to show">
               <select id="run" value={runId || ""} onChange={(e) => setRunId(e.target.value)}>
-                {overview.runs.map((r) => <option key={r.run_id} value={r.run_id}>{r.created_at.replace("T", " ")} · {r.period_end || ""} · {r.checks} tests</option>)}
+                {overview.runs.map((r) => <option key={r.run_id} value={r.run_id}>{ist(r.created_at)} · {r.period_end || ""} · {r.checks} tests</option>)}
               </select>
             </Field>
           )}

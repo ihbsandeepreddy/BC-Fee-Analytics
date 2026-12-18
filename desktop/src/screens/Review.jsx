@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Header, Card, Btn, Badge, Field, Msg, Stat, NeedEngagement, NeedRun, plural } from "../ui.jsx";
-import { api, count, money } from "../api.js";
+import { api, count, money, ist } from "../api.js";
 import { short } from "../charts.jsx";
 
 const inr = (v) => (v === null || v === undefined ? "-" : "₹ " + short(v));
 
 const TABS = [["signoff", "Sign-off"], ["notes", "Review notes"], ["fees", "BC fee schedule"], ["types", "Summary by type"], ["trail", "Audit trail"]];
-const when = (t) => (t ? String(t).slice(0, 16).replace("T", " ") : "");
+const when = (t) => ist(t);
 const who = (x) => (x ? `${x.name} · ${when(x.at)}${x.stale ? " (earlier run)" : ""}` : "");
 
 export default function Review({ go, engagement, runId }) {
@@ -47,9 +47,7 @@ export default function Review({ go, engagement, runId }) {
   const s = data?.summary;
   return (
     <>
-      <Header eyebrow="Step 10" title="Review and sign-off">
-        Preparer and reviewer sign-off on each test (SA 220, SA 230), review notes, the BC fee schedule and the engagement's audit trail.
-      </Header>
+      <Header eyebrow="Step 10" title="Review and sign-off" step="review" go={go} sub="Preparer and reviewer sign-off on each test (SA 220, SA 230), review notes, the BC fee schedule and the engagement's audit trail." />
       {s && (
         <div className="grid4 stats">
           <Stat label="Tests run" value={count(s.analytics)} />
@@ -143,7 +141,7 @@ export default function Review({ go, engagement, runId }) {
         <Card>
           <p className="muted small">A permanent record of runs, exports, settings, dispositions, sign-offs and review notes. Showing the latest {count((data?.trail || []).length)} of {count(data?.trail_total || 0)}.</p>
           <table className="mini wide">
-            <thead><tr><th>When (UTC)</th><th>Event</th><th>By</th><th>Details</th><th>Windows user</th></tr></thead>
+            <thead><tr><th>When (IST)</th><th>Event</th><th>By</th><th>Details</th><th>Windows user</th></tr></thead>
             <tbody>{(data?.trail || []).map((ev) => {
               const { id, at, event, name: n, os_user, ...rest } = ev;
               return <tr key={id}><td className="small">{when(at)}</td><td>{String(event).replace(/_/g, " ")}</td><td>{n || ""}</td>
@@ -199,7 +197,7 @@ function TypeSummary({ d }) {
     <Card>
       <h2>Summary by type of analytics</h2>
       <p className="sub">Basic Analytics (10 types of analytics) and Fraud Risk Analytics (FBF, FSB, FEF), in program order.</p>
-      <Table head={["Program", "Type of analytics", "Tests", "Run", "No data", "With exceptions", "Exceptions", "Open", "Amount at risk", "Status"]}
+      <Table head={["Program", "Type of analytics", "Tests", "Run", "No data", "Tests with exceptions", "Exceptions (records)", "Open", "Amount at risk", "Status"]}
         rows={t.map((r) => [r.program || r.sheet, r.type, count(r.tests), count(r.run), count(r.no_data), count(r.with_exceptions), count(r.exceptions), count(r.open), money(r.amount_at_risk), status(r)])}
         total={["Total", "", count(sum(t, "tests")), count(sum(t, "run")), count(sum(t, "no_data")), count(sum(t, "with_exceptions")), count(sum(t, "exceptions")), count(sum(t, "open")), money(sum(t, "amount_at_risk")), ""]} />
     </Card>

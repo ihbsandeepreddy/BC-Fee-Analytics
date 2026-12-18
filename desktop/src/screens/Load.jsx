@@ -104,7 +104,7 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   const [tone, note] = KEY_NOTE[ks];
   return (
     <>
-      <Header eyebrow="Step 2" title="Load data" />
+      <Header eyebrow="Step 2" title="Load data" step="load" go={go} sub="Load the client's reports: choose files, or pick a folder and confirm which report each file is." />
       <div className="split">
         <Card className="grow1">
           <h2>PII key</h2>
@@ -197,7 +197,7 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
       </div>
       <Outcomes outs={outs} />
       <Card>
-        <div className="between"><h2>Loaded so far</h2>{loads?.length > 0 && <Btn kind="ghost" onClick={() => go("mapping")}>Next: Column mapping</Btn>}</div>
+        <h2>Loaded so far</h2>
         {loads === null ? <p className="muted">Loading…</p> : loads.length === 0 ? <p className="muted">Nothing loaded yet.</p> : (
           <div className="table-wrap"><table>
             <thead><tr><th>Report</th><th>As on</th><th>File</th><th>Status</th><th className="r">Rows</th><th className="r">Rejected</th><th className="r">Duplicate keys</th><th>Missing required</th></tr></thead>
