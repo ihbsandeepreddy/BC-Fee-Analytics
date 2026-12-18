@@ -3,8 +3,9 @@
     python packaging/smoke_package.py <package folder> [--port 8599]
 
 Starts the app with the package's own Python, as ``Start BC Fee Analytics.cmd`` does, in a
-temporary workspace, then through its API: creates the synthetic demo (load, A4A and A4B
-tests), runs the A4A tests again, exports the Excel working papers and the PDF summary and
+temporary workspace, then through its API: creates the synthetic demo (load, Basic Analytics and
+Fraud Risk Analytics tests), runs the Basic Analytics tests again, exports the Excel
+workbook and the PDF summary and
 downloads both. It also checks that a second start reopens the running app, that the page
 holds no token, and that the upload limit answers 413. Standard library only;
 exits 0 when everything passed.

@@ -5,18 +5,18 @@ Built for the statutory audit of Bharat Financial Inclusion Limited (IndusInd Ba
 subsidiary), FY 2026-27, on the engine of Lekhāparīkṣā loans analytics.
 
 It loads the 11 reports of the data request, the fee ledger and the Bank's control totals,
-recomputes the BC fee under the fee grid (F1 to F9), runs the **A4A analytics program (44
-tests)** and the **A4B fraud program (34 tests)**, and writes working papers in the
+recomputes the BC fee under the fee grid (F1 to F9), runs the **Basic Analytics program (44
+tests)** and the **Fraud Risk Analytics program (34 tests)**, and writes working papers in the
 programs' own columns. Everything stays on the auditor's computer.
 
 | | |
 |---|---|
 | Data | 11 reports (portfolio, customer master, disbursements, collections, write-offs, charges, accounts, cash transactions, insurance, schemes, complaints) + fee ledger + control totals |
 | Fee grid | F1 MFI & BMS AUM fee · F2 90+DPD collection fee · F3 BSS AUM fee · F4 share of LPF & charges · F5 liabilities · F6 insurance · F7 other loan products · F8 government schemes · F9 complaint clawback |
-| A4A (44) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
-| A4B (34) | FBF BC fee fraud (13) · FSB BC fraud to support the Bank (11) · FEF employee fraud (10) |
+| Basic Analytics (44) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
+| Fraud Risk Analytics (34) | FBF BC fee fraud (13) · FSB BC fraud to support the Bank (11) · FEF employee fraud (10) |
 | Engine | DuckDB over Parquet (zstd), Landing → Bronze → Silver, files written once; every number traces to a client file and its SHA-256 |
-| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, 15 charts, A4A / A4B in the 15-column format, Exception register, LAN-wise exceptions, BC fee schedule, Control totals, Data profile, Review and sign-off) with every exception list in full as CSV files beside it, and a PDF summary |
+| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, MIS and Charts, Basic Analytics / Fraud Risk Analytics in the 15-column format, Exception register, LAN-wise exceptions, BC fee schedule, Control totals, Data profile, Review and sign-off, Configuration) with every exception list in full as CSV files beside it, and a PDF summary |
 
 ## Start
 
@@ -55,10 +55,10 @@ The left menu runs the audit in order, with **Overview** showing which steps are
 5. **Find records** - any LAN, customer, agent or value across every report.
 6. **Analytics settings** - client, FY, threshold, bank holidays, team and each test's
    parameters; export or import the configuration.
-7. **Run tests** - A4A and A4B, with a progress bar; click a test for its procedure.
+7. **Run tests** - Basic Analytics and Fraud Risk Analytics, with a progress bar; click a test for its procedure.
 8. **Exceptions** - filter by test, severity or status; record a disposition (explained,
    misstatement, control deficiency, follow up); open a LAN's months and receipts.
-9. **BC fee and portfolio** - fee booked vs recomputed by stream and month, Standard AUM,
+9. **MIS and Charts** - fee booked vs recomputed by stream and month, Standard AUM,
    DPD mix, 90+ DPD %, F2 receipts by collector, complaint rate, exceptions by type.
 10. **Review and sign-off** - preparer and reviewer sign-off, review notes, the BC fee
     schedule, summary by type and the audit trail.
@@ -98,7 +98,8 @@ and assumption to the signed BC agreement before relying on a difference.**
 
 ## Changing the programs
 
-The programs live in the A4A and A4B workbooks. After editing them:
+The programs live in the Basic Analytics and Fraud Risk Analytics workbooks (sheets A4A and
+A4B of the program files). After editing them:
 
 ```sh
 bcfee dictionary build --workbook "BFIL BC Fee Analytics Program - A4A.xlsx" \

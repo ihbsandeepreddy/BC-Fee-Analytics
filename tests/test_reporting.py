@@ -103,9 +103,9 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     assert out.name.startswith("Analytics_Workbook_")
     wb = openpyxl.load_workbook(out, read_only=True)
     assert wb.sheetnames == [
-        "How to use", "Summary", "Charts - BC fee and portfolio", "A4A", "Exception register",
+        "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Exception register",
         "LAN-wise exceptions", "BC fee schedule", "Control totals", "Data profile",
-        "Review and sign-off",
+        "Review and sign-off", "Configuration",
     ]  # fmt: skip
     rows = lambda name: list(wb[name].iter_rows(values_only=True))  # noqa: E731
     howto = rows("How to use")
@@ -119,10 +119,10 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     }
     assert k == {"Tests in scope": 2, "Exceptions": 2, "Open (not yet reviewed)": 1}
     h = _find(summ, "Program · Type")
-    assert summ[h + 1][:4] == ("A4A · T. Test", 2, 1, 1) and summ[h + 1][8] == "Open"
+    assert summ[h + 1][:4] == ("Basic Analytics · T. Test", 2, 1, 1) and summ[h + 1][8] == "Open"
     f1 = next(r for r in summ if r and r[0] == "F1 MFI & BMS AUM fee")
     assert f1[1] == 1 and f1[3] == 2  # one test for F1 with two exceptions
-    a4a = rows("A4A")
+    a4a = rows("Basic Analytics")
     head = a4a[_find(a4a, "Analytics Code")]
     assert head[:5] == ("Analytics Code", "Types of Analytics", "Intended for which BC Fee test",
                         "Risk", "Subheader")  # fmt: skip
@@ -146,6 +146,12 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     lh = lanw[_find(lanw, "LAN")]
     assert {r[0] for r in lanw[_find(lanw, "LAN") + 1 :]} == {"L1", "L2"}
     assert "Risk score" in lh
+    conf = rows("Configuration")
+    assert any(r and r[0] == "Client" for r in conf)
+    assert any(r and r[0] == "Threshold (₹)" for r in conf)
+    ph = conf[_find(conf, "Program")]
+    assert ph[:3] == ("Program", "Type of Analytics", "Analytics Code")
+    assert "Value used in this run" in ph
     totals = rows("Control totals")
     assert any(r and r[0] == "Disbursement register" for r in totals)
     csv_dir = out.with_name(out.stem + "_csv")

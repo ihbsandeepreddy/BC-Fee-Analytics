@@ -1,10 +1,20 @@
 """Reporting (blueprint module M9): run results for screens and the audit file."""
 
-from bcfee.reporting.results import RunData, check_table, list_runs, load_run, sample_size
+from bcfee.reporting.results import (
+    PROGRAM_NAMES,
+    RunData,
+    check_table,
+    list_runs,
+    load_run,
+    program_name,
+    sample_size,
+)
 from bcfee.reporting.summary import by_fee, by_type
 from bcfee.reporting.workbook import write_working_papers
 
 __all__ = [
+    "PROGRAM_NAMES",
+    "program_name",
     "RunData",
     "check_table",
     "by_fee",

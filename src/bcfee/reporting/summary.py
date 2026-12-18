@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from bcfee.reporting.results import RunData, check_table
+from bcfee.reporting.results import RunData, check_table, program_name
 from bcfee.schemas import CheckStatus
 
 _NOT_RUN = {CheckStatus.NOT_RUN.value, CheckStatus.NOT_STARTED.value}
@@ -51,12 +51,19 @@ def _covers(fee_tests: str, code: str) -> bool:
 
 
 def by_type(run: RunData) -> list[dict[str, Any]]:
-    """One row per Type of Analytics, in program order (A4A then A4B)."""
+    """One row per Type of Analytics, in program order (Basic Analytics, then Fraud Risk
+    Analytics)."""
     groups: dict[tuple[str, str], list[dict]] = {}
     for c in check_table(run):
         groups.setdefault((c["sheet"], c["group"]), []).append(c)
     return [
-        {"sheet": sheet, "type": group, "code": rows[0]["group_code"], **_tally(rows)}
+        {
+            "sheet": sheet,
+            "program": program_name(sheet),
+            "type": group,
+            "code": rows[0]["group_code"],
+            **_tally(rows),
+        }
         for (sheet, group), rows in groups.items()
     ]
 

@@ -65,12 +65,12 @@ def test_workbook_on_the_demo_book(book):
     out = write_working_papers(e, s.run_id)
     wb = openpyxl.load_workbook(out)
     assert wb.sheetnames[:5] == [
-        "How to use", "Summary", "Charts - BC fee and portfolio", "A4A", "A4B",
+        "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Fraud Risk Analytics",
     ]  # fmt: skip
-    assert len(wb["Charts - BC fee and portfolio"]._charts) >= 14
+    assert len(wb["MIS and Charts"]._charts) >= 14
     assert len(wb["Summary"]._charts) == 2
-    a4a = [r for r in wb["A4A"].iter_rows(values_only=True) if r and r[0]]
-    a4b = [r for r in wb["A4B"].iter_rows(values_only=True) if r and r[0]]
+    a4a = [r for r in wb["Basic Analytics"].iter_rows(values_only=True) if r and r[0]]
+    a4b = [r for r in wb["Fraud Risk Analytics"].iter_rows(values_only=True) if r and r[0]]
     codes = [r[0] for r in a4a + a4b if "-" in str(r[0]) and str(r[0])[:3].isalpha()]
     assert len(codes) == 78
     csv_dir = out.with_name(out.stem + "_csv")

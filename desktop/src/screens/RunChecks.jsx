@@ -56,7 +56,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
       <Card>
         <div className="grid4">
           <div className="field"><span className="label">Programs</span>
-            <div className="chips">{[["a4a", "A4A analytics"], ["a4b", "A4B fraud tests"]].map(([s, label]) => <button key={s} disabled={state?.catalog?.[s]?.implemented === 0} title={state?.catalog?.[s]?.implemented === 0 ? "None of these tests are built yet" : undefined} className={"chip" + (sheets.includes(s) ? " on" : "")} aria-pressed={sheets.includes(s)} onClick={() => setSheets(sheets.includes(s) ? sheets.filter((x) => x !== s) : [...sheets, s])}>{label} · {state?.catalog?.[s]?.implemented ?? "…"}{state?.catalog?.[s]?.implemented === 0 ? ` of ${state.catalog[s].total} built` : ""}</button>)}</div>
+            <div className="chips">{[["a4a", "Basic Analytics"], ["a4b", "Fraud Risk Analytics"]].map(([s, label]) => <button key={s} disabled={state?.catalog?.[s]?.implemented === 0} title={state?.catalog?.[s]?.implemented === 0 ? "None of these tests are built yet" : undefined} className={"chip" + (sheets.includes(s) ? " on" : "")} aria-pressed={sheets.includes(s)} onClick={() => setSheets(sheets.includes(s) ? sheets.filter((x) => x !== s) : [...sheets, s])}>{label} · {state?.catalog?.[s]?.implemented ?? "…"}{state?.catalog?.[s]?.implemented === 0 ? ` of ${state.catalog[s].total} built` : ""}</button>)}</div>
           </div>
           <Field id="ps" label="Period start (blank = financial year)"><input id="ps" type="date" value={ps} onChange={(e) => setPs(e.target.value)} /></Field>
           <Field id="pe" label="Period end (blank = financial year)"><input id="pe" type="date" value={pe} onChange={(e) => setPe(e.target.value)} /></Field>

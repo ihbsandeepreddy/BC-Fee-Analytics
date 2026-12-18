@@ -9,13 +9,13 @@ stops at about 10 lakh rows; a client book can produce more). Sheets, in order:
    settings.
 2. **Summary** - headline numbers, coverage by Type of Analytics and by fee stream (F1 to
    F9, recomputed vs booked), exceptions by branch and product, with charts.
-3. **Charts - BC fee and portfolio** - fee recomputed vs booked by month and stream,
+3. **MIS and Charts** - fee recomputed vs booked by month and stream,
    Average Standard AUM, DPD mix, 90+ DPD %, collections over 90 DPD, complaints, and the
    exceptions by type, test, branch and product. Each chart has its data beside it.
-4. **A4A** / **A4B** - the programs in their own 15 columns (Analytics Code ... Team
-   Conclusion) with Status, Total population, Exception Count and Sample Size from the run,
-   then severity, open items, amount at risk, links to the exceptions, the parameters used
-   and the sign-off.
+4. **Basic Analytics** / **Fraud Risk Analytics** - the programs in their own 15 columns
+   (Analytics Code ... Team Conclusion) with Status, Total population, Exception Count and
+   Sample Size from the run, then severity, open items, amount at risk, links to the
+   exceptions, the parameters used and the sign-off.
 5. **Exception register** - every exception in plain words: the finding, the record (by its
    standard column name), the loan's terms and the review decision.
 6. **LAN-wise exceptions** - one row per LAN with every test that flagged it and a traceable
@@ -25,7 +25,9 @@ stops at about 10 lakh rows; a client book can produce more). Sheets, in order:
 8. **Control totals** / **Data profile** - row counts and totals per file, and a
    column-by-column profile (filled, missing, distinct, min, max, total).
 9. **Review and sign-off** - preparer and reviewer of each test, review notes, audit trail.
-10. **Exc - <report>** - one sheet per client report with a long exception list, with each
+10. **Configuration** - the engagement settings, review period, bank holidays, team and
+    every test parameter (default and the value used), as set in Analytics settings.
+11. **Exc - <report>** - one sheet per client report with a long exception list, with each
     test's own detail fields. A long list is capped in Excel; its CSV holds it all.
 
 Formatting follows the audit-program master file: Aptos Narrow, navy headers, light-blue
@@ -59,7 +61,7 @@ from openpyxl.utils import get_column_letter
 
 from bcfee.dictionary import load_dictionary
 from bcfee.reporting import insights, summary
-from bcfee.reporting.results import RunData, _eng, check_table, load_run
+from bcfee.reporting.results import RunData, _eng, check_table, load_run, program_name
 from bcfee.storage import Engagement, Manifest
 from bcfee.storage.parquet import LayerWriteError
 from bcfee.types import sql_str
@@ -710,14 +712,15 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
         for k, v in (
             ("howto", "How to use"),
             ("summary", "Summary"),
-            ("charts", "Charts - BC fee and portfolio"),
-            *((s.lower(), s) for s in sheets),
+            ("charts", "MIS and Charts"),
+            *((s.lower(), program_name(s)) for s in sheets),
             ("register", "Exception register"),
             ("lanwise", "LAN-wise exceptions"),
             ("fees", "BC fee schedule"),
             ("totals", "Control totals"),
             ("profile", "Data profile"),
             ("signoff", "Review and sign-off"),
+            ("config", "Configuration"),
         )
     }
     by_report = [
@@ -757,6 +760,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     _totals(wb, titles["totals"], ctx, e)
     _profile(wb, titles["profile"], ctx, e, con)
     _signoff_sheet(wb, titles["signoff"], ctx, e, rows, so)
+    _config(wb, titles["config"], ctx, e, st, run)
     for slug in reports_with_exc:
         _report_sheet(wb, rep_title.get(slug), ctx, con, slug, report_name.get(slug, slug), files)
     wb.save(out)
@@ -778,7 +782,7 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
     ws = s.ws
     s.section("What this workbook is", 3)
     for t in (
-        "The output of one run of the BC fee analytics (A4A) and fraud analytics (A4B) over "
+        "The output of one run of the Basic Analytics and Fraud Risk Analytics programs over "
         "the client's data: every test in program order, what it found, and the analyses "
         "built on the findings.",
         "Every number traces back to a client file: the Control totals sheet lists each file "
@@ -810,7 +814,7 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
     sheet_help += [
         (
             sh.lower(),
-            f"Work through the {sh} program in its own columns: status, population, "
+            f"Work through the {program_name(sh)} program in its own columns: status, population, "
             "exception count, sample size and the Team Conclusion (yellow, for the team); "
             "jump to each test's exceptions. Filter Status for what is left to review.",
         )
@@ -842,6 +846,11 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             "signoff",
             "See who prepared and reviewed each test, the review notes raised and cleared, "
             "and the engagement's audit trail.",
+        ),
+        (
+            "config",
+            "See the configuration this run used: engagement values, review period, bank "
+            "holidays, team and every test parameter with its default and value used.",
         ),
     ]
     for k, text in sheet_help:
@@ -912,7 +921,7 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
         ("Run ID", run.run_id),
         ("Run at (UTC)", ctx.run_at),
         ("Data as on", m.get("as_on_date")),
-        ("Programs", ", ".join(x.upper() for x in m.get("sheets") or [])),
+        ("Programs", ", ".join(program_name(x) for x in m.get("sheets") or [])),
         ("Code version", m.get("code_version")),
         ("Exported at (UTC)", datetime.now(UTC).strftime("%Y-%m-%d %H:%M")),
         ("Client", st.get("client")),
@@ -1010,7 +1019,7 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
     types = summary.by_type(run)
     for t in types:
         s.append(
-            [_cell(ws, f"{t['sheet']} · {t['type']}", border=_BORDER)]
+            [_cell(ws, f"{t['program']} · {t['type']}", border=_BORDER)]
             + [
                 _cell(ws, t[c], fmt=_FMT["int"], border=_BORDER)
                 for c in ("tests", "run", "no_data", "with_exceptions", "exceptions", "open")
@@ -1106,7 +1115,7 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
             )
 
 
-# --- 3. Charts: BC fee and portfolio -------------------------------------------------------
+# --- 3. MIS and Charts: BC fee and portfolio ------------------------------------------------
 
 
 def _charts(wb, title, ctx: Ctx, con, fee_ok: bool) -> None:
@@ -1120,7 +1129,7 @@ def _charts(wb, title, ctx: Ctx, con, fee_ok: bool) -> None:
         wb,
         title,
         "AW-01C",
-        "BC fee and portfolio charts from the client files and the run. Every chart reads "
+        "MIS: BC fee and portfolio charts from the client files and the run. Every chart reads "
         "the table to its left, so it can be copied into a report or re-pointed.",
         [],
         ctx,
@@ -1416,7 +1425,7 @@ def _charts(wb, title, ctx: Ctx, con, fee_ok: bool) -> None:
         )  # fmt: skip
 
 
-# --- 4. A4A / A4B program sheets -----------------------------------------------------------
+# --- 4. Basic Analytics / Fraud Risk Analytics program sheets ---------------------------
 
 _PROGRAM_COLS = [
     Col("Analytics Code", "ref"),
@@ -1460,12 +1469,12 @@ def _params_text(p: Any) -> str | None:
 
 
 def _program(wb, title, sheet, ctx: Ctx, rows, con, rep_title, register, so) -> None:
-    name = "BC Fee Analytics" if sheet == "A4A" else "BC Fee Fraud Analytics"
+    name = program_name(sheet)
     s = Sheet(
         wb,
         title,
-        f"{sheet}",
-        f"{name} program ({sheet}) with the results of this run, in program order.",
+        "BA" if sheet == "A4A" else "FRA",
+        f"{name} program with the results of this run, in program order.",
         _PROGRAM_COLS,
         ctx,
         freeze_col="F",
@@ -1787,3 +1796,110 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
                 for v in (r.recomputed, r.booked, r.difference)
             ]
         )
+
+
+# --- 10. Configuration ---------------------------------------------------------------------
+
+
+def _config(wb, title, ctx: Ctx, e: Engagement, st: dict, run: RunData) -> None:
+    """The settings the run used, as on the Analytics settings screen, and every test
+    parameter with its default and the value used."""
+    from bcfee import settings as cfg
+
+    cols = [
+        Col("Program", "program"),
+        Col("Type of Analytics", "section", "text"),
+        Col("Analytics Code", "ref"),
+        Col("Subheader", "title", "text"),
+        Col("Parameter", "label", "text"),
+        Col("Unit", "unit_label"),
+        Col("Default", "default"),
+        Col("Value set for this client", "value"),
+        Col("Value used in this run", "used"),
+    ]
+    s = Sheet(
+        wb,
+        title,
+        "AW-13",
+        "The configuration behind this workbook: engagement values, review period, bank "
+        "holidays, team and every test parameter.",
+        [],
+        ctx,
+        widths=[36] + [c.width for c in cols[1:]],
+    )
+    ws = s.ws
+
+    def pair(label: str, v: Any) -> None:
+        if isinstance(v, list):
+            v = ", ".join(str(x) for x in v) or "None"
+        s.append(
+            [
+                _cell(ws, label, _F_BOLD, _FILL_LABEL, border=_BORDER),
+                _cell(
+                    ws,
+                    v if v not in (None, "") else "-",
+                    fmt=_FMT["date"] if isinstance(v, date) else None,
+                    align=_WRAP,
+                    border=_BORDER,
+                ),
+            ]
+        )
+
+    s.section("Engagement", 4)
+    for label, key in (
+        ("Client", "client"),
+        ("Period", "period"),
+        ("Financial year start", "fy_start"),
+        ("Financial year end", "fy_end"),
+        ("Threshold (₹)", "threshold"),
+        ("Prepared by", "prepared_by"),
+        ("Reviewed by", "reviewed_by"),
+    ):
+        pair(label, st.get(key))
+    s.append([])
+    s.section("Review period (the fee schedule and the summary use it)", 4)
+    pair("Start (blank = financial year start)", st["review"].get("period_start"))
+    pair("End (blank = financial year end)", st["review"].get("period_end"))
+    s.append([])
+    s.section("Bank holidays (Sundays always count as odd days)", 4)
+    pair("Holidays", [str(d) for d in st.get("holidays") or []])
+    s.append([])
+    s.section("Engagement team", 4)
+    for label, key in (
+        ("Firm", "firm"),
+        ("FRN", "frn"),
+        ("Partner", "partner"),
+        ("Preparer", "preparer"),
+        ("Reviewer", "reviewer"),
+    ):
+        pair(label, (st.get("team") or {}).get(key))
+    s.append([])
+    s.section("Run", 4)
+    m = run.manifest
+    pair("Run ID", run.run_id)
+    pair("Programs run", [program_name(x) for x in m.get("sheets") or []])
+    pair("Period of the run", ctx.period)
+    pair("Data as on", m.get("as_on_date"))
+    s.append([])
+    params = cfg.parameter_catalog(run.specs)
+    s.section(f"Test parameters ({len(params)})", len(cols))
+    s.cols = cols
+    s.header(cols)
+    used = {
+        ref: json.loads(r.get("parameters") or "{}")
+        for ref, r in ((x["ref"], x) for x in check_table(run))
+        if r.get("parameters") not in (None, "")
+    }
+    for p in params:
+        value = (st.get("params") or {}).get(p["key"])
+        u = used.get(p["ref"], {}).get(p["name"])
+        s.record(
+            {
+                **p,
+                "program": program_name(p["sheet"]),
+                "value": value,
+                "used": u if u is not None else (value if value is not None else p["default"]),
+            },
+            {"value": _FILL_INPUT} if value is not None else None,
+        )
+    s.filter()

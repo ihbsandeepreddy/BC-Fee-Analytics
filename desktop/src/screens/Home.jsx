@@ -18,7 +18,7 @@ export default function Home({ go, done, overview, state, engagement, runId }) {
           <Ring pct={pct} />
           <div><div className="hero-title">{count} of {STEPS.length} steps done</div><p>Each step's status comes from the engagement's own files. Pick up where you left off.</p></div>
         </div>
-        <Stat tone="lime" label="Tests in the program" value={a4a ? a4a.implemented + a4b.implemented : "–"} sub={a4a ? `${a4a.implemented} A4A analytics and ${a4b.implemented} A4B fraud tests, in program order` : "Loading…"} />
+        <Stat tone="lime" label="Tests in the program" value={a4a ? a4a.implemented + a4b.implemented : "–"} sub={a4a ? `${a4a.implemented} Basic Analytics and ${a4b.implemented} Fraud Risk Analytics tests, in program order` : "Loading…"} />
         <Stat label="Open exceptions" value={done.run ? (overview?.open_exceptions ?? 0).toLocaleString("en-IN") : "–"} sub={done.run ? "In the latest run, awaiting a disposition" : "Run the tests first"} />
       </div>
       <div className="split">
@@ -48,7 +48,7 @@ export default function Home({ go, done, overview, state, engagement, runId }) {
           {runId && <>
             <hr className="sep" />
             <h3>Outputs of the latest run</h3>
-            <p className="muted small" style={{ margin: 0 }}>The analytics workbook (Summary, charts, A4A, A4B, exception register, BC fee schedule and more) with CSV exception lists, and a PDF summary.</p>
+            <p className="muted small" style={{ margin: 0 }}>The analytics workbook (Summary, MIS and Charts, Basic Analytics, Fraud Risk Analytics, exception register, BC fee schedule and more) with CSV exception lists, and a PDF summary.</p>
             <div><Btn kind="ghost" onClick={() => go("outputs")}>Go to Outputs</Btn></div>
           </>}
         </Card>

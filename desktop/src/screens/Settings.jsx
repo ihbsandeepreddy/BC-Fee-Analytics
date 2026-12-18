@@ -130,7 +130,7 @@ export default function Settings({ go, engagement, refresh }) {
       <div className="grid2">
         <Card>
           <h2>Engagement</h2>
-          <p className="sub">The yellow cells at the top of the A4A and A4B sheets. The threshold, financial year and holidays go into every test's SQL.</p>
+          <p className="sub">The yellow cells at the top of the Basic Analytics and Fraud Risk Analytics sheets. The threshold, financial year and holidays go into every test's SQL.</p>
           <div className="grid4">
             <Field id="cl" label="Client"><input id="cl" value={s.client || ""} onChange={(e) => set(["client"], e.target.value)} /></Field>
             <Field id="pl" label="Period (label)"><input id="pl" value={s.period || ""} onChange={(e) => set(["period"], e.target.value)} /></Field>
@@ -171,7 +171,7 @@ export default function Settings({ go, engagement, refresh }) {
 
       <Card>
         <div className="between">
-          <div><h2>Test parameters</h2><p className="sub" style={{ marginTop: 4 }}>{data.parameters.length} values across the A4A and A4B tests: tolerances, windows, minimum counts and ratios. Blank keeps the program's default; a value here applies to that test only.</p></div>
+          <div><h2>Test parameters</h2><p className="sub" style={{ marginTop: 4 }}>{data.parameters.length} values across the Basic Analytics and Fraud Risk Analytics tests: tolerances, windows, minimum counts and ratios. Blank keeps the program's default; a value here applies to that test only.</p></div>
           <Badge tone={changed ? "violet" : "gray"}>{changed} changed</Badge>
         </div>
         <div className="grid4">

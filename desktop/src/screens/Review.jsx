@@ -183,7 +183,7 @@ function FeeSchedule({ d }) {
       </div>
       <Card>
         <h2>BC fee schedule, F1 to F9</h2>
-        <p className="sub">Per fee stream: the fee recomputed from the grid against the fee booked, and the A4A and A4B tests intended for it. Tests for all fees are under Summary by type. The same table is on the Summary and BC fee schedule sheets of the analytics workbook.</p>
+        <p className="sub">Per fee stream: the fee recomputed from the grid against the fee booked, and the Basic Analytics and Fraud Risk Analytics tests intended for it. Tests for all fees are under Summary by type. The same table is on the Summary and BC fee schedule sheets of the analytics workbook.</p>
         <Table head={["Fee", "Stream", "Recomputed", "Booked", "Difference", "Tests", "Run", "Exceptions", "Open", "Status"]}
           rows={f.map((r) => [<b key="c">{r.fee_code}</b>, <span key="s" title={r.tests_list}>{String(r.stream || "").replace(/^F\d+\s+/, "")}</span>, money(r.recomputed), money(r.booked), money(r.difference), count(r.tests), count(r.run), count(r.exceptions), count(r.open), status(r)])}
           total={["Total", "", money(sum(f, "recomputed")), money(booked), money(diff), count(sum(f, "tests")), count(sum(f, "run")), count(sum(f, "exceptions")), count(sum(f, "open")), ""]} />
@@ -198,9 +198,9 @@ function TypeSummary({ d }) {
   return (
     <Card>
       <h2>Summary by type of analytics</h2>
-      <p className="sub">A4A (10 types of analytics) and A4B (fraud: FBF, FSB, FEF), in program order.</p>
+      <p className="sub">Basic Analytics (10 types of analytics) and Fraud Risk Analytics (FBF, FSB, FEF), in program order.</p>
       <Table head={["Program", "Type of analytics", "Tests", "Run", "No data", "With exceptions", "Exceptions", "Open", "Amount at risk", "Status"]}
-        rows={t.map((r) => [r.sheet.toUpperCase(), r.type, count(r.tests), count(r.run), count(r.no_data), count(r.with_exceptions), count(r.exceptions), count(r.open), money(r.amount_at_risk), status(r)])}
+        rows={t.map((r) => [r.program || r.sheet, r.type, count(r.tests), count(r.run), count(r.no_data), count(r.with_exceptions), count(r.exceptions), count(r.open), money(r.amount_at_risk), status(r)])}
         total={["Total", "", count(sum(t, "tests")), count(sum(t, "run")), count(sum(t, "no_data")), count(sum(t, "with_exceptions")), count(sum(t, "exceptions")), count(sum(t, "open")), money(sum(t, "amount_at_risk")), ""]} />
     </Card>
   );

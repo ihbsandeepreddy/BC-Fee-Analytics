@@ -82,7 +82,7 @@ export default function App() {
     <div className="shell">
       <nav className="rail" aria-label="Review steps">
         <div className="rail-head">
-        <div className="brand"><div className="logo" aria-hidden="true">ल</div><div><div className="brand-name">Lekhāparīkṣā</div><div className="brand-sub">BC Fee Analytics</div></div></div>
+        <div className="brand"><div className="logo" aria-hidden="true"><span className="logo-la">ल</span><span className="logo-bc">BC</span></div><div><div className="brand-name">Lekhāparīkṣā</div><div className="brand-sub">BC Fee Analytics</div></div></div>
         <button className={"nav" + (screen === "home" ? " on" : "")} onClick={() => go("home")}><span className="ico">◆</span>Overview</button>
         </div>
         <div className="rail-scroll">

@@ -37,6 +37,6 @@ export const NeedEngagement = ({ go }) => (
   <Card><b>No engagement open.</b><span className="muted">Create or open one on Start first.</span><div><Btn onClick={() => go("start")}>Go to Start</Btn></div></Card>
 );
 export const NeedRun = ({ go }) => (
-  <Card><b>No test run yet.</b><span className="muted">Load data, then run the A4A and A4B tests.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
+  <Card><b>No test run yet.</b><span className="muted">Load data, then run the Basic Analytics and Fraud Risk Analytics tests.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
 );
 export const plural = (n, one, many) => `${Number(n).toLocaleString("en-IN")} ${n === 1 ? one : many || one + "s"}`;

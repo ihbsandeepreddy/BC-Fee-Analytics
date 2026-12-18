@@ -221,12 +221,12 @@ workbook in the Loans Analytics layout and house style, `Analytics_Workbook_<sta
 with the sibling folder `Analytics_Workbook_<stamp>_csv/` holding every exception list in
 full (`exception_register.csv`, `lan_wise_exceptions.csv`, one `<report slug>.csv` per client
 report with exceptions). Sheets: How to use (with the run and settings), Summary (headline
-numbers, by type and by fee, by branch and product), Charts - BC fee and portfolio (15
-charts, each beside its data), A4A and A4B in the programs' 15 columns (Analytics Code ...
+numbers, by type and by fee, by branch and product), MIS and Charts (15 charts, each
+beside its data), Basic Analytics and Fraud Risk Analytics (sheets A4A and A4B) in the programs' 15 columns (Analytics Code ...
 Team Conclusion) followed by severity counts, open items, amount at risk, links to the
 exceptions (sheet and CSV), parameters and sign-off, Exception register, LAN-wise exceptions
 (risk score), BC fee schedule (by stream over the review period and by month), Control
-totals, Data profile, Review and sign-off, and `Exc - <report>` for a report with 500 or
+totals, Data profile, Review and sign-off, Configuration (engagement values, review period, holidays, team and every test parameter with its default, client value and value used), and `Exc - <report>` for a report with 500 or
 more exceptions. A sheet is capped at `max_rows` (default 1,000,000); the CSV holds every
 row. The analyses behind the sheets are in `bcfee.reporting.insights`. Exports are never
 overwritten.
@@ -326,6 +326,10 @@ keeps the SQL's `-- param` default) and `team: {firm, frn, partner, preparer, re
 
 `bcfee.config_io` exports these settings and the confirmed column mappings (never data) to
 `exports/config/BCFee_config_<e>_<stamp>.json` (`format: bcfee-config`) and imports them.
+
+Display names: the app, the workbook and the PDF call the A4A program **Basic Analytics**
+and the A4B program **Fraud Risk Analytics** (`bcfee.reporting.PROGRAM_NAMES`); `a4a` / `a4b`
+stay as the catalog and API identifiers. Screen 9 is **MIS and Charts**.
 
 ## 5c. Desktop app (`python -m bcfee desktop [--workspace <dir>] [--port 8512] [--window]`)
 

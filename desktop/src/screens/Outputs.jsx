@@ -69,7 +69,7 @@ export default function Outputs({ go, engagement, runId, overview, refresh }) {
           {runId ? <p className="muted">For the run of {run?.created_at?.replace("T", " ")}. Files go to the engagement’s exports folder and are never overwritten.</p>
             : <p className="muted">No test run yet: run the tests first.</p>}
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
-            <li><b>Workbook:</b> how to use, summary (by type of analytics and by fee F1 to F9), <b>15 BC fee, portfolio and audit-risk charts</b>, the A4A and A4B sheets in your 15 columns (with sign-offs), exception register, LAN-wise exceptions, BC fee schedule, control totals, data profile, and review and sign-off. Every exception list is also saved in full as CSV files in a folder beside the workbook.</li>
+            <li><b>Workbook:</b> how to use, summary (by type of analytics and by fee F1 to F9), <b>MIS and Charts</b> (15 charts), the Basic Analytics and Fraud Risk Analytics sheets in your 15 columns (with sign-offs), exception register, LAN-wise exceptions, BC fee schedule, control totals, data profile, and review and sign-off, and the configuration used (settings and every test parameter). Every exception list is also saved in full as CSV files in a folder beside the workbook.</li>
             <li><b>PDF summary:</b> the fee recompute, results by type and the portfolio at the period end, for the file.</li>
           </ul>
           <div className="stack">

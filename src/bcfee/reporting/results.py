@@ -93,6 +93,15 @@ def load_run(e: Engagement | str | Path, run_id: str | None = None) -> RunData:
 _SEV = ("High", "Medium", "Low")
 
 
+#: What the app, the workbook and the PDF call each program (sheet A4A / A4B of the
+#: program workbooks, ``a4a`` / ``a4b`` in the catalog).
+PROGRAM_NAMES = {"A4A": "Basic Analytics", "A4B": "Fraud Risk Analytics"}
+
+
+def program_name(sheet: str | None) -> str:
+    return PROGRAM_NAMES.get(str(sheet or "").upper(), str(sheet or ""))
+
+
 def sample_size(exceptions: int | None) -> int | None:
     """The programs' sample rule: none for no exceptions, all of 1 to 25, 25 of 26 to 250,
     40 above 250."""
@@ -161,6 +170,7 @@ def check_table(run: RunData) -> list[dict[str, Any]]:
             {
                 "ref": ref,
                 "sheet": spec.sheet,
+                "program": program_name(spec.sheet),
                 "group": spec.group,
                 "group_code": raw.get("group_code", ref.split("-", 1)[0]),
                 "fee_tests": ", ".join(raw.get("fee_tests") or []),

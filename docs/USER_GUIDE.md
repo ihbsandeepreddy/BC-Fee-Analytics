@@ -2,8 +2,8 @@
 
 BC Fee Analytics audits the fees a bank pays its business correspondent (BC). You load the
 11 reports of the data request, the fee ledger and the Bank's control totals; it recomputes
-the BC fee under the fee grid (F1 to F9), runs the A4A analytics program (44 tests) and the
-A4B fraud program (34 tests), you review and dispose of the exceptions, and it writes the
+the BC fee under the fee grid (F1 to F9), runs the Basic Analytics program (44 tests) and
+the Fraud Risk Analytics program (34 tests), you review and dispose of the exceptions, and it writes the
 Excel working papers and a PDF summary.
 
 It is the same app as Lekhāparīkṣā Loans Analytics, with the BC fee programs. Everything
@@ -56,18 +56,20 @@ The left menu lists the steps in order; **Overview** shows which are done.
    column for each header (or ignore it) and save; the data is rebuilt.
 5. **Data readiness.** What was received, rejected rows, and missing required columns.
 6. **Find records.** Look up a LAN, customer, agent or any value across every loaded report.
-7. **Analytics settings.** The yellow cells of A4A / A4B: client, financial year,
+7. **Analytics settings.** The yellow cells of the Basic Analytics and Fraud Risk
+    Analytics sheets: client, financial year,
    **threshold** (propose 50% of performance materiality; the partner approves it), bank
    holidays, the engagement team and every test's parameters. **Export configuration**
    saves these settings and your confirmed column mappings to a small `.json` file (never
    client data); **Import configuration** applies it to another engagement.
-8. **Run tests.** Runs A4A and A4B with the saved settings (untick either to run only the
+8. **Run tests.** Runs Basic Analytics and Fraud Risk Analytics with the saved
+    settings (untick either to run only the
    other). A test whose report was not received shows *Not run, data not received*. Click a
    test for its analytical procedure and its exceptions.
 9. **Exceptions.** Filter by test, severity or status, open a loan's months and receipts,
    and record a disposition with your initials and a comment. Dispositions are kept in an
    append-only log.
-10. **BC fee and portfolio.** The fee recomputed from the grid against the fee booked, by
+10. **MIS and Charts.** The fee recomputed from the grid against the fee booked, by
     stream and month; the Standard AUM behind F1, F3 and F7; the DPD mix and 90+ DPD % behind
     the performance slabs; receipts over 90 DPD (F2) by collector; the complaint rate and
     the F9 clawback; and exceptions by type of analytics.
@@ -78,7 +80,8 @@ The left menu lists the steps in order; **Overview** shows which are done.
     results by type of analytics. **Audit trail** shows every run, export, settings change,
     disposition, sign-off and note; it is an append-only file in `<engagement>\review\`.
 12. **Outputs.** Export the analytics workbook, laid out as in Loans Analytics: How to use,
-    Summary, Charts, A4A, A4B, Exception register, LAN-wise exceptions, BC fee schedule,
+    Summary, MIS and Charts, Basic Analytics, Fraud Risk Analytics, Exception register,
+    LAN-wise exceptions, BC fee schedule,
     Control totals, Data profile, and Review and sign-off. Every exception list is also saved
     in full as CSV files in the `_csv` folder beside the workbook. Export the PDF summary too. Exports are kept in
     `<engagement>\exports\` and never overwritten.

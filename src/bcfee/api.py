@@ -506,7 +506,7 @@ class Service:
         return records(pf.readiness(self.eng(name)))
 
     def portfolio(self, name: str) -> dict[str, Any]:
-        """The BC fee and portfolio page: fee recomputed vs booked by stream and month, the
+        """The MIS and Charts page: fee recomputed vs booked by stream and month, the
         Standard AUM behind F1 / F3 / F7, DPD mix, 90+ % (performance slabs), receipts over
         90 DPD (F2), the complaint rate (F9 clawback) and the run's results by type."""
         from bcfee.reporting import portfolio as pf

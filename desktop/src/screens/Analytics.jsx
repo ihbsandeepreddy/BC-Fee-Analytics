@@ -38,7 +38,7 @@ export default function Analytics({ go, engagement, overview }) {
     return { months, aumBy, feeMonths, codes, feeSeries, diff, collBy, collMonths, npaBy };
   }, [d, fee]);
 
-  const title = "BC fee and portfolio";
+  const title = "MIS and Charts";
   if (!engagement) return <><Header eyebrow="Step 9" title={title} /><NeedEngagement go={go} /></>;
   if (!d) return <><Header eyebrow="Step 9" title={title} />{err ? <Msg tone="err">{err}</Msg> : <div className="grid3">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 120 }} />)}</div>}</>;
   if (!d.months.length) return <><Header eyebrow="Step 9" title={title} /><Card><b>No portfolio file loaded yet.</b><span className="muted">The fee recompute and the portfolio charts read report 1 (Portfolio file); the fee comparison also needs report 5 (GL fee bookings).</span><div><Btn onClick={() => go("load")}>Go to Load data</Btn></div></Card></>;
@@ -113,9 +113,9 @@ export default function Analytics({ go, engagement, overview }) {
       {tab === "risk" && (
         byType.length ? (
           <div className="grid2" key="risk">
-            <ChartCard title="Exceptions by type of analytics" sub="Latest run, A4A then A4B, in program order"><Columns labels={byType.map((g) => g.code)} series={[{ name: "Open", values: byType.map((g) => n(g.open) || 0), color: "#ff6fa8" }, { name: "Dispositioned", values: byType.map((g) => (n(g.exceptions) || 0) - (n(g.open) || 0)), color: "#b9b4cc" }]} stacked fmt={count} title="Exceptions by type" /><Legend items={[{ name: "Open", color: "#ff6fa8" }, { name: "Dispositioned", color: "#b9b4cc" }]} /><p className="muted small" style={{ margin: 0 }}>{byType.map((g) => `${g.code} ${g.type.replace(/^[A-Z0-9]+\.\s*/, "")}`).join(" · ")}</p></ChartCard>
+            <ChartCard title="Exceptions by type of analytics" sub="Latest run, Basic Analytics then Fraud Risk Analytics, in program order"><Columns labels={byType.map((g) => g.code)} series={[{ name: "Open", values: byType.map((g) => n(g.open) || 0), color: "#ff6fa8" }, { name: "Dispositioned", values: byType.map((g) => (n(g.exceptions) || 0) - (n(g.open) || 0)), color: "#b9b4cc" }]} stacked fmt={count} title="Exceptions by type" /><Legend items={[{ name: "Open", color: "#ff6fa8" }, { name: "Dispositioned", color: "#b9b4cc" }]} /><p className="muted small" style={{ margin: 0 }}>{byType.map((g) => `${g.code} ${g.type.replace(/^[A-Z0-9]+\.\s*/, "")}`).join(" · ")}</p></ChartCard>
             <ChartCard title="Amount at risk by type" sub="Sum of the exceptions' amounts at risk"><HBars rows={byType.filter((g) => n(g.amount_at_risk) > 0).map((g) => ({ label: `${g.code} ${g.type.replace(/^[A-Z0-9]+\.\s*/, "")}`, value: n(g.amount_at_risk) }))} fmt={inr} /></ChartCard>
-            <ChartCard title="Tests with exceptions by type" sub="Tests run and tests with at least one exception"><HBars rows={byType.map((g) => ({ label: `${g.sheet.toUpperCase()} ${g.code}`, value: n(g.with_exceptions) || 0, note: `${g.run} of ${g.tests} run · ${count(g.exceptions)} exceptions` }))} fmt={count} color="linear-gradient(90deg,#2ec4d6,#3d5afe)" /></ChartCard>
+            <ChartCard title="Tests with exceptions by type" sub="Tests run and tests with at least one exception"><HBars rows={byType.map((g) => ({ label: `${g.sheet.toUpperCase() === "A4A" ? "Basic" : "Fraud"} ${g.code}`, value: n(g.with_exceptions) || 0, note: `${g.run} of ${g.tests} run · ${count(g.exceptions)} exceptions` }))} fmt={count} color="linear-gradient(90deg,#2ec4d6,#3d5afe)" /></ChartCard>
           </div>
         ) : <Card><b>No exceptions to chart yet.</b><span className="muted">Run the tests to see where the risk sits.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
       )}

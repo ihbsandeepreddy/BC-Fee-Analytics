@@ -260,13 +260,13 @@ def write_summary_pdf(
              "Exceptions", "Open", "Amount at risk (Rs)", "Status"]]  # fmt: skip
     extra = []
     for i, t in enumerate(summary.by_type(run), start=1):
-        data.append([t["sheet"], P(t["type"]), t["tests"], t["run"], t["no_data"],
+        data.append([P(t["program"]), P(t["type"]), t["tests"], t["run"], t["no_data"],
                      t["with_exceptions"], inr(t["exceptions"]), inr(t["open"]),
                      inr(t["amount_at_risk"]), t["status"]])  # fmt: skip
         extra.append(("BACKGROUND", (9, i), (9, i),
                       colors.HexColor(_P if t["status"] == "Done" else _O)))  # fmt: skip
     story.append(P("Results by Type of Analytics", h2))
-    story.append(grid(data, [16 * mm, 92 * mm, 14 * mm, 12 * mm, 15 * mm, 17 * mm, 22 * mm,
+    story.append(grid(data, [30 * mm, 78 * mm, 14 * mm, 12 * mm, 15 * mm, 17 * mm, 22 * mm,
                              16 * mm, 36 * mm, 16 * mm], align_right=range(2, 9),
                       extra=extra))  # fmt: skip
 

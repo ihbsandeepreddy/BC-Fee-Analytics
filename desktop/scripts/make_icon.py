@@ -1,32 +1,40 @@
-"""Draw the app icon: "BC" in ink on a yellow tile with an ink outline and a hard offset
-shadow, as in the app's working-paper theme (the Loans Analytics icon's style, with its own
-letters so the two apps are told apart on the taskbar).
+"""Draw the app icon: the Devanagari letter "la" (ल) in ink on a yellow tile, as in Loans
+Analytics, with a small "BC" at the bottom-left corner of the letter so the two apps are told
+apart on the taskbar. Ink outline and hard offset shadow, as in the app's working-paper theme.
 
 Run with Pillow: python desktop/scripts/make_icon.py. Writes desktop/public/bcfee.png (512 px,
 also the page's favicon), desktop/public/bcfee.ico (16-256 px; the window and shortcut icon).
 """
 
+import os
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 YELLOW, INK = (255, 201, 60), (27, 21, 48)  # the theme's yellow and ink
 OUT = Path(__file__).resolve().parents[1] / "public"
-TEXT = "BC"
-FONTS = [
+DEVANAGARI = [
+    os.environ.get("BCFEE_ICON_FONT", ""),
+    r"C:\Windows\Fonts\Nirmala.ttc",
+    r"C:\Windows\Fonts\NirmalaB.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+]
+LATIN = [
     r"C:\Windows\Fonts\segoeuib.ttf",
     r"C:\Windows\Fonts\arialbd.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 
 
-def font(size: int) -> ImageFont.FreeTypeFont:
-    for f in FONTS:
-        try:
-            return ImageFont.truetype(f, size)
+def font(paths: list[str], size: int) -> ImageFont.FreeTypeFont:
+    for f in paths:
+        if not f:
+            continue
+        try:  # Nirmala.ttc: face 1 is Nirmala UI Bold on recent Windows
+            return ImageFont.truetype(f, size, index=1 if f.endswith(".ttc") else 0)
         except OSError:
             continue
-    raise SystemExit("No bold font found (Segoe UI Bold, Arial Bold or DejaVu Sans Bold).")
+    raise SystemExit(f"No font found among {[p for p in paths if p]}.")
 
 
 def draw(size: int) -> Image.Image:
@@ -42,11 +50,18 @@ def draw(size: int) -> Image.Image:
         (tile[0] + off, tile[1] + off, tile[2] + off, tile[3] + off), radius=r, fill=INK
     )
     d.rounded_rectangle(tile, radius=r, fill=YELLOW, outline=INK, width=line)
-    f = font(round(big * 0.40))
-    box = d.textbbox((0, 0), TEXT, font=f)
+    f = font(DEVANAGARI, round(big * 0.52))
+    box = d.textbbox((0, 0), "ल", font=f)
     w, h = box[2] - box[0], box[3] - box[1]
-    cx, cy = (tile[0] + tile[2]) / 2, (tile[1] + tile[3]) / 2
-    d.text((cx - w / 2 - box[0], cy - h / 2 - box[1]), TEXT, font=f, fill=INK)
+    cx, cy = (tile[0] + tile[2]) / 2 + big * 0.09, (tile[1] + tile[3]) / 2 - big * 0.04
+    x, y = cx - w / 2 - box[0], cy - h / 2 - box[1]
+    d.text((x, y), "ल", font=f, fill=INK)
+    # "BC" at the bottom-left corner of the letter
+    g = font(LATIN, round(big * 0.15))
+    b = d.textbbox((0, 0), "BC", font=g)
+    bw, bh = b[2] - b[0], b[3] - b[1]
+    left, bottom = cx - w / 2, cy + h / 2
+    d.text((left - bw - big * 0.01 - b[0], bottom - bh * 0.35 - b[1]), "BC", font=g, fill=INK)
     return im.resize((size, size), Image.LANCZOS)
 
 

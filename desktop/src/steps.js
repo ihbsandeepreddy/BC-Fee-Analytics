@@ -7,7 +7,7 @@ export const STEPS = [
   { id: "settings", label: "Analytics settings" },
   { id: "run", label: "Run tests" },
   { id: "exceptions", label: "Exceptions" },
-  { id: "analytics", label: "BC fee and portfolio" },
+  { id: "analytics", label: "MIS and Charts" },
   { id: "review", label: "Review and sign-off" },
   { id: "outputs", label: "Outputs" },
 ];

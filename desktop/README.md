@@ -2,7 +2,7 @@
 
 The BC fee audit in the Loans Analytics desktop design: Overview plus the eleven steps
 (Start, Load data, Column mapping, Data readiness, Find records, Analytics settings, Run
-tests, Exceptions, BC fee and portfolio, Review and sign-off, Outputs) and two tools (SQL
+tests, Exceptions, MIS and Charts, Review and sign-off, Outputs) and two tools (SQL
 workbench, System monitor). Every screen shows the engagement's real data from the local Python engine
 (`python -m bcfee desktop`, module `bcfee.api`); nothing leaves the computer.
 
