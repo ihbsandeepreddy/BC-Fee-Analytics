@@ -136,6 +136,34 @@ def _received(con: duckdb.DuckDBPyConnection) -> set[str]:
     return {r[0] for r in rows}
 
 
+def received_columns(e: Engagement) -> dict[str, set[str]]:
+    """Per report, the standard columns that at least one current load supplied."""
+    from bcfee.intake.mapping import loaded_columns
+    from bcfee.storage import Manifest
+
+    out: dict[str, set[str]] = {}
+    for r in Manifest.read(e).current_loads():
+        if r.status == "silver":
+            out.setdefault(r.report, set()).update(loaded_columns(r.mapping))
+    return out
+
+
+def missing_columns(spec: CheckSpec, d: Dictionary, got: dict[str, set[str]]) -> list[str]:
+    """The program's "Columns Used" that no loaded file supplied (``report: column``). The
+    check still runs (those columns are blank); the run note names them."""
+    out: list[str] = []
+    cols_used = spec.raw.get("columns") if isinstance(spec.raw.get("columns"), dict) else {}
+    for name, cols in cols_used.items():
+        try:
+            rep = d.report(name)
+        except KeyError:
+            continue
+        known = {c.name for c in rep.columns}
+        have = got.get(rep.slug, set())
+        out += [f"{rep.name}: {c}" for c in cols or [] if c in known and c not in have]
+    return out
+
+
 def required_reports(spec: CheckSpec, impl: Implementation | None, d: Dictionary) -> list[str]:
     """Report slugs a check needs. ``-- requires:`` wins; else the spec's reports."""
     if impl is not None and impl.requires is not None:
@@ -479,6 +507,7 @@ def run_checks(
         con.register("v_run_exceptions", EXCEPTIONS_SCHEMA.empty_table())
         ctx = _context(con, e, period_start, period_end)
         received = _received(con)
+        got_cols = received_columns(e)
         results: dict[str, CheckResult] = {}
         ctx.results = results
         order = plan(specs)
@@ -516,6 +545,13 @@ def run_checks(
                 continue
             src = need[0] if need else None
             results[ref] = run_check(ctx, spec, impl, run_id, src, (params or {}).get(ref))
+            gaps = missing_columns(spec, d, got_cols)
+            if gaps:
+                # Run on what was received; say which columns were blank, so the team knows
+                # the result may be incomplete.
+                note = "Columns not received (treated as blank): " + "; ".join(gaps)
+                r = results[ref]
+                r.message = f"{r.message}. {note}" if r.message else note
             if results[ref].exception_count:
                 _share_exceptions(con, results)
         out = None

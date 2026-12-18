@@ -175,21 +175,26 @@ def cast_sql(
     phys = physical_type(dt, column_name)
 
     if dt is DataType.TEXT:
-        return f"nfc_normalize({v})"
+        # Control characters from system exports become spaces.
+        return f"nfc_normalize(regexp_replace({v}, '[\\x00-\\x1F\\x7F]+', ' ', 'g'))"
     if dt is DataType.CODE:
-        return f"upper(regexp_replace({v}, '\\s+', ' ', 'g'))"
+        # A code saved by Excel as a number comes back as '12345.0': drop the '.0'.
+        u = f"upper(regexp_replace({v}, '\\s+', ' ', 'g'))"
+        return f"regexp_replace({u}, '^([0-9]+)\\.0+$', '\\1')"
     if dt is DataType.FLAG:
         u = f"upper({v})"
         return (
-            f"(CASE WHEN {u} IN ('Y','YES','1','TRUE','T') THEN TRUE "
-            f"WHEN {u} IN ('N','NO','0','FALSE','F') THEN FALSE END)"
+            f"(CASE WHEN {u} IN ('Y','YES','1','1.0','TRUE','T','ON') THEN TRUE "
+            f"WHEN {u} IN ('N','NO','0','0.0','FALSE','F','OFF') THEN FALSE END)"
         )
     if dt is DataType.AMOUNT:
         s0 = f"upper(regexp_replace({v}, '\\s+', '', 'g'))"
         s1 = f"regexp_replace({s0}, '(CR|DR)\\.?$', '')"  # credit/debit marker
         s2 = f"regexp_replace({s1}, '^\\((.*)\\)$', '\\1')"  # accounting brackets
         s3 = f"regexp_replace({s2}, '^(RS\\.?|INR|₹)', '')"
-        num = f"replace({s3}, ',', '')"
+        s4 = f"regexp_replace({s3}, '/-$', '')"  # '1,000/-'
+        # A trailing minus ('1,234.00-', some core-banking exports) is a negative.
+        num = f"regexp_replace(replace({s4}, ',', ''), '^([0-9.]+)-$', '-\\1')"
         val = (
             f"COALESCE(TRY_CAST({num} AS DECIMAL(18,2)), "
             f"TRY_CAST(TRY_CAST({num} AS DOUBLE) AS DECIMAL(18,2)))"
@@ -201,7 +206,7 @@ def cast_sql(
         num = f"replace(replace(regexp_replace({v}, '\\s+', '', 'g'), '%', ''), ',', '')"
         return f"TRY_CAST({num} AS DECIMAL(9,4))"
     if dt is DataType.INTEGER:
-        num = f"replace({v}, ',', '')"
+        num = f"replace(regexp_replace({v}, '\\s+', '', 'g'), ',', '')"
         whole = f"regexp_replace({num}, '\\.0*$', '')"
         return (
             f"(CASE WHEN regexp_full_match({num}, '[+-]?[0-9]+(\\.0*)?') "

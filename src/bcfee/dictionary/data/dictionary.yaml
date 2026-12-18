@@ -3,7 +3,7 @@
 #   bcfee dictionary build --workbook <A4A.xlsx> --fraud <A4B.xlsx>
 # Do not edit by hand: change the workbook (or the data files) and rebuild.
 # physical_type is derived (see bcfee.types) and ignored on load.
-source: BFIL BC Fee Analytics Program - A4A.xlsx + BFIL BC Fee Fraud Analytics - A4B.xlsx
+source: a4a.xlsx + a4b.xlsx
 reports:
 - name: Portfolio file
   number: '1'
@@ -31,6 +31,16 @@ reports:
     - As On
     - Report Date
     - Month
+    - Reporting Month
+    - Month End Dt
+    - As Of Date
+    - Data Date
+    - Run Date
+    - Cut Off Date
+    - Business Date
+    - Period
+    - MIS Month
+    - Report Month End
     procedure_refs:
     - ATC-01
     - ATC-02
@@ -85,6 +95,21 @@ reports:
     - Loan Number
     - Loan ID
     - Account No
+    - LAN No
+    - Loan A/c No
+    - Loan Ac No
+    - Loan Acct No
+    - Loan Acc No
+    - Account Number
+    - A/c No
+    - Ac No
+    - Acct No
+    - Loan Code
+    - Agreement No
+    - Agreement Number
+    - Contract No
+    - Loan Ref No
+    - Facility ID
     procedure_refs:
     - ATC-01
     - ATC-02
@@ -139,6 +164,19 @@ reports:
     - Client ID
     - Member ID
     - CIF
+    - Customer Code
+    - Cust No
+    - CustID
+    - Client Code
+    - Member No
+    - Member Code
+    - Borrower ID
+    - Borrower Code
+    - CIF No
+    - CIF ID
+    - UCIC
+    - UCIC No
+    - URN
     procedure_refs:
     - CRC-01
     - DBR-01
@@ -160,6 +198,12 @@ reports:
     - Branch ID
     - Br Code
     - Sol ID
+    - Branch No
+    - Br ID
+    - Br No
+    - SOL
+    - Branch Cd
+    - Unit Code
     procedure_refs:
     - COL-02
     - DBR-01
@@ -186,6 +230,9 @@ reports:
     - BRANCH_NAME
     - Branch
     - Branch Name
+    - Br Name
+    - Branch Location
+    - Unit Name
     procedure_refs:
     - DBR-05
     description: Branch name
@@ -200,6 +247,9 @@ reports:
     - STATE
     - State Name
     - Branch State
+    - State Code
+    - Region State
+    - Branch State Name
     procedure_refs:
     - COL-03
     - DBR-05
@@ -226,6 +276,15 @@ reports:
     - Product Code
     - Scheme
     - Loan Product
+    - Product Name
+    - Product Type Code
+    - Loan Type
+    - Scheme Code
+    - Scheme Name Loan
+    - Loan Scheme
+    - Prod Code
+    - Product Category
+    - Portfolio Type
     procedure_refs:
     - ATC-01
     - ATC-09
@@ -251,6 +310,15 @@ reports:
     - Date of Disbursement
     - Disb Date
     - Loan Date
+    - Disbursement Dt
+    - Disb Dt
+    - Date of Disbursal
+    - Loan Disbursement Date
+    - Disbursed On
+    - Disbursal Dt
+    - Value Date
+    - Loan Start Date
+    - Booking Date
     procedure_refs:
     - FBF-06
     description: Date the loan was disbursed
@@ -267,6 +335,16 @@ reports:
     - Disbursal Amount
     - Loan Amount
     - Sanction Amount
+    - Disbursement Amt
+    - Disb Amount
+    - Disb Amt
+    - Loan Amt
+    - Amount Disbursed
+    - Disbursed Amt
+    - Sanctioned Amount
+    - Principal Amount
+    - Loan Size
+    - Ticket Size
     procedure_refs:
     - FBF-06
     description: Amount disbursed
@@ -283,6 +361,20 @@ reports:
     - Principal Outstanding
     - Closing Principal
     - Outstanding Principal
+    - Closing POS
+    - Principal O/S
+    - Principal OS
+    - Principal Outstanding Amount
+    - O/S Principal
+    - OS Principal
+    - Outstanding Principal Amount
+    - Loan Outstanding
+    - Outstanding Balance
+    - Principal Balance
+    - Closing Balance
+    - Portfolio Outstanding
+    - GLP
+    - POS Amount
     procedure_refs:
     - ATC-01
     - ATC-02
@@ -323,6 +415,15 @@ reports:
     - Days Past Due
     - Overdue Days
     - DPD Days
+    - DPD Count
+    - No of Days Overdue
+    - Overdue Days Count
+    - Days Overdue
+    - Days in Arrears
+    - Arrear Days
+    - Past Due Days
+    - Current DPD
+    - DPD Current
     procedure_refs:
     - ATC-01
     - ATC-02
@@ -361,6 +462,14 @@ reports:
     - Asset Classification
     - Asset Category
     - NPA Status
+    - Asset Classification Status
+    - Asset Class Code
+    - NPA Classification
+    - Loan Classification
+    - IRAC Status
+    - Asset Quality
+    - Stage
+    - ECL Stage
     procedure_refs:
     - DCI-03
     - FSB-03
@@ -379,6 +488,12 @@ reports:
     - Written Off
     - Write Off
     - WO Flag
+    - Write Off Status
+    - Written Off Flag
+    - WO
+    - Is Written Off
+    - Write-off Flag
+    - Technical Write Off
     procedure_refs:
     - ATC-01
     - RFR-03
@@ -407,6 +522,16 @@ reports:
     - As On
     - Report Date
     - Month
+    - Reporting Month
+    - Month End Dt
+    - As Of Date
+    - Data Date
+    - Run Date
+    - Cut Off Date
+    - Business Date
+    - Period
+    - MIS Month
+    - Report Month End
     procedure_refs:
     - ATC-11
     - CTT-04
@@ -427,6 +552,19 @@ reports:
     - Client ID
     - Member ID
     - CIF
+    - Customer Code
+    - Cust No
+    - CustID
+    - Client Code
+    - Member No
+    - Member Code
+    - Borrower ID
+    - Borrower Code
+    - CIF No
+    - CIF ID
+    - UCIC
+    - UCIC No
+    - URN
     procedure_refs:
     - ATC-11
     - CRC-01
@@ -455,6 +593,12 @@ reports:
     - Borrower Name
     - Member Name
     - Client Name
+    - Customer Name
+    - Applicant Name
+    - Borrower
+    - Member
+    - Name of Borrower
+    - Name of Customer
     procedure_refs: []
     description: Name as per KYC
   - name: kyc_type
@@ -469,6 +613,10 @@ reports:
     - KYC Document
     - ID Proof Type
     - KYC Doc Type
+    - KYC Proof
+    - OVD Type
+    - Identity Proof
+    - POI Type
     procedure_refs: []
     description: Type of KYC document
   - name: kyc_number_masked
@@ -484,6 +632,12 @@ reports:
     - KYC No
     - ID Proof Number
     - Aadhaar Masked
+    - KYC ID
+    - OVD Number
+    - Identity Number
+    - POI Number
+    - Masked Aadhaar
+    - Aadhaar No
     procedure_refs:
     - DBR-01
     - FBF-01
@@ -501,6 +655,13 @@ reports:
     - Mobile No
     - Mobile Number
     - Phone
+    - Mobile No.
+    - Contact No
+    - Contact Number
+    - Phone No
+    - Phone Number
+    - Cell No
+    - Registered Mobile
     procedure_refs:
     - DBR-01
     - FBF-01
@@ -520,6 +681,12 @@ reports:
     - Customer Bank Account
     - Bank Account No
     - Beneficiary Account
+    - Beneficiary Account No
+    - Disbursement Account
+    - Customer Account No
+    - SB Account No
+    - Savings Account No
+    - Payout Account
     procedure_refs:
     - DBR-01
     - FBF-01
@@ -540,6 +707,12 @@ reports:
     - Branch ID
     - Br Code
     - Sol ID
+    - Branch No
+    - Br ID
+    - Br No
+    - SOL
+    - Branch Cd
+    - Unit Code
     procedure_refs:
     - FEF-03
     description: Branch code
@@ -555,6 +728,11 @@ reports:
     - Customer Created On
     - Creation Date
     - Onboarding Date
+    - CIF Creation Date
+    - Customer Since
+    - Member Since
+    - Enrolment Date Customer
+    - Registration Date
     procedure_refs:
     - DTL-01
     - FBF-01
@@ -576,6 +754,9 @@ reports:
     - CUSTOMER_STATUS
     - Customer Status Code
     - Member Status
+    - Status of Customer
+    - Client Status
+    - Borrower Status
     procedure_refs:
     - ATC-11
     - RFR-04
@@ -592,6 +773,9 @@ reports:
     - Household
     - Family ID
     - HH ID
+    - House Hold ID
+    - Household No
+    - Family No
     procedure_refs:
     - DBR-01
     - FBF-01
@@ -625,6 +809,21 @@ reports:
     - Loan Number
     - Loan ID
     - Account No
+    - LAN No
+    - Loan A/c No
+    - Loan Ac No
+    - Loan Acct No
+    - Loan Acc No
+    - Account Number
+    - A/c No
+    - Ac No
+    - Acct No
+    - Loan Code
+    - Agreement No
+    - Agreement Number
+    - Contract No
+    - Loan Ref No
+    - Facility ID
     procedure_refs:
     - ATC-02
     - ATC-04
@@ -667,6 +866,19 @@ reports:
     - Client ID
     - Member ID
     - CIF
+    - Customer Code
+    - Cust No
+    - CustID
+    - Client Code
+    - Member No
+    - Member Code
+    - Borrower ID
+    - Borrower Code
+    - CIF No
+    - CIF ID
+    - UCIC
+    - UCIC No
+    - URN
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -693,6 +905,12 @@ reports:
     - Branch ID
     - Br Code
     - Sol ID
+    - Branch No
+    - Br ID
+    - Br No
+    - SOL
+    - Branch Cd
+    - Unit Code
     procedure_refs:
     - DBR-02
     - DBR-03
@@ -718,6 +936,15 @@ reports:
     - Product Code
     - Scheme
     - Loan Product
+    - Product Name
+    - Product Type Code
+    - Loan Type
+    - Scheme Code
+    - Scheme Name Loan
+    - Loan Scheme
+    - Prod Code
+    - Product Category
+    - Portfolio Type
     procedure_refs:
     - ATC-04
     - ATC-09
@@ -737,6 +964,15 @@ reports:
     - Date of Disbursement
     - Disb Date
     - Loan Date
+    - Disbursement Dt
+    - Disb Dt
+    - Date of Disbursal
+    - Loan Disbursement Date
+    - Disbursed On
+    - Disbursal Dt
+    - Value Date
+    - Loan Start Date
+    - Booking Date
     procedure_refs:
     - ATC-02
     - ATC-09
@@ -775,6 +1011,16 @@ reports:
     - Disbursal Amount
     - Loan Amount
     - Sanction Amount
+    - Disbursement Amt
+    - Disb Amount
+    - Disb Amt
+    - Loan Amt
+    - Amount Disbursed
+    - Disbursed Amt
+    - Sanctioned Amount
+    - Principal Amount
+    - Loan Size
+    - Ticket Size
     procedure_refs:
     - ATC-02
     - ATC-04
@@ -812,6 +1058,10 @@ reports:
     - Mode of Disbursement
     - Payout Mode
     - Disbursal Mode
+    - Disbursement Channel
+    - Mode of Payment Disbursal
+    - Payment Mode Disbursal
+    - Payout Channel
     procedure_refs:
     - DBR-02
     - FBF-01
@@ -832,6 +1082,12 @@ reports:
     - Old Loan No
     - Parent LAN
     - Renewed From
+    - Old LAN
+    - Previous Loan No
+    - Previous Loan Account
+    - Parent Loan No
+    - Top Up of LAN
+    - Original LAN
     procedure_refs:
     - FBF-03
     - FSB-01
@@ -859,6 +1115,12 @@ reports:
     - Receipt No
     - Receipt Number
     - Receipt ID No
+    - Receipt Ref
+    - Receipt Ref No
+    - Collection ID
+    - Collection Ref
+    - Transaction Ref No
+    - Payment ID
     procedure_refs:
     - ATC-03
     - COL-01
@@ -892,6 +1154,21 @@ reports:
     - Loan Number
     - Loan ID
     - Account No
+    - LAN No
+    - Loan A/c No
+    - Loan Ac No
+    - Loan Acct No
+    - Loan Acc No
+    - Account Number
+    - A/c No
+    - Ac No
+    - Acct No
+    - Loan Code
+    - Agreement No
+    - Agreement Number
+    - Contract No
+    - Loan Ref No
+    - Facility ID
     procedure_refs:
     - ATC-03
     - COL-01
@@ -939,6 +1216,12 @@ reports:
     - Branch ID
     - Br Code
     - Sol ID
+    - Branch No
+    - Br ID
+    - Br No
+    - SOL
+    - Branch Cd
+    - Unit Code
     procedure_refs:
     - COL-02
     - COL-03
@@ -963,6 +1246,13 @@ reports:
     - Collection Date
     - Payment Date
     - Date of Receipt
+    - Collection Dt
+    - Receipt Dt
+    - Payment Dt
+    - Paid On
+    - Repayment Date
+    - Value Date Receipt
+    - Instalment Paid Date
     procedure_refs:
     - ATC-03
     - COL-01
@@ -1009,6 +1299,14 @@ reports:
     - Collected Amount
     - Receipt Amount
     - Total Collection
+    - Collection Amt
+    - Receipt Amt
+    - Amount Received
+    - Total Amount Paid
+    - Repayment Amount
+    - EMI Paid
+    - Instalment Amount Paid
+    - Amount Paid
     procedure_refs:
     - ATC-03
     - COL-02
@@ -1049,6 +1347,11 @@ reports:
     - Principal Received
     - Principal Paid
     - Principal Component
+    - Principal Collected Amount
+    - Principal Recovered
+    - Principal Repaid
+    - Prin Collected
+    - Principal Amt Collected
     procedure_refs:
     - FSB-07
     - INT-01
@@ -1067,6 +1370,11 @@ reports:
     - Interest Received
     - Interest Paid
     - Interest Component
+    - Interest Collected Amount
+    - Interest Recovered
+    - Int Collected
+    - Interest Amt Collected
+    - Interest Received Amount
     procedure_refs:
     - FSB-07
     - INT-01
@@ -1084,6 +1392,11 @@ reports:
     - DPD at Month Start
     - Opening DPD
     - DPD Start of Month
+    - Opening DPD Days
+    - BOM DPD
+    - DPD as on Month Start
+    - DPD at Start of Month
+    - Beginning DPD
     procedure_refs:
     - ATC-03
     - COL-01
@@ -1111,6 +1424,11 @@ reports:
     - Bucket
     - Ageing Bucket
     - DPD Ageing
+    - DPD Bucket
+    - Bucket Name
+    - Delinquency Bucket
+    - Overdue Bucket
+    - Ageing
     procedure_refs:
     - ATC-03
     - COL-01
@@ -1130,6 +1448,12 @@ reports:
     - Written Off
     - Write Off
     - WO Flag
+    - Write Off Status
+    - Written Off Flag
+    - WO
+    - Is Written Off
+    - Write-off Flag
+    - Technical Write Off
     procedure_refs:
     - COL-04
     - FEF-07
@@ -1152,6 +1476,11 @@ reports:
     - Payment Mode
     - Receipt Mode
     - Mode of Collection
+    - Payment Channel
+    - Collection Channel
+    - Mode of Payment
+    - Repayment Mode
+    - Channel
     procedure_refs:
     - COL-03
     - FBF-01
@@ -1177,6 +1506,10 @@ reports:
     - Collector Type
     - Collection Agency Type
     - Collected By Agency
+    - Collected Through
+    - Collection By
+    - Collecting Agency
+    - Agency
     procedure_refs:
     - ATC-03
     - DCI-03
@@ -1194,6 +1527,10 @@ reports:
     - Reversed
     - Reversal
     - Is Reversed
+    - Reversal Flag
+    - Is Reversal
+    - Bounce Flag
+    - Reversed Flag
     procedure_refs:
     - ATC-03
     - COL-03
@@ -1230,6 +1567,21 @@ reports:
     - Loan Number
     - Loan ID
     - Account No
+    - LAN No
+    - Loan A/c No
+    - Loan Ac No
+    - Loan Acct No
+    - Loan Acc No
+    - Account Number
+    - A/c No
+    - Ac No
+    - Acct No
+    - Loan Code
+    - Agreement No
+    - Agreement Number
+    - Contract No
+    - Loan Ref No
+    - Facility ID
     procedure_refs:
     - COL-04
     - DBR-06
@@ -1260,6 +1612,9 @@ reports:
     - Event
     - Action
     - Movement Type
+    - Event Type
+    - Transaction Event
+    - Loan Event
     procedure_refs:
     - COL-04
     - FEF-07
@@ -1282,6 +1637,10 @@ reports:
     - Date of Event
     - Action Date
     - Effective Date
+    - Event Dt
+    - Date of Action
+    - Write Off Date
+    - Restructure Date
     procedure_refs:
     - COL-04
     - DTL-01
@@ -1303,6 +1662,10 @@ reports:
     - Amount Written Off
     - Event Value
     - Write Off Amount
+    - Event Amt
+    - Amount of Event
+    - WO Amount
+    - Restructured Amount
     procedure_refs:
     - COL-04
     - FEF-07
@@ -1322,6 +1685,8 @@ reports:
     - DPD_BEFORE_EVENT
     - DPD Before
     - DPD at Event
+    - DPD Prior to Event
+    - DPD on Event Date
     procedure_refs:
     - FSB-05
     - FSB-06
@@ -1339,6 +1704,11 @@ reports:
     - Approved By
     - Approver
     - Approver Employee ID
+    - Approved By ID
+    - Authoriser
+    - Authorised By
+    - Checker ID
+    - Approver Code
     procedure_refs:
     - COL-04
     - DBR-06
@@ -1372,6 +1742,21 @@ reports:
     - Loan Number
     - Loan ID
     - Account No
+    - LAN No
+    - Loan A/c No
+    - Loan Ac No
+    - Loan Acct No
+    - Loan Acc No
+    - Account Number
+    - A/c No
+    - Ac No
+    - Acct No
+    - Loan Code
+    - Agreement No
+    - Agreement Number
+    - Contract No
+    - Loan Ref No
+    - Facility ID
     procedure_refs:
     - ATC-04
     - CRC-01
@@ -1394,6 +1779,11 @@ reports:
     - Charge
     - Fee Type
     - Charge Name
+    - Charge Code
+    - Fee Name
+    - Fee Code Charge
+    - Charge Description
+    - Charge Head
     procedure_refs:
     - ATC-04
     - CRC-02
@@ -1412,6 +1802,10 @@ reports:
     - CHARGE_DATE
     - Charge Levied On
     - Fee Date
+    - Charge Dt
+    - Levy Date
+    - Charged On
+    - Fee Levied On
     procedure_refs:
     - ATC-04
     - CTT-03
@@ -1430,6 +1824,11 @@ reports:
     - Charge Value
     - Fee Amount Charged
     - Processing Fee
+    - Charge Amt
+    - LPF Amount
+    - Processing Fee Amount
+    - Charges Collected
+    - Fee Collected Amount
     procedure_refs:
     - ATC-04
     - DCI-01
@@ -1447,6 +1846,11 @@ reports:
     - GST_AMOUNT
     - GST
     - Tax Amount
+    - GST Amt
+    - IGST
+    - CGST SGST
+    - Service Tax
+    - Tax
     procedure_refs:
     - ATC-04
     description: GST on the charge
@@ -1461,6 +1865,9 @@ reports:
     - WAIVER_AMOUNT
     - Waiver
     - Amount Waived
+    - Waiver Amt
+    - Waived Amount
+    - Fee Waived
     procedure_refs:
     - ATC-04
     - FBF-11
@@ -1477,6 +1884,9 @@ reports:
     - REFUND_AMOUNT
     - Refund
     - Amount Refunded
+    - Refund Amt
+    - Refunded Amount
+    - Fee Refunded
     procedure_refs:
     - ATC-04
     - FBF-11
@@ -1505,6 +1915,9 @@ reports:
     - Deposit Account
     - Deposit Account No
     - Account Number Masked
+    - CASA Account No
+    - Savings Account Number
+    - Deposit Account Number
     procedure_refs:
     - ATC-05
     - CTT-03
@@ -1531,6 +1944,19 @@ reports:
     - Client ID
     - Member ID
     - CIF
+    - Customer Code
+    - Cust No
+    - CustID
+    - Client Code
+    - Member No
+    - Member Code
+    - Borrower ID
+    - Borrower Code
+    - CIF No
+    - CIF ID
+    - UCIC
+    - UCIC No
+    - URN
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -1550,6 +1976,12 @@ reports:
     - Branch ID
     - Br Code
     - Sol ID
+    - Branch No
+    - Br ID
+    - Br No
+    - SOL
+    - Branch Cd
+    - Unit Code
     procedure_refs: []
     description: Branch code
   - name: account_type
@@ -1568,6 +2000,10 @@ reports:
     - ACCOUNT_TYPE
     - Deposit Type
     - Liability Product
+    - Account Product
+    - Deposit Product
+    - CASA Type
+    - Scheme Type Deposit
     procedure_refs:
     - ATC-05
     - DBR-03
@@ -1586,6 +2022,10 @@ reports:
     - Account Open Date
     - Opening Date
     - Date of Opening
+    - Account Opening Dt
+    - A/c Open Date
+    - Ac Open Date
+    - Opened On
     procedure_refs:
     - ATC-05
     - CTT-03
@@ -1606,6 +2046,9 @@ reports:
     - Initial Deposit
     - First Deposit
     - FD Amount
+    - Opening Balance Deposit
+    - Initial Funding
+    - Initial Deposit Amount
     procedure_refs:
     - ATC-05
     - FBF-08
@@ -1622,6 +2065,9 @@ reports:
     - ACCOUNT_CLOSURE_DATE
     - Account Closed On
     - Closure Date
+    - A/c Closed Date
+    - Closed Date
+    - Date of Closure
     procedure_refs:
     - ATC-05
     - DBR-03
@@ -1640,6 +2086,9 @@ reports:
     - RENEWAL_FLAG
     - Renewal
     - Is Renewal
+    - Renewed
+    - Renewal Flag
+    - Is Renewed
     procedure_refs:
     - ATC-05
     description: Renewal of an earlier record?
@@ -1656,6 +2105,16 @@ reports:
     - Agent Code
     - CSP ID
     - Employee Code
+    - Agent ID
+    - BC Agent ID
+    - BC Agent Code
+    - CSP Code
+    - Field Officer ID
+    - Loan Officer ID
+    - LO ID
+    - FO ID
+    - Sangam Manager ID
+    - Relationship Officer
     procedure_refs:
     - DBR-06
     - FBF-08
@@ -1684,6 +2143,11 @@ reports:
     - Txn ID
     - Transaction No
     - Txn Ref
+    - Txn No
+    - Txn Ref No
+    - RRN
+    - Transaction Reference
+    - STAN
     procedure_refs:
     - ATC-06
     - ATC-07
@@ -1709,6 +2173,9 @@ reports:
     - Deposit Account
     - Deposit Account No
     - Account Number Masked
+    - CASA Account No
+    - Savings Account Number
+    - Deposit Account Number
     procedure_refs:
     - ATC-07
     - DCI-02
@@ -1728,6 +2195,9 @@ reports:
     - TRANSACTION_DATE
     - Txn Date
     - Date of Transaction
+    - Txn Dt
+    - Transaction Dt
+    - Tran Date
     procedure_refs:
     - ATC-06
     - ATC-07
@@ -1750,6 +2220,9 @@ reports:
     - TRANSACTION_TIME
     - Txn Time
     - Time
+    - Txn Timestamp
+    - Time of Transaction
+    - Tran Time
     procedure_refs:
     - DTL-02
     - FBF-09
@@ -1769,6 +2242,11 @@ reports:
     - TRANSACTION_TYPE
     - Txn Type
     - Debit Credit
+    - Tran Type
+    - Dr Cr
+    - Dr/Cr
+    - Txn Nature
+    - Service Type
     procedure_refs:
     - ATC-06
     - ATC-07
@@ -1788,6 +2266,9 @@ reports:
     - TRANSACTION_AMOUNT
     - Txn Amount
     - Amount
+    - Txn Amt
+    - Tran Amount
+    - Transaction Amt
     procedure_refs:
     - ATC-06
     - ATC-07
@@ -1812,6 +2293,9 @@ reports:
     - TRANSACTION_STATUS
     - Txn Status
     - Status
+    - Tran Status
+    - Response Status
+    - Txn Result
     procedure_refs:
     - ATC-06
     - DCI-03
@@ -1832,6 +2316,16 @@ reports:
     - Agent Code
     - CSP ID
     - Employee Code
+    - Agent ID
+    - BC Agent ID
+    - BC Agent Code
+    - CSP Code
+    - Field Officer ID
+    - Loan Officer ID
+    - LO ID
+    - FO ID
+    - Sangam Manager ID
+    - Relationship Officer
     procedure_refs:
     - ATC-07
     - DBR-06
@@ -1863,6 +2357,10 @@ reports:
     - Policy No
     - Policy ID
     - Certificate No
+    - Policy Ref
+    - COI No
+    - Certificate of Insurance
+    - Master Policy No
     procedure_refs:
     - ATC-08
     - CTT-03
@@ -1886,6 +2384,21 @@ reports:
     - Loan Number
     - Loan ID
     - Account No
+    - LAN No
+    - Loan A/c No
+    - Loan Ac No
+    - Loan Acct No
+    - Loan Acc No
+    - Account Number
+    - A/c No
+    - Ac No
+    - Acct No
+    - Loan Code
+    - Agreement No
+    - Agreement Number
+    - Contract No
+    - Loan Ref No
+    - Facility ID
     procedure_refs:
     - ATC-08
     - CRC-01
@@ -1908,6 +2421,19 @@ reports:
     - Client ID
     - Member ID
     - CIF
+    - Customer Code
+    - Cust No
+    - CustID
+    - Client Code
+    - Member No
+    - Member Code
+    - Borrower ID
+    - Borrower Code
+    - CIF No
+    - CIF ID
+    - UCIC
+    - UCIC No
+    - URN
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -1928,6 +2454,11 @@ reports:
     - Policy Type
     - Insurance Product
     - Cover Type
+    - Insurance Type
+    - Product Insurance
+    - Plan Name
+    - Insurance Plan
+    - Cover Name
     procedure_refs:
     - ATC-08
     - DCI-03
@@ -1944,6 +2475,11 @@ reports:
     - Policy Date
     - Issue Date
     - Policy Issue Date
+    - Policy Start Date
+    - Risk Start Date
+    - Insurance Start Date
+    - Enrolment Date Insurance
+    - Inception Date
     procedure_refs:
     - ATC-08
     - CTT-03
@@ -1962,6 +2498,10 @@ reports:
     - POLICY_CANCELLATION_DATE
     - Cancellation Date
     - Policy Cancelled On
+    - Policy Cancellation Date
+    - Cancelled On
+    - Policy End Date Cancelled
+    - Surrender Date
     procedure_refs:
     - ATC-08
     - DBR-03
@@ -1991,6 +2531,10 @@ reports:
     - Enrollment ID
     - Enrolment No
     - Enrollment No
+    - Enrolment ID
+    - PRAN
+    - Scheme Enrolment No
+    - Application No
     procedure_refs:
     - ATC-10
     - CTT-03
@@ -2013,6 +2557,19 @@ reports:
     - Client ID
     - Member ID
     - CIF
+    - Customer Code
+    - Cust No
+    - CustID
+    - Client Code
+    - Member No
+    - Member Code
+    - Borrower ID
+    - Borrower Code
+    - CIF No
+    - CIF ID
+    - UCIC
+    - UCIC No
+    - URN
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -2030,6 +2587,9 @@ reports:
     - Deposit Account
     - Deposit Account No
     - Account Number Masked
+    - CASA Account No
+    - Savings Account Number
+    - Deposit Account Number
     procedure_refs:
     - DCI-02
     description: Deposit account number, masked the same way for every record
@@ -2048,6 +2608,8 @@ reports:
     - SCHEME_TYPE
     - Scheme Name
     - Government Scheme
+    - Social Security Scheme
+    - Scheme Code Government
     procedure_refs:
     - ATC-10
     - DBR-03
@@ -2066,6 +2628,9 @@ reports:
     - SCHEME_DATE
     - Enrolment Date
     - Enrollment Date
+    - Scheme Enrolment Date
+    - Date of Enrolment
+    - Enrolled On
     procedure_refs:
     - ATC-10
     - CTT-03
@@ -2083,6 +2648,9 @@ reports:
     - RENEWAL_FLAG
     - Renewal
     - Is Renewal
+    - Renewed
+    - Renewal Flag
+    - Is Renewed
     procedure_refs:
     - ATC-10
     description: Renewal of an earlier record?
@@ -2098,6 +2666,10 @@ reports:
     - Reversed
     - Reversal
     - Is Reversed
+    - Reversal Flag
+    - Is Reversal
+    - Bounce Flag
+    - Reversed Flag
     procedure_refs:
     - ATC-10
     - DBR-03
@@ -2129,6 +2701,9 @@ reports:
     - Source
     - Register
     - Complaint Source
+    - Complaint Channel
+    - Received Through
+    - Mode of Complaint
     procedure_refs:
     - ATC-11
     - CRC-03
@@ -2151,6 +2726,12 @@ reports:
     - Complaint Number
     - Ticket ID
     - Ticket No
+    - Complaint ID
+    - Grievance ID
+    - Grievance No
+    - Case ID
+    - Case No
+    - SR No
     procedure_refs:
     - ATC-11
     - CRC-03
@@ -2183,6 +2764,11 @@ reports:
     - Complaint Received On
     - Date of Complaint
     - Ticket Date
+    - Complaint Dt
+    - Grievance Date
+    - Logged On
+    - Raised On
+    - Case Date
     procedure_refs:
     - ATC-11
     - CRC-03
@@ -2207,6 +2793,19 @@ reports:
     - Client ID
     - Member ID
     - CIF
+    - Customer Code
+    - Cust No
+    - CustID
+    - Client Code
+    - Member No
+    - Member Code
+    - Borrower ID
+    - Borrower Code
+    - CIF No
+    - CIF ID
+    - UCIC
+    - UCIC No
+    - URN
     procedure_refs:
     - CRC-01
     - CRC-03
@@ -2230,6 +2829,21 @@ reports:
     - Loan Number
     - Loan ID
     - Account No
+    - LAN No
+    - Loan A/c No
+    - Loan Ac No
+    - Loan Acct No
+    - Loan Acc No
+    - Account Number
+    - A/c No
+    - Ac No
+    - Acct No
+    - Loan Code
+    - Agreement No
+    - Agreement Number
+    - Contract No
+    - Loan Ref No
+    - Facility ID
     procedure_refs:
     - CRC-01
     - CRC-03
@@ -2254,6 +2868,12 @@ reports:
     - Branch ID
     - Br Code
     - Sol ID
+    - Branch No
+    - Br ID
+    - Br No
+    - SOL
+    - Branch Cd
+    - Unit Code
     procedure_refs:
     - FBF-12
     - FEF-01
@@ -2270,6 +2890,10 @@ reports:
     - COMPLAINT_TYPE
     - Category
     - Complaint Category
+    - Complaint Category Name
+    - Grievance Type
+    - Nature of Complaint
+    - Case Type
     procedure_refs:
     - CRC-03
     - DBR-04
@@ -2291,6 +2915,9 @@ reports:
     - Description
     - Complaint Details
     - Remarks
+    - Complaint Text
+    - Grievance Details
+    - Nature of Grievance
     procedure_refs:
     - DBR-04
     - FEF-01
@@ -2313,6 +2940,10 @@ reports:
     - EMPLOYEE_ID
     - Staff ID
     - Employee Code Involved
+    - Emp ID
+    - Emp Code
+    - Staff Code
+    - Employee No
     procedure_refs:
     - DBR-06
     - FBF-12
@@ -2333,6 +2964,9 @@ reports:
     - EMPLOYEE_NAME
     - Staff Name
     - Employee
+    - Emp Name
+    - Staff Member
+    - Employee Full Name
     procedure_refs:
     - DBR-06
     - FEF-01
@@ -2350,6 +2984,10 @@ reports:
     - COMPLAINT_CLOSURE_DATE
     - Closed On
     - Resolution Date
+    - Resolved On
+    - Closure Dt
+    - Complaint Closed On
+    - Date of Resolution
     procedure_refs:
     - FBF-12
     - FSB-11
@@ -2365,6 +3003,9 @@ reports:
     - UPHELD_FLAG
     - Upheld
     - Valid Complaint
+    - Is Upheld
+    - Complaint Upheld
+    - Genuine
     procedure_refs:
     - DBR-04
     - FBF-12
@@ -2391,6 +3032,13 @@ reports:
     format: Text
     aliases:
     - ENTRY_ID
+    - Entry No
+    - Voucher No
+    - Voucher Number
+    - Invoice No
+    - Invoice Number
+    - Document No
+    - JV No
     procedure_refs:
     - RFR-02
     - CTT-01
@@ -2407,6 +3055,11 @@ reports:
     format: Date (DD-MM-YYYY)
     aliases:
     - FEE_MONTH
+    - Fee Month
+    - Billing Month
+    - Invoice Month
+    - Service Month
+    - For Month
     procedure_refs:
     - ATC-01
     - RFR-02
@@ -2435,6 +3088,11 @@ reports:
     - F9
     aliases:
     - FEE_CODE
+    - Fee Stream
+    - Revenue Stream
+    - Fee Type Code
+    - Income Head
+    - Commission Type
     procedure_refs:
     - RFR-02
     - CTT-01
@@ -2455,6 +3113,10 @@ reports:
     - CREDIT_NOTE
     aliases:
     - ENTRY_TYPE
+    - Entry Type
+    - Document Type
+    - Voucher Type
+    - Invoice Type
     procedure_refs:
     - CTT-04
     - FBF-13
@@ -2470,6 +3132,11 @@ reports:
     format: Date (DD-MM-YYYY)
     aliases:
     - ENTRY_DATE
+    - Posting Date
+    - Voucher Date
+    - Invoice Date
+    - Document Date
+    - GL Date
     procedure_refs:
     - CTT-03
     - FBF-13
@@ -2484,6 +3151,13 @@ reports:
     format: Number, 2 decimals (₹)
     aliases:
     - FEE_AMOUNT
+    - Fee Amt
+    - Commission Amount
+    - Commission
+    - Invoice Amount
+    - Taxable Value
+    - Net Fee
+    - Fee Income
     procedure_refs:
     - RFR-02
     - CTT-01
@@ -2509,6 +3183,9 @@ reports:
     format: Text
     aliases:
     - REPORT_NO
+    - Report Number
+    - Report ID
+    - Report Code
     procedure_refs:
     - DCI-01
     description: Report number from the 11-report list (1 to 11).
@@ -2528,6 +3205,16 @@ reports:
     - As On
     - Report Date
     - Month
+    - Reporting Month
+    - Month End Dt
+    - As Of Date
+    - Data Date
+    - Run Date
+    - Cut Off Date
+    - Business Date
+    - Period
+    - MIS Month
+    - Report Month End
     procedure_refs:
     - DCI-01
     description: Month-end the totals relate to.
@@ -2541,6 +3228,12 @@ reports:
     format: Whole number
     aliases:
     - RECORD_COUNT
+    - Record Count
+    - No of Records
+    - Row Count
+    - Count of Records
+    - Number of Accounts
+    - No of Accounts
     procedure_refs:
     - DCI-01
     description: Number of records in the Bank's system for the report and month.
@@ -2554,6 +3247,11 @@ reports:
     format: Number, 2 decimals (₹)
     aliases:
     - AMOUNT_TOTAL
+    - Amount Total
+    - Total Amount
+    - Control Total
+    - Sum of Amount
+    - Total Value
     procedure_refs:
     - DCI-01
     description: Total of the report's main amount column in the Bank's system.

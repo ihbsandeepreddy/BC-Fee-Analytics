@@ -71,7 +71,9 @@ def test_workflow_through_the_service(tmp_path):
     folder = tmp_path / "files"
     folder.mkdir()
     (folder / "Portfolio file.csv").write_text(POS, encoding="utf-8")
-    assert svc.folder(str(folder)) == {"files": ["Portfolio file.csv"], "exists": True}
+    listed = svc.folder(str(folder))
+    assert listed["files"] == ["Portfolio file.csv"] and listed["exists"] is True
+    assert listed["preview"][0]["report"] == "portfolio"  # suggested from its name/columns
     assert svc.folder(str(folder / "missing")) == {"files": [], "exists": False}
     outs = svc.load_folder("eng", {"folder": str(folder), "tape": "2027-03-31"}, "k1")
     assert outs[0]["report"] == "portfolio", outs
