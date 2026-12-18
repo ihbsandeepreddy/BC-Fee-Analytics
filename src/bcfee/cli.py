@@ -13,7 +13,6 @@
     bcfee export <engagement> [--run-id ID] [--out <xlsx>] [--max-rows N]
     bcfee demo <engagement> [--loans 1000] [--seed 2027]   (synthetic book, no client data)
     bcfee summary <engagement> [--run-id ID] [--out <pdf>]   (needs: pip install -e ".[pdf]")
-    bcfee ui [<engagement>] [--workspace <dir>] [--port 8501]   (needs: pip install -e ".[ui]")
     bcfee desktop [--workspace <dir>] [--port 8512] [--no-browser]   (React desktop app;
                   build it once with npm in desktop/, see desktop/README.md)
 
@@ -193,26 +192,8 @@ def _cmd_demo(a: argparse.Namespace) -> int:
     except RuntimeError as exc:
         print(f"PDF skipped: {exc}")
     print(f"planted answers: {e.root.parent / (e.root.name + '-synthetic-book') / 'truth'}")
-    print(f"next: python -m bcfee ui {e.root}")
+    print("next: python -m bcfee desktop --window")
     return 0
-
-
-def _cmd_ui(a: argparse.Namespace) -> int:
-    import subprocess
-
-    app = Path(__file__).resolve().parent / "ui" / "app.py"
-    cmd = [
-        sys.executable, "-m", "streamlit", "run", str(app),
-        "--server.port", str(a.port), "--server.address", "localhost",
-        "--server.maxUploadSize", "4096", "--client.toolbarMode", "minimal",
-        "--browser.gatherUsageStats", "false",
-        "--",
-    ]  # fmt: skip
-    if a.engagement:
-        cmd += ["--engagement", str(Path(a.engagement).resolve())]
-    if a.workspace:
-        cmd += ["--workspace", str(Path(a.workspace).expanduser().resolve())]
-    return subprocess.call(cmd)
 
 
 def _cmd_desktop(a: argparse.Namespace) -> int:
@@ -343,14 +324,6 @@ def build_parser() -> argparse.ArgumentParser:
     sm.add_argument("--run-id", help="default: the newest run")
     sm.add_argument("--out", help="output .pdf (default: exports/run_id=<id>/)")
     sm.set_defaults(fn=_cmd_summary)
-
-    u = sub.add_parser("ui", help="open the dashboards (Streamlit, local only)")
-    u.add_argument("engagement", nargs="?", help="open this engagement (optional)")
-    u.add_argument(
-        "--workspace", help="folder of engagements (default: ~/Lekha/bc-fee-engagements)"
-    )
-    u.add_argument("--port", type=int, default=8501)
-    u.set_defaults(fn=_cmd_ui)
 
     dk = sub.add_parser("desktop", help="open the React desktop app (local engine + browser)")
     dk.add_argument(

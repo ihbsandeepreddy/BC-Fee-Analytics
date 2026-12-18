@@ -1,0 +1,82 @@
+"""Portfolio and fee queries, and the analytics workbook, on the synthetic demo book."""
+
+from __future__ import annotations
+
+import csv
+from datetime import date
+
+import openpyxl
+import pandas as pd
+import pytest
+
+from bcfee.reporting import load_run, write_working_papers
+from bcfee.reporting import portfolio as pf
+
+
+@pytest.fixture(scope="module")
+def book(tmp_path_factory):
+    """The demo engagement: a synthetic BC book of 1,000 loans run through all 78 tests."""
+    from bcfee import workflow
+
+    e, s = workflow.run_demo(tmp_path_factory.mktemp("ws"), "demo", loans=1000, seed=12)
+    return e, s
+
+
+def test_portfolio_queries(book):
+    e, _ = book
+    con = pf.connect(e)
+    months = pf.months(con)
+    assert months[0] == date(2026, 3, 31) and months[-1] == date(2027, 3, 31)
+    aum = pf.aum_trend(con)
+    # XYZ is the planted product code that DCI-03 reports
+    assert set(aum["product"]) == {"MFI", "BMS", "BSS", "OTHER", "XYZ"}
+    assert (aum.avg_std_aum > 0).all()
+    dpd = pf.dpd_mix(con)
+    mar = dpd[dpd.month == pd.Timestamp("2027-03-31")]
+    assert "Current" in set(mar.bucket) and abs(mar.share_pct.sum() - 100) < 1e-9
+    npa = pf.npa_trend(con)
+    assert npa.npa_pct.between(0, 100).all()
+    fees = pf.fee_comparison(con)
+    assert set(fees.fee_code) == {f"F{i}" for i in range(1, 10)}
+    summ = pf.fee_summary(con).set_index("fee_code")
+    # the planted ledger over-books F1 by 80,000 (Sep) and F2 by 30,000 (Nov)
+    assert round(summ.loc["F1", "difference"]) == 80000
+    assert round(summ.loc["F2", "difference"]) == 30000
+    assert round(summ.loc["F3", "difference"]) == 0
+    col = pf.collections_90(con)
+    assert {"BFIL", "BANK_AGENCY"} <= set(col.collected_by)
+    comp = pf.complaint_rate(con)
+    assert len(comp) == 4 and (comp.customers > 0).all()
+    lan = pf.loan_dimensions(con).lan.iloc[0]
+    assert pf.loan_profile(con, lan)["lan"] == lan
+    assert len(pf.loan_history(con, lan)) >= 1
+    assert "receipt_id" in pf.loan_receipts(con, lan).columns
+    rd = pf.readiness(e).set_index("slug")
+    assert rd.received.all() and rd.loc["portfolio", "tapes"] == 1
+    exc = pf.exceptions_frame(con, load_run(e).exceptions)
+    assert {"product", "branch", "agent", "employee"} <= set(exc.columns)
+    assert exc.branch.notna().any() and exc.agent.notna().any() and exc.employee.notna().any()
+    con.close()
+
+
+def test_workbook_on_the_demo_book(book):
+    """Every sheet, chart and CSV list of the analytics workbook on a full run."""
+    e, s = book
+    out = write_working_papers(e, s.run_id)
+    wb = openpyxl.load_workbook(out)
+    assert wb.sheetnames[:5] == [
+        "How to use", "Summary", "Charts - BC fee and portfolio", "A4A", "A4B",
+    ]  # fmt: skip
+    assert len(wb["Charts - BC fee and portfolio"]._charts) >= 14
+    assert len(wb["Summary"]._charts) == 2
+    a4a = [r for r in wb["A4A"].iter_rows(values_only=True) if r and r[0]]
+    a4b = [r for r in wb["A4B"].iter_rows(values_only=True) if r and r[0]]
+    codes = [r[0] for r in a4a + a4b if "-" in str(r[0]) and str(r[0])[:3].isalpha()]
+    assert len(codes) == 78
+    csv_dir = out.with_name(out.stem + "_csv")
+    with (csv_dir / "exception_register.csv").open(encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    assert len(rows) == len(load_run(e, s.run_id).exceptions)
+    assert {"portfolio.csv", "lan_wise_exceptions.csv"} <= {p.name for p in csv_dir.iterdir()}
+    fees = [r for r in wb["BC fee schedule"].iter_rows(values_only=True) if r and r[0] == "F1"]
+    assert round(fees[0][9]) == 80000  # the planted F1 over-booking

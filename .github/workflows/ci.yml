@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev,ui,pdf]"
+      - run: pip install -e ".[dev,desktop,pdf]"
       - run: ruff check src tests
       - run: ruff format --check src tests
       # Synthetic and hand-written fixtures only. No client data ever reaches CI.

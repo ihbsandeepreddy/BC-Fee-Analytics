@@ -2,7 +2,7 @@
 
 This file is the contract between the foundation (dictionary, storage, intake) and the
 modules built on top of it: the fee grid, the synthetic BC book, the test catalog and
-runner, review, reporting and UI. Modules talk only through these tables and Python entry
+runner, review, reporting and the desktop app. Modules talk only through these tables and Python entry
 points.
 
 ## 1. Dictionary (11 reports + fee ledger + control totals)
@@ -299,32 +299,14 @@ rest (`impl`, `builds_on`, `params`).
   test. `tests/test_checks_golden.py` requires every planted case found and a quiet clean
   book.
 
-## 5b. Dashboards (`python -m bcfee ui [<engagement>] [--workspace <dir>]`)
+## 5b. Dashboards (removed)
 
-Streamlit, bound to localhost, optional extra `.[ui]`; the desktop app (5c) is the main UI. The whole workflow runs in the
-browser; `start-bcfee.bat` / `start-bcfee.sh` launch it with `python -m bcfee ui` (no
-`bcfee.exe`). The sidebar picks the workspace (default `BCFEE_HOME` or
-`~/Lekha/bc-fee-engagements`), the engagement and the session-only PII key. Pages:
-
-* Setup: **Start** (create an engagement, engagement settings, synthetic demo, folder
-  locations), **Load data** (upload or folder, as-on date, optional report / sheet / header
-  row), **Column mapping** (confirm headers; rebuilds Silver for every current load of the
-  report), **Data readiness**.
-* Analytics: **Run tests** (A4A / A4B, progress bar), **Engagement home** (headline figures,
-  fee booked vs recomputed), **Exception explorer** (filters by test, product, branch, agent,
-  employee; dispositions; open a LAN with its months and receipts), **BC fee & portfolio**
-  (recomputed vs booked by stream, Standard AUM, 90+ DPD %, DPD mix, F2 receipts by
-  collector, complaint rate).
-* **Outputs**: export Excel / PDF and download every export.
-
-The pages call `bcfee.workflow`: `default_workspace`, `list_engagements`,
-`create_engagement`, `key_bytes`, `key_status` / `check_pii_key` (the first key used is
-remembered as an HMAC check value in `<engagement>/pii_key_check.txt`, never the key),
-`ingest_uploads` / `folder_files` / `ingest_paths` (per-file `LoadOutcome`, detection errors
-with candidates), `confirm_mappings`, `list_exports` and `run_demo`. `run_checks(...,
-progress=fn)` calls `fn(done, total, ref)` before each test. Dashboard queries live in
-`bcfee.reporting.portfolio` and read Silver only, so PII stays tokenised. Charts
-(`bcfee.ui.charts`) use one fixed product-to-colour map and each has a table view.
+The Streamlit dashboards were removed in December 2026; the desktop app (5c) is the only UI.
+The workflow functions it used stay in `bcfee.workflow` (`default_workspace`,
+`list_engagements`, `create_engagement`, `key_bytes`, `key_status` / `check_pii_key`,
+`ingest_uploads` / `folder_files` / `ingest_paths`, `confirm_mappings`, `list_exports`,
+`run_demo`), and the dashboard queries in `bcfee.reporting.portfolio` (Silver only, so PII
+stays tokenised).
 
 ## 5a-bis. Engagement settings (`bcfee.settings`)
 
@@ -352,8 +334,7 @@ React screens in `desktop/` (Vite, built to `desktop/dist`; Electron shell in
 with a JSON API over `bcfee.workflow`, `run_checks`, `bcfee.review`, `bcfee.signoff` and
 `bcfee.reporting`. It is the Loans Analytics desktop app with the BC programs; the default
 port is 8512 (Loans Analytics: 8502) so both run side by side. `--window` opens an Edge or
-Chrome app window and stops the engine when it closes (`bcfee.window`). The Streamlit
-dashboards (5b) stay available and share the engagement folders.
+Chrome app window and stops the engine when it closes (`bcfee.window`).
 
 * Security, request limits, jobs and the token: as in Loans Analytics (see
   `docs/SECURITY.md`). Headers: `X-Bcfee-Token` (every `/api/` call), `X-Bcfee-Key` (the PII

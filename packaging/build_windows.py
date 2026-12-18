@@ -119,7 +119,6 @@ def build(out_dir: Path) -> Path:
     shutil.rmtree(python / "Lib" / "site-packages" / "bin", ignore_errors=True)
 
     shutil.copytree(ROOT / "src" / "bcfee", app / "src" / "bcfee", ignore=_SKIP)
-    shutil.rmtree(app / "src" / "bcfee" / "ui")  # the Streamlit app is not in the package
     shutil.copytree(
         ROOT / "checks", app / "checks", ignore=shutil.ignore_patterns("__pycache__", "tests")
     )

@@ -19,10 +19,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
-ui = ["streamlit>=1.49", "altair>=5.4", "pandas>=2.2"]
 pdf = ["reportlab>=4.0"]
 desktop = ["pandas>=2.2"]
-all = ["bc-fee-analytics[ui,pdf,desktop]"]
+all = ["bc-fee-analytics[pdf,desktop]"]
 
 [project.scripts]
 bcfee = "bcfee.cli:main"
@@ -33,7 +32,6 @@ where = ["src"]
 [tool.setuptools.package-data]
 "bcfee.dictionary" = ["data/*.yaml"]
 "bcfee.feegrid" = ["*.yaml"]
-"bcfee.ui" = ["*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

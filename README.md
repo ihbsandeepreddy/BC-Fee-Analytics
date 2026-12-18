@@ -42,9 +42,6 @@ can run at once). `python -m bcfee desktop --window` opens it in its own window;
 data, choose **Start → Create demo engagement**: it builds a made-up BC book with 98 planted
 cases, loads it and runs all 78 tests.
 
-The older Streamlit dashboards are still there: `pip install -e ".[ui]"`, then
-`python -m bcfee ui` (or `start-bcfee.bat`).
-
 ### The workflow
 
 The left menu runs the audit in order, with **Overview** showing which steps are done:
@@ -117,7 +114,7 @@ the SQL, overridable per run.
 ## Development
 
 ```sh
-pip install -e ".[dev,ui,pdf]"
+pip install -e ".[dev,desktop,pdf]"
 ruff check src tests && ruff format --check src tests && pytest
 ```
 
