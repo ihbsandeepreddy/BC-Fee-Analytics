@@ -53,15 +53,16 @@ def draw(size: int) -> Image.Image:
     f = font(DEVANAGARI, round(big * 0.54))
     box = d.textbbox((0, 0), "ल", font=f)
     w, h = box[2] - box[0], box[3] - box[1]
-    cx, cy = (tile[0] + tile[2]) / 2 - big * 0.05, (tile[1] + tile[3]) / 2 - big * 0.01
+    cx, cy = (tile[0] + tile[2]) / 2 - big * 0.02, (tile[1] + tile[3]) / 2 - big * 0.03
     x, y = cx - w / 2 - box[0], cy - h / 2 - box[1]
     d.text((x, y), "ल", font=f, fill=INK)
     # a small "BC" at the bottom-right corner of the letter, like a ©
     g = font(LATIN, round(big * 0.10))
     b = d.textbbox((0, 0), "BC", font=g)
     bw, bh = b[2] - b[0], b[3] - b[1]
-    right, bottom = cx + w / 2, cy + h / 2
-    d.text((right + big * 0.015 - b[0], bottom - bh - b[1]), "BC", font=g, fill=INK)
+    # near the tile's bottom-right corner, clear of its rounding, as in the sidebar mark
+    ix, iy = big * 0.15, big * 0.10
+    d.text((tile[2] - ix - bw - b[0], tile[3] - iy - bh - b[1]), "BC", font=g, fill=INK)
     return im.resize((size, size), Image.LANCZOS)
 
 
