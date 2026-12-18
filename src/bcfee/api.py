@@ -401,7 +401,39 @@ class Service:
         files = workflow.folder_files(path, recursive) if path else []
         exists = bool(path) and Path(path).expanduser().is_dir()
         base = Path(path).expanduser()
-        return {"files": [p.relative_to(base).as_posix() for p in files], "exists": exists}
+        out: dict[str, Any] = {
+            "files": [p.relative_to(base).as_posix() for p in files],
+            "exists": exists,
+        }
+        if files:
+            out["preview"] = jsonable(workflow.preview_files(base, recursive))
+        return out
+
+    def pick_folder(self, initial: str = "") -> dict[str, Any]:
+        """Open the computer's own folder picker (the engine runs on the auditor's PC) and
+        return the folder chosen, or ``None`` if cancelled."""
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+        except ImportError as exc:
+            raise ApiError(501, "No folder picker on this computer: type the folder path.") from exc
+        try:
+            root = tk.Tk()
+        except Exception as exc:  # noqa: BLE001 - no display (a server)
+            raise ApiError(501, "No folder picker on this computer: type the folder path.") from exc
+        try:
+            root.withdraw()
+            root.attributes("-topmost", True)  # above the app window
+            start = Path(initial).expanduser() if initial else Path.home()
+            chosen = filedialog.askdirectory(
+                parent=root,
+                initialdir=str(start if start.is_dir() else Path.home()),
+                title="Choose a folder",
+                mustexist=True,
+            )
+        finally:
+            root.destroy()
+        return {"path": str(Path(chosen)) if chosen else None}
 
     def load_folder(self, name: str, body: dict, key: str | None) -> list[dict[str, Any]]:
         e = self.eng(name)
@@ -412,6 +444,8 @@ class Service:
         rel = {p: p.relative_to(base).as_posix() for p in found}
         picked = set(body.get("files") or rel.values())
         paths = [p for p in found if rel[p] in picked]
+        chosen = body.get("reports") or {}
+        reports = {p: chosen[rel[p]] for p in paths if chosen.get(rel[p])}
         if not paths:
             raise ApiError(400, "No CSV, TXT, TSV or XLSX files chosen in that folder.")
         opts = self._load_opts(body)
@@ -419,7 +453,9 @@ class Service:
         with self._locked():
             self._need_key(e, k)
             tape = opts.pop("as_on_date")
-            outs = workflow.ingest_paths(e, paths, tape, pii_key=k, base=base, **opts)
+            outs = workflow.ingest_paths(
+                e, paths, tape, pii_key=k, base=base, reports=reports, **opts
+            )
             self._run_cache.clear()
         return [self._outcome(o) for o in outs]
 
@@ -1232,6 +1268,7 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/demo", "start_demo"),
         ("GET", r"/jobs/(?P<job_id>[0-9a-f]+)", "job"),
         ("GET", r"/folder", "folder"),
+        ("POST", r"/pick-folder", "pick_folder"),
         ("GET", r"/e/(?P<name>[^/]+)", "overview"),
         ("GET", r"/e/(?P<name>[^/]+)/loads", "loads"),
         ("POST", r"/e/(?P<name>[^/]+)/upload", "upload"),
@@ -1372,6 +1409,8 @@ def make_handler(svc: Service, token: str, static_dir: Path | None, port: int):
                     out = getattr(svc, fn)(body)
                 elif fn == "set_workspace":
                     out = svc.set_workspace(body.get("path", ""))
+                elif fn == "pick_folder":
+                    out = svc.pick_folder(str(body.get("initial") or ""))
                 elif fn == "create":
                     out = svc.create(body.get("name", ""), body)
                 elif fn == "start_demo":

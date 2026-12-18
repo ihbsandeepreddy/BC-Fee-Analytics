@@ -202,6 +202,37 @@ def folder_files(folder: str | Path, recursive: bool = False) -> list[Path]:
     return sorted(out, key=order)
 
 
+def preview_files(folder: str | Path, recursive: bool = False) -> list[dict]:
+    """Which report each file in ``folder`` looks like, from its file name and header row,
+    for the auditor to confirm before loading: ``file`` (path under the folder),
+    ``report`` (suggested slug or None), ``method`` (filename | headers | none), ``score``
+    (share of the report's columns found) and ``candidates``."""
+    from bcfee.intake import DetectionError
+    from bcfee.intake.detect import detect_report
+    from bcfee.intake.readers import peek_headers
+
+    d = load_dictionary()
+    known = set(d.alias_index)
+    base = Path(folder).expanduser()
+    out = []
+    for p in folder_files(base, recursive):
+        row: dict = {"file": p.relative_to(base).as_posix(), "size": p.stat().st_size}
+        try:
+            headers = peek_headers(p, known)
+            row["columns"] = len(headers)
+            det = detect_report(d, p.name, headers)
+            row.update(report=det.report, method=det.method, score=det.score,
+                       candidates=[c for c, _ in det.candidates[:4]])  # fmt: skip
+        except DetectionError as exc:
+            cands = exc.args[1] if len(exc.args) > 1 else []
+            row.update(report=None, method="none", score=0.0,
+                       candidates=[c for c, _ in cands[:4]])  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 - shown per file
+            row.update(report=None, method="none", score=0.0, candidates=[], error=str(exc))
+        out.append(row)
+    return out
+
+
 def ingest_paths(
     e: Engagement,
     paths: list[Path],
@@ -213,9 +244,11 @@ def ingest_paths(
     pii_key: bytes | None = None,
     force: bool = False,
     base: Path | None = None,
+    reports: dict[Path, str] | None = None,
 ) -> list[LoadOutcome]:
     """Load files from disk. With ``base`` the outcomes name each file by its path under
-    ``base`` (``Dec/EAD.csv``), so files of the same name in different subfolders differ."""
+    ``base`` (``Dec/EAD.csv``), so files of the same name in different subfolders differ.
+    ``reports`` names the report of each file the auditor confirmed (else detected)."""
 
     def label(p: Path) -> str:
         if base is not None:
@@ -228,7 +261,15 @@ def ingest_paths(
     try:
         return [
             _ingest_one(
-                e, Path(p), as_on_date, report, sheet, header_row, pii_key, force, label(Path(p))
+                e,
+                Path(p),
+                as_on_date,
+                (reports or {}).get(Path(p)) or report,
+                sheet,
+                header_row,
+                pii_key,
+                force,
+                label(Path(p)),
             )
             for p in paths
         ]

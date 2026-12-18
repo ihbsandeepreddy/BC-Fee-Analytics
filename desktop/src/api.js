@@ -51,6 +51,7 @@ export const api = {
   demo: (name, loans) => call("POST", "/demo", { body: { name, loans } }),
   job: (id) => call("GET", "/jobs/" + id),
   folder: (path, recursive) => call("GET", "/folder", { query: { path, recursive: recursive ? "1" : "" } }),
+  pickFolder: (initial) => call("POST", "/pick-folder", { body: { initial: initial || "" } }),
   overview: (name) => call("GET", e(name)),
   loads: (name) => call("GET", e(name) + "/loads"),
   upload: (name, file, opts) => file.arrayBuffer().then((buf) => call("POST", e(name) + "/upload", { raw: buf, query: { file: file.name, ...opts } })),

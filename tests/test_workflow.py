@@ -84,3 +84,22 @@ def test_folder_files_in_subfolders(tmp_path):
     assert [p.name for p in workflow.folder_files(tmp_path)] == ["a.csv"]
     got = [p.relative_to(tmp_path).as_posix() for p in workflow.folder_files(tmp_path, True)]
     assert got == ["a.csv", "Dec/a.csv", "Dec/Week 1/b.txt"]
+
+
+def test_preview_files_suggests_reports(tmp_path):
+    """Files in a folder (and its subfolders) are matched to reports by their columns before
+    loading; an unknown file is left for the auditor to name."""
+    from bcfee import workflow
+
+    sub = tmp_path / "Dec"
+    sub.mkdir()
+    (sub / "extract_01.csv").write_text(
+        "Title line\nLAN,Customer ID,Branch Code,Product Type,Report Month,Closing POS,DPD,"
+        "Asset Class,Write Off Flag\nL1,C1,B1,MFI,2026-12-31,100,0,STANDARD,N\n"
+    )
+    (tmp_path / "notes.csv").write_text("foo,bar\n1,2\n")
+    pv = {r["file"]: r for r in workflow.preview_files(tmp_path, recursive=True)}
+    assert pv["Dec/extract_01.csv"]["report"] == "portfolio"
+    assert pv["Dec/extract_01.csv"]["method"] == "headers"
+    assert pv["notes.csv"]["report"] is None
+    assert workflow.preview_files(tmp_path)[0]["file"] == "notes.csv"  # no subfolders

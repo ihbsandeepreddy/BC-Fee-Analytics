@@ -420,3 +420,40 @@ def read_file(
         f"{path.name}: {suffix or 'no extension'} is not supported "
         "(use CSV, TXT or XLSX; fixed-width and .xls are not supported yet)"
     )
+
+
+def peek_headers(path: str | Path, known: set[str]) -> list[str]:
+    """The header row of a client file, read from its first rows only (to suggest which
+    report a file is before loading it)."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix in XLSX_SUFFIXES:
+        try:
+            wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        except (zipfile.BadZipFile, InvalidFileException, KeyError) as exc:
+            raise UnsupportedFileError(f"{path.name}: not a readable .xlsx file") from exc
+        try:
+            ws = next(
+                (w for w in wb.worksheets if any(True for _ in w.iter_rows(max_row=1))),
+                wb.worksheets[0],
+            )
+            rows = [
+                [cell_to_text(v) for v in r]
+                for r in ws.iter_rows(max_row=HEADER_SCAN_ROWS, values_only=True)
+            ]
+        finally:
+            wb.close()
+    elif suffix in CSV_SUFFIXES:
+        delim, encoding = _sniff(path)
+        with path.open(encoding=encoding, errors="replace", newline="") as f:
+            reader = csv.reader(f, delimiter=delim)
+            rows = []
+            for r in reader:
+                rows.append([c if c != "" else None for c in r])
+                if len(rows) >= HEADER_SCAN_ROWS:
+                    break
+    else:
+        raise UnsupportedFileError(f"{path.name}: {suffix or 'no extension'} is not supported")
+    if not rows:
+        return []
+    return [h for h in clean_headers(rows[find_header_row(rows, known)]) if h]

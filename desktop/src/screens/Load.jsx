@@ -52,13 +52,23 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   const [loads, setLoads] = useState(null);
   const [dirState, setDirState] = useState(""); // "", "looking", "missing", "empty", "ok"
   const [sub, setSub] = useState(true);
+  const [preview, setPreview] = useState({}); // file -> {report, method, score, candidates}
+  const [chosen, setChosen] = useState({}); // file -> report slug the auditor confirmed
+  const [confirmed, setConfirmed] = useState(false);
 
   useEffect(() => { if (engagement) api.loads(engagement).then(setLoads).catch(() => setLoads([])); }, [engagement, overview]);
   useEffect(() => {
     if (!folder.trim()) { setFound([]); setDirState(""); return; }
     setDirState("looking");
     const t = setTimeout(() => api.folder(folder.trim().replace(/^"|"$/g, ""), sub)
-      .then((r) => { setFound(r.files); setPicked(r.files); setDirState(r.exists === false ? "missing" : r.files.length ? "ok" : "empty"); })
+      .then((r) => {
+        const pv = Object.fromEntries((r.preview || []).map((x) => [x.file, x]));
+        setFound(r.files); setPreview(pv); setConfirmed(false);
+        setChosen(Object.fromEntries(r.files.map((f) => [f, pv[f]?.report || ""])));
+        // Files the app recognises are ticked; the rest wait for the auditor to name them.
+        setPicked(r.files.filter((f) => pv[f]?.report));
+        setDirState(r.exists === false ? "missing" : r.files.length ? "ok" : "empty");
+      })
       .catch(() => { setFound([]); setDirState("missing"); }), 300);
     return () => clearTimeout(t);
   }, [folder, sub]);
@@ -86,7 +96,9 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   const loadFolder = async () => {
     if (!ready()) return;
     setBusy(`Loading ${plural(picked.length, "file")}`);
-    try { setOuts(await api.loadFolder(engagement, { folder: folder.trim().replace(/^"|"$/g, ""), files: picked, recursive: sub, ...opts })); } catch (e) { setErr(e.message); }
+    if (!confirmed) { setErr("Confirm the report of each file first (tick the box below the list)."); return; }
+    const reports = Object.fromEntries(picked.map((f) => [f, chosen[f] || ""]));
+    try { setOuts(await api.loadFolder(engagement, { folder: folder.trim().replace(/^"|"$/g, ""), files: picked, recursive: sub, reports, ...opts })); } catch (e) { setErr(e.message); }
     setBusy(""); refresh();
   };
   const [tone, note] = KEY_NOTE[ks];
@@ -126,18 +138,42 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
             </>
           ) : (
             <>
-              <Field id="dir" label="Folder path"><input id="dir" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="C:\Users\me\Client files\Dec-2026" /></Field>
+              <Field id="dir" label="Folder">
+                <div className="inline">
+                  <input id="dir" className="grow1" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="Choose a folder, or paste its path" />
+                  <Btn kind="ghost" onClick={async () => { try { const r = await api.pickFolder(folder); if (r.path) setFolder(r.path); } catch (e) { setErr(e.message); } }}>Browse…</Btn>
+                </div>
+              </Field>
               <label className="check"><input type="checkbox" checked={sub} onChange={(e) => setSub(e.target.checked)} />Include files in subfolders</label>
               {dirState === "looking" && <p className="muted">Looking in that folder…</p>}
               {dirState === "missing" && <p className="err">That folder does not exist on this computer. Check the path (you can paste it from File Explorer's address bar).</p>}
               {dirState === "empty" && <p className="muted">{sub ? "No CSV, TXT, TSV or XLSX files in that folder or its subfolders." : "No CSV, TXT, TSV or XLSX files directly in that folder. Tick \"Include files in subfolders\" to search inside them."}</p>}
               {dirState === "ok" && <div className="between small"><span className="muted">{plural(picked.length, "file")} of {found.length} selected</span>
                 <button className="chip" onClick={() => setPicked(picked.length === found.length ? [] : found)}>{picked.length === found.length ? "Select none" : "Select all"}</button></div>}
-              <div className="stack scroll">
-                {found.map((f) => (
-                  <label key={f} className="check"><input type="checkbox" checked={picked.includes(f)} onChange={(e) => setPicked(e.target.checked ? [...picked, f] : picked.filter((x) => x !== f))} />{f}</label>
-                ))}
-              </div>
+              {found.length > 0 && (
+                <div className="table-wrap scroll">
+                  <table>
+                    <thead><tr><th style={{ width: 36 }}></th><th>File</th><th>Report (detected from its columns; change if wrong)</th><th className="r">Match</th></tr></thead>
+                    <tbody>{found.map((f) => {
+                      const pv = preview[f] || {};
+                      return (
+                        <tr key={f}>
+                          <td><input type="checkbox" aria-label={"Load " + f} checked={picked.includes(f)} onChange={(e) => { setConfirmed(false); setPicked(e.target.checked ? [...picked, f] : picked.filter((x) => x !== f)); }} /></td>
+                          <td>{f}{pv.error && <div className="err small">{pv.error}</div>}</td>
+                          <td>
+                            <select aria-label={"Report for " + f} value={chosen[f] || ""} onChange={(e) => { setConfirmed(false); setChosen({ ...chosen, [f]: e.target.value }); if (e.target.value && !picked.includes(f)) setPicked([...picked, f]); }}>
+                              <option value="">Not recognised: pick the report</option>
+                              {(state?.reports || []).map((r) => <option key={r.slug} value={r.slug}>{r.name}</option>)}
+                            </select>
+                          </td>
+                          <td className="r"><Badge tone={pv.method === "none" || !pv.report ? "orange" : pv.score >= 0.5 || pv.method === "filename" ? "lime" : "violet"}>{pv.method === "filename" ? "File name" : pv.report ? `${Math.round((pv.score || 0) * 100)}% of columns` : "No match"}</Badge></td>
+                        </tr>
+                      );
+                    })}</tbody>
+                  </table>
+                </div>
+              )}
+              {found.length > 0 && <label className="check"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I have checked the report of each selected file{picked.some((f) => !chosen[f]) ? ` (${picked.filter((f) => !chosen[f]).length} still to name: they will be detected on load)` : ""}</label>}
             </>
           )}
           <div className="grid4">

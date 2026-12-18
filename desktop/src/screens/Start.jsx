@@ -74,7 +74,10 @@ export default function Start({ go, state, refreshState, engagement, setEngageme
           <details>
             <summary className="muted">Change the workspace folder</summary>
             <div className="stack" style={{ marginTop: 10 }}>
-              <input aria-label="Workspace folder" value={ws} onChange={(e) => setWs(e.target.value)} placeholder={state?.workspace} />
+              <div className="inline">
+                <input aria-label="Workspace folder" className="grow1" value={ws} onChange={(e) => setWs(e.target.value)} placeholder={state?.workspace} />
+                <Btn kind="ghost" onClick={async () => { try { const r = await api.pickFolder(ws || state?.workspace); if (r.path) setWs(r.path); } catch (e) { setErr(e.message); } }}>Browse…</Btn>
+              </div>
               <Btn kind="ghost" disabled={!ws.trim()} onClick={moveWs}>Use this folder</Btn>
             </div>
           </details>
