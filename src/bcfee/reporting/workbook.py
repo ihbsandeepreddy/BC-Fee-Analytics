@@ -45,7 +45,7 @@ import json
 import uuid
 from collections.abc import Iterable, Iterator
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -71,15 +71,9 @@ from bcfee.timeutil import IST, ist_text
 from bcfee.types import sql_str
 
 EXCEL_MAX_ROWS = 1_048_576
-#: A client report gets its own exceptions sheet from this many exceptions.
-OWN_SHEET_FROM = 500
 #: Rows per Excel sheet before a list is capped (the CSV always has every row).
 ROWS_PER_SHEET = 1_000_000
 
-
-EXCEL_MAX_ROWS = 1_048_576
-#: A client report gets its own exceptions sheet from this many exceptions.
-OWN_SHEET_FROM = 500
 
 # --- house style (from the audit-program master file) -----------------------------------
 FONT = "Aptos Narrow"
@@ -150,6 +144,7 @@ class Ctx:
     csv_dir: Path
     csv_rel: str
     cap: int
+    files: dict = field(default_factory=dict)  # test ref -> its exception file
 
 
 # --- cells ---------------------------------------------------------------------------------
@@ -431,53 +426,52 @@ def _q(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _totals(wb, title, ctx: Ctx, e: Engagement) -> None:
+def _totals(wb, title, ctx: Ctx, con) -> None:
     cols = [
+        Col("Report no", "Report no", "text"),
         Col("Report", "Report"),
-        Col("File", "File", "text"),
-        Col("Tape date", "Tape date", "date"),
-        Col("Rows received", "Rows received", "int"),
-        Col("Rows loaded", "Rows loaded", "int"),
-        Col("Rows rejected", "Rows rejected", "int"),
-        Col("Duplicate keys", "Duplicate keys", "int"),
-        Col("Amount column (standard)", "Amount column"),
-        Col("Total", "Total", "amount"),
-        Col("Agrees to (client report / GL)", "agrees", "text"),
-        Col("Difference", "diff", "amount"),
+        Col("Main amount", "Main amount"),
+        Col("Month", "Month", "date"),
+        Col("Records (data)", "Records (data)", "int"),
+        Col("Amount (data)", "Amount (data)", "amount"),
+        Col("Records (CT)", "Records (CT)", "int"),
+        Col("Amount (CT)", "Amount (CT)", "amount"),
+        Col("Records difference", "Records difference", "int"),
+        Col("Amount difference", "Amount difference", "amount"),
+        Col("Team: agreed to / explanation", "agrees", "text"),
     ]
     s = Sheet(
         wb,
         title,
         "AW-08",
-        "Rows and amount totals of every file read, to cross-check with other data.",
+        "Each report's records and main amount by month, agreed to the control totals "
+        "the team took from the system.",
         cols,
         ctx,
+        freeze_col="E",
     )
-    df = insights.control_totals(e)
+    df = insights.control_totals(con)
     s.note(
-        "Totals are of the rows loaded. Filter a report and use the SUBTOTAL row below "
-        "for the filtered total; record the figure it agrees to in the yellow column."
+        "Data = the reports the client gave us, as loaded. CT = the control totals file: "
+        "record counts and amounts that the audit team takes itself from the Bank's / "
+        "BFIL's system (not from the client's extracts), uploaded as its own report 'CT' "
+        "in Load data (format: Upload_formats_CT_and_GL.xlsx)."
     )
-    first = s.row + 2
-    s.append(
-        [_cell(s.ws, "Filtered total", _F_BOLD, _FILL_GROUP, border=_BORDER)]
-        + [_cell(s.ws, None, fill=_FILL_GROUP) for _ in range(7)]
-        + [
-            _cell(
-                s.ws,
-                f"=SUBTOTAL(9,I{first}:I{first + max(len(df), 1)})",
-                _F_BOLD,
-                _FILL_GROUP,
-                _FMT["amount"],
-                border=_BORDER,
-                formula=True,
-            )
-        ]
+    s.note(
+        "One main amount per report: Portfolio = closing POS of all loans in the month's "
+        "tape; Disbursements, Collections, Loan events, Charges, Accounts opened and Cash "
+        "transactions = the amount column, by the month of the record's date; Customer "
+        "Master, Insurance, Schemes and Complaints = record count only. Test DCI-01 flags "
+        "every month that differs."
     )
+    if df.empty:
+        s.note("No reports loaded.")
+        return
+    if df["Records (CT)"].isna().all():
+        s.note("The control totals file (report CT) was not loaded, so the CT columns are blank.")
     for r in df.to_dict("records"):
         r["agrees"] = None
-        r["diff"] = None
-        s.record(r, {"agrees": _FILL_INPUT, "diff": _FILL_INPUT})
+        s.record(r, {"agrees": _FILL_INPUT})
     s.filter()
 
 
@@ -751,6 +745,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
             ("charts", "MIS and Charts"),
             *((s.lower(), program_name(s)) for s in sheets),
             ("register", "Exception register"),
+            ("xfiles", "Exception files"),
             ("fees", "BC fee schedule"),
             ("tranche", "BC fee computation"),
             ("inputs", "Input reports"),
@@ -771,13 +766,12 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
         if r[0]
     ]
     reports_with_exc = [s for s, _ in by_report]
-    # Tests share the register; a report gets its own sheet only when its list is long
-    # enough that filtering the register is no longer practical.
-    rep_title = {
-        s: _safe_title(f"Exc - {report_name.get(s, s)}", used)
-        for s, n in by_report
-        if n >= OWN_SHEET_FROM
-    }
+    # The detailed exception lists are files (exception_files), not sheets.
+    rep_title: dict[str, str] = {}
+    from bcfee.reporting import exception_files as xf
+
+    xfiles = xf.write_files(con, e, rows, ctx.csv_dir, xf.required_by_test())
+    ctx.files = {ref: f for f in xfiles for ref in f.refs}
     so = signoff.state(e, run.run_id)
     fee_ok = _has(con, "v_fee_compare")
     start = (
@@ -796,6 +790,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
         part = [r for r in rows if r["sheet"].upper() == sh]
         _program(wb, titles[sh.lower()], sh, ctx, part, con, rep_title, titles["register"], so)
     _register(wb, titles["register"], ctx, con, files)
+    _xfiles_sheet(wb, titles["xfiles"], ctx, xfiles)
     _lanwise(ctx, con)
     _fee_schedule(wb, titles["fees"], ctx, con, fees, fee_ok, start, end)
     _fee_computation(wb, titles["tranche"], ctx, con)
@@ -803,12 +798,10 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     _input_reports(wb, titles["inputs"], ctx, con, st)
     _risk_list(wb, titles["samples"], ctx, con, "lan", int(wbs.get("risk_samples") or 0))
     _risk_list(wb, titles["customers"], ctx, con, "customer", int(wbs.get("risk_customers") or 0))
-    _totals(wb, titles["totals"], ctx, e)
+    _totals(wb, titles["totals"], ctx, con)
     _profile(wb, titles["profile"], ctx, e, con)
     _signoff_sheet(wb, titles["signoff"], ctx, e, rows, so)
     _config(wb, titles["config"], ctx, e, st, run)
-    for slug in reports_with_exc:
-        _report_sheet(wb, rep_title.get(slug), ctx, con, slug, report_name.get(slug, slug), files)
     wb.save(out)
 
 
@@ -873,6 +866,12 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             "and the review decision. Filter Analytics Code or Severity.",
         ),
         (
+            "xfiles",
+            "Open the exception files: one per client report for the tests that read only "
+            "that report, one per test for the rest, duplicates by report and each "
+            "reconciliation on its own, every one with the records behind the exceptions.",
+        ),
+        (
             "fees",
             "Agree the BC fee: per stream F1 to F9 the tests and their results with the fee "
             "recomputed vs booked over the review period, and the recomputation by month.",
@@ -904,8 +903,8 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
         ),
         (
             "totals",
-            "Cross-check each file's rows and amount totals with the client's own reports "
-            "and the GL.",
+            "Agree each report's records and main amount, month by month, to the control "
+            "totals the team took from the system (report CT).",
         ),
         (
             "profile",
@@ -952,14 +951,11 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
         ("lan_wise_exceptions.csv", "One row per LAN flagged"),
         ("bc_fee_computation.csv", "The BC fee computation by tranche, every month"),
     ]
-    csvs += [
-        (
-            f"{_file_slug(r)}.csv",
-            f"Exceptions in the {report_name.get(r, r)} file(s), "
-            "with each test's own detail fields",
-        )
-        for r in reports
-    ]
+    csvs.append(
+        ("1 By report / 2 By test / 3 Duplicates / 4 Reconciliations",
+         "Each test's exceptions with the client records behind them: see the Exception "
+         "files sheet for the list")
+    )  # fmt: skip
     for name, text in csvs:
         s.append(
             [
@@ -1597,9 +1593,10 @@ def _program(wb, title, sheet, ctx: Ctx, rows, con, rep_title, register, so) -> 
         rep = first_report.get(r["ref"])
         if r["exceptions"] and rep:
             cells[_I["link"]] = _link(ws, _sheet_ref(rep_title.get(rep, register)), "Open sheet")
-            cells[_I["csv"]] = _link(
-                ws, f"{ctx.csv_rel}/{_file_slug(rep)}.csv", "Open CSV", external=True
-            )
+            f = ctx.files.get(r["ref"])
+            if f is not None:
+                rel = f.path.relative_to(ctx.csv_dir).as_posix()
+                cells[_I["csv"]] = _link(ws, f"{ctx.csv_rel}/{rel}", "Open file", external=True)
         cells[_I["conclusion"]] = _cell(
             ws, rec.get("conclusion") or None, _F_INPUT, _FILL_INPUT, align=_TOP, border=_BORDER
         )
@@ -1732,60 +1729,45 @@ def _register(wb, title, ctx: Ctx, con, files) -> None:
     _write_list(s, ctx.csv_dir / "exception_register.csv", gen(), ctx.cap, total)
 
 
-# --- per-report exception sheets -------------------------------------------------------------
+# --- 5b. Exception files (index) ------------------------------------------------------------
 
 
-def _report_sheet(wb, title, ctx: Ctx, con, slug: str, name: str, files) -> None:
-    """The report's full exception list as CSV, and as a sheet when ``title`` is given."""
-    where = f"x.source_report = {sql_str(slug)}"
-    keys = [
-        r[0]
-        for r in con.execute(
-            f"""SELECT k FROM (SELECT DISTINCT unnest(json_keys(details)) AS k FROM _x x
-            WHERE {where} AND details IS NOT NULL) WHERE k NOT IN ('reason', 'lan')
-            ORDER BY k"""
-        ).fetchall()
-    ]
-    prof_keys = {k for k, _ in insights.PROFILE_COLUMNS}
-    keys = [k for k in keys if k not in prof_keys][:60]
-    extra = "".join(
-        f", json_extract_string(x.details, {sql_str('$.' + k)}) AS {_q('d:' + k)}" for k in keys
-    )
+def _xfiles_sheet(wb, title, ctx: Ctx, xfiles) -> None:
     cols = [
-        Col("Analytics Code", "check_ref"),
-        Col("Subheader", "title", "text"),
-        Col("What was found", "finding", "text"),
-        Col("Severity", "severity"),
-        *_record_cols(con, f"source_report = {sql_str(slug)}"),
-        *_PROFILE[:6],
-        *[Col(k, f"d:{k}") for k in keys],
-        *_TAIL,
+        Col("Folder", "folder"),
+        Col("File", "name", "text"),
+        Col("What it holds", "what", "text"),
+        Col("Analytics Codes", "refs", "text"),
+        Col("Rows", "rows", "int"),
+        Col("High severity exceptions", "high", "int"),
+        Col("Open", "link"),
     ]
-    total = con.execute(f"SELECT count(*) FROM _x x WHERE {where}").fetchall()[0][0]
-
-    def gen():
-        for r in _batches(con, _exc_query(where, extra)):
-            yield _prep(r, files)
-
-    path = ctx.csv_dir / f"{_file_slug(slug)}.csv"
-    if title is None:
-        out = _CsvOut(path, cols)
-        try:
-            for r in gen():
-                out.write(r)
-        finally:
-            out.close()
-        return
     s = Sheet(
         wb,
         title,
-        f"AW-R-{slug[:10]}",
-        f"Exceptions found in the {name} file(s). Filter 'Analytics Code' for one test.",
+        "AW-03F",
+        "Every exception file written beside this workbook, with the client records behind "
+        "the exceptions.",
         cols,
         ctx,
-        freeze_col="B",
+        freeze_col="C",
     )
-    _write_list(s, path, gen(), ctx.cap, total)
+    ws = s.ws
+    s.note(
+        "Each row of a file is an exception with the record it flagged: account number, the "
+        "date that places it in the period, customer name and ID, branch, product, agent, "
+        "then every other column of that record and the test's own details."
+    )
+    for f in sorted(xfiles, key=lambda f: (f.folder, f.name)):
+        rel = f.path.relative_to(ctx.csv_dir).as_posix()
+        rec = {"folder": f.folder, "name": f.path.name, "what": f.what,
+               "refs": ", ".join(f.refs), "rows": f.rows, "high": f.high}  # fmt: skip
+        cells = [_value_cell(ws, c, rec.get(c.key)) for c in cols[:-1]]
+        cells.append(_link(ws, f"{ctx.csv_rel}/{rel}", "Open", external=True))
+        s.append(cells)
+    if not xfiles:
+        s.note("No exceptions in this run.")
+    s.filter()
 
 
 # --- 6. LAN-wise ---------------------------------------------------------------------------

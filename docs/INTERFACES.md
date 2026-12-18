@@ -231,8 +231,8 @@ Master Reco layout by month and quarter, `bcfee.reporting.reco`, variances above
 (`insights.pick_samples`: one per test with exceptions except DCI/CRC, then by risk score
 across branches; counts `workbook.risk_samples` / `risk_customers`), BC fee
 computation (per tranche and month, with Excel formulas for the average, 90+ DPD % and fees), Control
-totals, Data profile, Review and sign-off, Configuration (engagement values, review period, holidays, team and every test parameter with its default, client value and value used), and `Exc - <report>` for a report with 500 or
-more exceptions. A sheet is capped at `max_rows` (default 1,000,000); the CSV holds every
+totals, Data profile, Review and sign-off, Configuration (engagement values, review period, holidays, team and every test parameter with its default, client value and value used), and
+Exception files (an index of the exception CSVs, below). A sheet is capped at `max_rows` (default 1,000,000); the CSV holds every
 row. The analyses behind the sheets are in `bcfee.reporting.insights`. Exports are never
 overwritten.
 `write_summary_pdf(e, run_id=None, out=None)` (extra `pdf`, ReportLab) writes the PDF: run
@@ -411,3 +411,20 @@ standard column names as headers and the programs' file names
   `GET /api/folder` also returns `preview: [{file, report, method, score, candidates}]`
   (`workflow.preview_files`); `POST /api/e/<e>/load-folder` takes `reports: {file: slug}`.
 
+### Changes of 18 Dec 2026 (outputs, phase 1)
+
+* Exception files (`bcfee.reporting.exception_files.write_files`) replace the per-report
+  CSVs and `Exc - <report>` sheets. In the `_csv` folder:
+  `1 By report/<report> - tests on this report only.csv` (tests whose only report is that
+  one and whose exceptions are its records, with a `Test details` column);
+  `2 By test/<code> <title>.csv` (every other test; the linked record's columns when all
+  its exceptions sit in one report, else the LAN profile);
+  `3 Duplicates/DCI-02 Duplicates - <report>.csv` (with `Duplicate type`);
+  `4 Reconciliations/CRC-01.<n> <report> <key> not in the <target>.csv`.
+  Every row: the exception columns, then Account number / LAN, `Period date (<column>)`,
+  Customer name (from the Customer Master as received), Customer ID, Branch, Product,
+  Agent, the report's other non-PII columns, Source file, Source row. Cash transactions
+  take customer and branch from Accounts opened.
+* `insights.control_totals(con)`: one row per report and month, the report's main amount
+  (`insights.CT_PARTS`, as DCI-01) and records, against report CT, with differences. The
+  Control totals sheet shows it with a yellow "Team: agreed to / explanation" column.

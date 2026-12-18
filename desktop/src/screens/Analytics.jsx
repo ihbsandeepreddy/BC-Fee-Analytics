@@ -41,7 +41,7 @@ export default function Analytics({ go, engagement, overview }) {
   const title = "MIS and Charts";
   if (!engagement) return <><Header eyebrow="Step 9" title={title} /><NeedEngagement go={go} /></>;
   if (!d) return <><Header eyebrow="Step 9" title={title} />{err ? <Msg tone="err">{err}</Msg> : <div className="grid3">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 120 }} />)}</div>}</>;
-  if (!d.months.length) return <><Header eyebrow="Step 9" title={title} /><Card><b>No portfolio file loaded yet.</b><span className="muted">The fee recompute and the portfolio charts read report 1 (Portfolio file); the fee comparison also needs report 5 (GL fee bookings).</span><div><Btn onClick={() => go("load")}>Go to Load data</Btn></div></Card></>;
+  if (!d.months.length) return <><Header eyebrow="Step 9" title={title} /><Card><b>No portfolio file loaded yet.</b><span className="muted">The fee recompute and the portfolio charts read report 1 (Portfolio file); the fee comparison also needs report GL (Fee ledger and invoices).</span><div><Btn onClick={() => go("load")}>Go to Load data</Btn></div></Card></>;
 
   const k = d.kpis || {};
   const { months, aumBy, feeMonths, codes, feeSeries, diff, collBy, collMonths, npaBy } = derived;
@@ -56,7 +56,7 @@ export default function Analytics({ go, engagement, overview }) {
       </Header>
       <div className="grid3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
         <Stat tone="violet" label="BC fee recomputed" value={inr(k.recomputed)} sub="Months with a booking, F1 to F9" />
-        <Stat tone="lime" label="BC fee booked" value={inr(k.booked)} sub="GL fee bookings (report 5)" />
+        <Stat tone="lime" label="BC fee booked" value={inr(k.booked)} sub="Fee ledger (report GL)" />
         <Stat tone={Math.abs(n(k.difference) || 0) > 0 ? "dark" : "white"} label="Booked minus recomputed" value={inr(k.difference)} sub={k.difference_pct === null || k.difference_pct === undefined ? "No booking loaded" : `${pct(k.difference_pct, 2)} of booked`} />
         <Stat label="Standard AUM (average)" value={inr(k.std_aum)} sub={`${count(k.loans)} loans · POS ${inr(k.pos)}`} />
         <Stat label="Highest 90+ DPD %" value={pct(k.npa_pct, 2)} sub={`By product, ${mon(d.latest_month)}: drives the performance fee slab`} />
@@ -90,7 +90,7 @@ export default function Analytics({ go, engagement, overview }) {
           <ChartCard title="Recomputed fee by stream" sub="Share of the recomputed fee">
             <HBars rows={d.fees.map((f) => ({ label: `${f.fee_code} ${bare(f.stream)}`, value: n(f.recomputed) || 0, note: `Booked ${short(f.booked)}` }))} fmt={inr} />
           </ChartCard>
-          {codes.length === 0 && <Card><b>No fee bookings loaded.</b><span className="muted">Load report 5 (GL fee bookings) to compare.</span></Card>}
+          {codes.length === 0 && <Card><b>No fee bookings loaded.</b><span className="muted">Load report GL (Fee ledger and invoices) to compare.</span></Card>}
         </div>
       )}
 

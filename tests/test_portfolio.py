@@ -77,7 +77,24 @@ def test_workbook_on_the_demo_book(book):
     with (csv_dir / "exception_register.csv").open(encoding="utf-8-sig") as fh:
         rows = list(csv.DictReader(fh))
     assert len(rows) == len(load_run(e, s.run_id).exceptions)
-    assert {"portfolio.csv", "lan_wise_exceptions.csv"} <= {p.name for p in csv_dir.iterdir()}
+    assert "lan_wise_exceptions.csv" in {p.name for p in csv_dir.iterdir()}
+    # Exception files: one-report tests by report, duplicates and reconciliations split.
+    dups = sorted(p.name for p in (csv_dir / "3 Duplicates").iterdir())
+    assert dups and all(n.startswith("DCI-02 Duplicates - ") for n in dups)
+    recos = sorted(p.name for p in (csv_dir / "4 Reconciliations").iterdir())
+    assert recos and all(n.startswith("CRC-01.") for n in recos)
+    by_rep = list((csv_dir / "1 By report").iterdir())
+    assert by_rep
+    for f in by_rep + list((csv_dir / "2 By test").iterdir()):
+        with f.open(encoding="utf-8-sig") as fh:
+            head = next(csv.reader(fh))
+        assert head[0] == "Analytics Code" and "Customer name" in head, f.name
+        assert not [h for h in head if h.endswith("_1")], f.name  # no clashing columns
+    with sorted(by_rep)[0].open(encoding="utf-8-sig") as fh:
+        first = next(csv.DictReader(fh))
+    assert first["Source row"] and first["Customer ID"]
+    totals = [r for r in wb["Control totals"].iter_rows(values_only=True) if r and r[0] == "1"]
+    assert totals and totals[-1][6] is not None  # agreed to the CT file
     fees = [r for r in wb["BC fee schedule"].iter_rows(values_only=True) if r and r[0] == "F1"]
     assert round(fees[0][9]) == 80000  # the planted F1 over-booking
     samp = list(wb["High-risk samples"].iter_rows(values_only=True))

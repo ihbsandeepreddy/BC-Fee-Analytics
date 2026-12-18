@@ -7,8 +7,8 @@ All of it runs in DuckDB over the engagement catalog, so it scales with the data
   latest portfolio month.
 * :func:`install_exceptions` / :func:`lan_scores` - the run's exceptions with the LAN each
   belongs to, and a traceable risk score per LAN.
-* :func:`control_totals` - rows and amount totals of every file, to cross-check with the
-  client's own reports and the GL.
+* :func:`control_totals` - each report's records and main amount by month, next to the
+  team's control totals from the system (report CT).
 * :func:`data_profile` - per report, file and column: filled, missing, distinct, min, max,
   total, negatives and zeros: a bird's-eye view of the data and of its completeness.
 """
@@ -24,7 +24,7 @@ import pyarrow as pa
 
 from bcfee.dictionary import load_dictionary
 from bcfee.storage import Engagement, Manifest
-from bcfee.types import DataType, quote_ident
+from bcfee.types import DataType, quote_ident, sql_str
 
 #: Standard column holding each exception's record, by the test's entity type.
 ENTITY_COLUMN = {
@@ -135,27 +135,68 @@ def install_profiles(con: duckdb.DuckDBPyConnection) -> None:
         ).fetchall()
 
 
-def control_totals(e: Engagement) -> pd.DataFrame:
-    """One row per current file and amount column: rows received / loaded / rejected and
-    the column's total, for cross-checking with other data (feedback point 6)."""
+# Each report's record count and main amount by month, as DCI-01 agrees them to the
+# control totals file (report CT). (report no, slug, period date, main amount, label)
+CT_PARTS: tuple[tuple[str, str, str, str | None, str], ...] = (
+    ("1", "portfolio", "month", "closing_pos", "Closing POS (all loans in the file)"),
+    ("2", "customer_master", "month", None, "Customers (count only)"),
+    ("3", "disbursements", "disbursement_date", "disbursement_amount", "Disbursement amount"),
+    ("4", "collections", "receipt_date", "collection_amount", "Collection amount"),
+    ("5", "loan_events", "event_date", "event_amount", "Event amount"),
+    ("6", "charges", "charge_date", "charge_amount", "Charge amount (before GST)"),
+    ("7", "accounts_opened", "account_opening_date", "opening_amount", "Opening amount"),
+    ("8", "cash_transactions", "transaction_date", "transaction_amount", "Transaction amount"),
+    ("9", "insurance", "insurance_date", None, "Policies (count only)"),
+    ("10", "scheme_enrolments", "scheme_date", None, "Enrolments (count only)"),
+    ("11", "complaints", "complaint_date", None, "Complaints (count only)"),
+)
+_CT_VIEW = {"portfolio": "v_portfolio", "customer_master": "v_customer_m"}
+
+
+def control_totals(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """One row per report and month: records and the report's main amount in the data
+    loaded, next to the team's control totals from the system (report CT), with the
+    differences. Reports not received are left out."""
     d = load_dictionary()
-    rows = []
-    for r in sorted(Manifest.read(e).current_loads(), key=lambda x: (x.report, x.as_on_date)):
-        name = d.report(r.report).name if r.report in {x.slug for x in d.reports} else r.report
-        base = {
-            "Report": name,
-            "File": r.source_name,
-            "Tape date": r.as_on_date,
-            "Rows received": r.rows_bronze,
-            "Rows loaded": r.rows_silver,
-            "Rows rejected": r.rows_rejected,
-            "Duplicate keys": r.duplicate_keys,
-        }
-        if not r.control_totals:
-            rows.append({**base, "Amount column": None, "Total": None})
-        for col, v in r.control_totals.items():
-            rows.append({**base, "Amount column": col, "Total": v})
-    return pd.DataFrame(rows)
+    parts = []
+    for no, slug, date, amt, label in CT_PARTS:
+        view = _CT_VIEW.get(slug, f"silver_{slug}")
+        month = date if slug in _CT_VIEW else f"last_day({date})"
+        q = (
+            f"SELECT '{no}' AS no, {sql_str(d.report(slug).name)} AS report, "
+            f"{sql_str(label)} AS what, {month} AS month, count(*) AS n, "
+            f"{f'sum({amt})' if amt else 'NULL'}::DECIMAL(18,2) AS amt FROM {view} GROUP BY ALL"
+        )
+        try:
+            con.execute(f"SELECT * FROM ({q}) LIMIT 0").fetchall()
+        except duckdb.Error:
+            continue
+        parts.append(q)
+    if not parts:
+        return pd.DataFrame()
+    try:
+        con.execute("SELECT 1 FROM silver_control_totals LIMIT 0").fetchall()
+        ct = (
+            "SELECT report_no AS no, last_day(report_month) AS month, sum(record_count) AS ct_n, "
+            "sum(amount_total)::DECIMAL(18,2) AS ct_amt FROM silver_control_totals GROUP BY ALL"
+        )
+    except duckdb.Error:
+        ct = (
+            "SELECT NULL::VARCHAR AS no, NULL::DATE AS month, NULL::BIGINT AS ct_n, "
+            "NULL::DECIMAL(18,2) AS ct_amt WHERE FALSE"
+        )
+    rows = con.execute(
+        f"""WITH o AS ({" UNION ALL ".join(parts)})
+            SELECT o.no, o.report, o.what, o.month, o.n, o.amt, c.ct_n, c.ct_amt,
+                   CASE WHEN c.ct_n IS NOT NULL THEN o.n - c.ct_n END,
+                   CASE WHEN c.ct_amt IS NOT NULL THEN coalesce(o.amt, 0) - c.ct_amt END
+            FROM o LEFT JOIN ({ct}) c ON c.no = o.no AND c.month = o.month
+            WHERE o.month IS NOT NULL
+            ORDER BY CAST(o.no AS INTEGER), o.month"""
+    ).fetchall()
+    cols = ["Report no", "Report", "Main amount", "Month", "Records (data)", "Amount (data)",
+            "Records (CT)", "Amount (CT)", "Records difference", "Amount difference"]  # fmt: skip
+    return pd.DataFrame(rows, columns=cols)
 
 
 def data_profile(e: Engagement, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:

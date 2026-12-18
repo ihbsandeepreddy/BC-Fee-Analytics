@@ -105,6 +105,15 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   return (
     <>
       <Header eyebrow="Step 2" title="Load data" step="load" go={go} sub="Load the client's reports: choose files, or pick a folder and confirm which report each file is." />
+      <Card>
+        <h2>Two files your team prepares</h2>
+        <p className="muted small" style={{ margin: 0 }}>Reports 1 to 11 come from the client. Two more are yours, loaded here the same way, each as its own file:</p>
+        <ul className="small muted" style={{ margin: "4px 0 0", paddingLeft: 18, lineHeight: 1.7 }}>
+          <li><b>CT, Bank control totals:</b> for each report and month, the record count and main amount that the team takes itself from the Bank's / BFIL's system (not from the client's extracts). Test DCI-01 and the workbook's Control totals sheet agree every report to it. Without it those columns stay blank.</li>
+          <li><b>GL, Fee ledger and invoices:</b> the BC fee booked by month and fee code (F1 to F9), from the general ledger. The fee recompute is compared with it.</li>
+        </ul>
+        <p className="muted small" style={{ margin: "4px 0 0" }}>The columns of both are in Upload_formats_CT_and_GL.xlsx (also in the user guide).</p>
+      </Card>
       <div className="split">
         <Card className="grow1">
           <h2>PII key</h2>

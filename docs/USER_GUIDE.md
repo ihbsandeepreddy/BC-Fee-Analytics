@@ -90,8 +90,17 @@ The left menu lists the steps in order; **Overview** shows which are done.
     Master Reco layout by quarter), High-risk samples and High-risk customers (counts in
     Analytics settings), with LAN-wise exceptions as a CSV only. Every sheet is locked except
     the yellow cells, with the password in Analytics settings.
-    Control totals, Data profile, and Review and sign-off. Every exception list is also saved
-    in full as CSV files in the `_csv` folder beside the workbook. Export the PDF summary too. Exports are kept in
+    Control totals (each report's records and main amount by month, agreed to the CT file),
+    Data profile, and Review and sign-off. The exceptions are saved as CSV files in the
+    `_csv` folder beside the workbook: `1 By report` (one file per client report, for the
+    tests that read only that report, with every column of the record), `2 By test` (one
+    file per other test), `3 Duplicates` (one file per report) and `4 Reconciliations`
+    (one file per CRC-01 reconciliation). Each row starts with the account / LAN, the date
+    that sets its period, customer name and ID, branch and product. The workbook's
+    Exception files sheet links to each.
+    The CT file (Bank control totals) is the team's own figures from the Bank's / BFIL's
+    system, and the GL file is the fee ledger; both are loaded in Load data like any report
+    (columns in Upload_formats_CT_and_GL.xlsx). Export the PDF summary too. Exports are kept in
     `<engagement>\exports\` and never overwritten.
 
 Tools: **SQL workbench** (read-only queries over the loaded data and the fee views) and

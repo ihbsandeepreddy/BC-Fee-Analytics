@@ -104,6 +104,7 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     wb = openpyxl.load_workbook(out, read_only=True)
     assert wb.sheetnames == [
         "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Exception register",
+            "Exception files",
         "BC fee schedule", "BC fee computation", "Input reports", "High-risk samples",
         "High-risk customers", "Control totals",
         "Data profile",
@@ -141,7 +142,7 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     assert t01[head.index("Exception Count")] == 2 and t01[head.index("Open")] == 1
     assert t01[head.index("Sample Size")] == 2
     assert t01[head.index("Intended for which BC Fee test")] == "F1 MFI & BMS AUM fee"
-    assert "Open CSV" in t01[head.index("Full list (CSV)")]
+    assert "Open file" in t01[head.index("Full list (CSV)")]
     t02 = next(r for r in a4a if r and r[0] == "T-02")
     assert t02[head.index("Team Conclusion")] == "Data not received; test not performed."
     reg = rows("Exception register")
@@ -157,10 +158,10 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     assert ph[:3] == ("Program", "Type of Analytics", "Analytics Code")
     assert "Value used in this run" in ph
     totals = rows("Control totals")
-    assert any(r and r[0] == "Disbursement register" for r in totals)
+    assert any(len(r) > 4 and r[1] == "Disbursement register" and r[4] == 2 for r in totals)
     csv_dir = out.with_name(out.stem + "_csv")
     assert sorted(p.name for p in csv_dir.iterdir()) == [
-        "disbursements.csv", "exception_register.csv", "lan_wise_exceptions.csv",
+        "1 By report", "exception_register.csv", "lan_wise_exceptions.csv",
     ]  # fmt: skip
     import csv as _csv
 
@@ -168,9 +169,11 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
         lanw = list(_csv.DictReader(fh))
     assert {r["LAN"] for r in lanw} == {"L1", "L2"} and "Risk score" in lanw[0]
 
-    with (csv_dir / "disbursements.csv").open(encoding="utf-8-sig") as fh:
+    one = csv_dir / "1 By report" / "Disbursement register - tests on this report only.csv"
+    with one.open(encoding="utf-8-sig") as fh:
         recs = list(_csv.DictReader(fh))
-    assert len(recs) == 2 and {r["note"] for r in recs} == {"xL1", "xL2"}
+    assert len(recs) == 2 and {r["Test details"] for r in recs} == {"note: xL1", "note: xL2"}
+    assert {r["LAN"] for r in recs} == {"L1", "L2"} and recs[0]["Source row"]
     with pytest.raises(LayerWriteError):
         write_working_papers(e, out=out)
     capped = write_working_papers(e, out=tmp_path / "capped.xlsx", max_rows=1)
