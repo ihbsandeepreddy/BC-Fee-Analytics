@@ -754,6 +754,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
             ("register", "Exception register"),
             ("fees", "BC fee schedule"),
             ("tranche", "BC fee computation"),
+            ("inputs", "Input reports"),
             ("samples", "High-risk samples"),
             ("customers", "High-risk customers"),
             ("totals", "Control totals"),
@@ -800,6 +801,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     _fee_schedule(wb, titles["fees"], ctx, con, fees, fee_ok, start, end)
     _fee_computation(wb, titles["tranche"], ctx, con)
     wbs = st.get("workbook") or {}
+    _input_reports(wb, titles["inputs"], ctx, con, st)
     _risk_list(wb, titles["samples"], ctx, con, "lan", int(wbs.get("risk_samples") or 0))
     _risk_list(wb, titles["customers"], ctx, con, "customer", int(wbs.get("risk_customers") or 0))
     _totals(wb, titles["totals"], ctx, e)
@@ -882,6 +884,13 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             "loans disbursed in one month) the average Standard AUM (NPA and written-off "
             "excluded), 90+ DPD % (GNPA + written-off POS over disbursement), the slab and "
             "the fee, with Excel formulas you can follow.",
+        ),
+        (
+            "inputs",
+            "Reconcile the input reports quarter by quarter, in the Master Reco layout: POS, "
+            "disbursements, substandard POS and fee collected by product, principal and "
+            "interest collected by DPD bucket and insurance counts, with each quarter's "
+            "variance against the previous one (orange: above the tolerable deviation).",
         ),
         (
             "samples",
@@ -1951,6 +1960,165 @@ def _fee_computation(wb, title, ctx: Ctx, con) -> None:
     finally:
         out.close()
     s.filter()
+
+
+# --- 7b2. Input reports (Master Reco layout) -----------------------------------------------
+
+_F_DEV = PatternFill("solid", fgColor="F4B183")
+
+
+def _input_reports(wb, title, ctx: Ctx, con, st: dict) -> None:
+    """The input reports by month and quarter, product-wise, in lakh, with quarter totals
+    and variances as formulas; variances above the tolerable deviation in orange."""
+    from bcfee.reporting import reco
+
+    r = reco.build(con)
+    qs = reco.quarters(r.months, st["fy_start"])
+    tol = float((st.get("workbook") or {}).get("tolerable_deviation_pct") or 0)
+    # columns: A label, then per quarter its months, the quarter, and (after the first)
+    # the variance value and %
+    layout: list[tuple[str, Any]] = []  # (kind, payload) per column from B
+    for i, (label, ms) in enumerate(qs):
+        layout += [("m", m) for m in ms] + [("q", (label, i))]
+        if i:
+            layout += [("vv", i), ("vp", i)]
+    s = Sheet(
+        wb,
+        title,
+        "AW-09",
+        "The input reports summarised by month and quarter (Master Reco layout), with each "
+        "quarter's variance against the one before.",
+        [],
+        ctx,
+        widths=[42] + [14] * len(layout),
+    )
+    ws = s.ws
+    team = st.get("team") or {}
+    for a, b in (
+        (st.get("client"), team.get("firm")),
+        (", ".join(q for q, _ in qs) or "-", "Business Correspondent"),
+        (st.get("period"), "Rs in Lakhs"),
+    ):
+        s.append([_cell(ws, a, _F_BOLD), _cell(ws, None), _cell(ws, b, _F_BOLD)])
+    s.append(
+        [_cell(ws, "Variance above the tolerable deviation", fill=_F_DEV),
+         _cell(ws, f"{tol:g}%", _F_BOLD)]
+    )  # fmt: skip
+    if r.missing:
+        s.note("Not loaded, so left blank: " + "; ".join(r.missing) + ".")
+    if not r.months:
+        s.note("No portfolio file loaded: the reconciliation needs it.")
+        return
+    s.append([])
+    letters = {k: get_column_letter(j + 2) for j, k in enumerate(range(len(layout)))}
+    qcol = {i: letters[j] for j, (k, v) in enumerate(layout) if k == "q" for i in [v[1]]}
+    mcols = {i: [letters[j] for j, (k, v) in enumerate(layout) if k == "m" and v in ms]
+             for i, (_, ms) in enumerate(qs)}  # fmt: skip
+    head = [_cell(ws, "Revenue Type", _F_HEAD, _FILL_HEAD, align=_WRAP, border=_BORDER)]
+    for k, v in layout:
+        h = (v.strftime("%b-%y") if k == "m" else v[0] if k == "q"
+             else "Variance Value" if k == "vv" else "Variance %")  # fmt: skip
+        head.append(_cell(ws, h, _F_HEAD, _FILL_HEAD, align=_WRAP, border=_BORDER))
+    s.append(head)
+
+    def lakh(row_label: str, v: float | None) -> float | None:
+        if v is None:
+            return None
+        return v if row_label in reco.COUNTS or row_label.endswith("Count") else v / 1e5
+
+    def write_row(label: str, vals: dict, month_formula=None, bold=False) -> int:
+        """vals: month -> number (already in lakh); month_formula(col, row) -> formula."""
+        row = s.row + 1
+        font = _F_BOLD if bold else _F
+        cells = [_cell(ws, label, font, border=_BORDER)]
+        qv: dict[int, float] = {}
+        for k, v in layout:
+            if k == "m":
+                f = month_formula(letters[layout.index((k, v))], row) if month_formula else None
+                cells.append(
+                    _cell(ws, f if f else vals.get(v), font, fmt=_FMT["num"], border=_BORDER,
+                          formula=bool(f))
+                )  # fmt: skip
+            elif k == "q":
+                i = v[1]
+                qv[i] = sum(vals.get(m) or 0 for m in qs[i][1])
+                ms = mcols[i]
+                cells.append(_cell(ws, f"=SUM({ms[0]}{row}:{ms[-1]}{row})", _F_BOLD,
+                                   fmt=_FMT["num"], border=_BORDER, formula=True))  # fmt: skip
+            else:
+                i = v
+                a, b = qcol[i], qcol[i - 1]
+                prev, cur = qv.get(i - 1) or 0, qv.get(i) or 0
+                pct = (cur - prev) / prev * 100 if prev else 0
+                fill = _F_DEV if tol and abs(pct) > tol else None
+                if k == "vv":
+                    cells.append(_cell(ws, f"={a}{row}-{b}{row}", fill=fill, fmt=_FMT["num"],
+                                       border=_BORDER, formula=True))  # fmt: skip
+                else:
+                    f = f"=IFERROR(({a}{row}-{b}{row})/{b}{row},0)"
+                    cells.append(_cell(ws, f, fill=fill, fmt="0.00%", border=_BORDER, formula=True))
+        s.append(cells)
+        return row
+
+    def group(text: str) -> None:
+        s.append([_cell(ws, text, _F_BOLD, _FILL_GROUP, border=_BORDER)]
+                 + [_cell(ws, None, fill=_FILL_GROUP, border=_BORDER) for _ in layout])  # fmt: skip
+
+    def vals_of(block: str, label: str) -> dict:
+        return {m: lakh(label, r.get(block, label, m)) for m in r.months}
+
+    s.section("Product Wise", len(layout) + 1)
+    rows_at: dict[tuple[str, str], int] = {}
+    numbers: dict[tuple[str, str], dict] = {}
+    for p in r.products:
+        group(p)
+        for label in reco.PRODUCT_METRICS:
+            if label == "Average":
+                o, c = numbers[(p, "Opening POS")], numbers[(p, "Closing POS")]
+                vals = {m: ((o.get(m) or 0) + (c.get(m) or 0)) / 2 for m in r.months}
+                ro, rc = rows_at[(p, "Opening POS")], rows_at[(p, "Closing POS")]
+                rows_at[(p, label)] = write_row(
+                    label, vals, lambda col, _row, ro=ro, rc=rc: f"=({col}{ro}+{col}{rc})/2"
+                )
+            else:
+                vals = vals_of(p, label)
+                rows_at[(p, label)] = write_row(label, vals)
+            numbers[(p, label)] = vals
+    group("Total")
+    for label in reco.PRODUCT_METRICS:
+        vals = {m: sum(numbers[(p, label)].get(m) or 0 for p in r.products) for m in r.months}
+        refs = [rows_at[(p, label)] for p in r.products]
+        total = lambda col, _row, refs=refs: "=" + "+".join(f"{col}{x}" for x in refs)  # noqa: E731
+        write_row(label, vals, total, bold=True)
+    labels = [b[0] for b in reco.BUCKETS] + [reco.AGENTS_ROW]
+    for part in ("Principal", "Interest"):
+        s.append([])
+        group(part)
+        for label in labels:
+            vals = vals_of(part, label)
+            rows_at[(part, label)] = write_row(label, vals)
+            numbers[(part, label)] = vals
+    s.append([])
+    group("Total collections (principal + interest)")
+    for label in labels:
+        a, b = rows_at[("Principal", label)], rows_at[("Interest", label)]
+        vals = {m: (numbers[("Principal", label)].get(m) or 0)
+                + (numbers[("Interest", label)].get(m) or 0) for m in r.months}  # fmt: skip
+        write_row(label, vals, lambda col, _row, a=a, b=b: f"={col}{a}+{col}{b}", bold=True)
+    if r.insurance:
+        s.append([])
+        group("Insurance")
+        for t in r.insurance:
+            label = t.replace("_", " ").title() + " - Count"
+            write_row(label, {m: r.get("Insurance", t, m) for m in r.months})
+    s.append([])
+    s.note(
+        "Opening POS = the previous month's Closing POS; POS excludes written-off loans; "
+        "Substandard POS = over 90 DPD. Average = (Opening + Closing) / 2. Fee Collected = "
+        "LPF and other charges net of waivers and refunds. Collections by the DPD at the "
+        "start of the month; agents = collected_by other than the BC. Quarter = sum of its "
+        "months, as in the Master Reco; variance against the previous quarter."
+    )
 
 
 # --- 7c. High-risk samples and customers -------------------------------------------------
