@@ -428,3 +428,6 @@ standard column names as headers and the programs' file names
 * `insights.control_totals(con)`: one row per report and month, the report's main amount
   (`insights.CT_PARTS`, as DCI-01) and records, against report CT, with differences. The
   Control totals sheet shows it with a yellow "Team: agreed to / explanation" column.
+* Input reports (user's answers, 18 Dec): POS rows are Standard POS (0 to 90 DPD, not
+  written off), as the fee grid; Average = (Opening + Closing) / 2; a quarter adds its
+  three months; `workbook.tolerable_deviation_pct` defaults to 0 (any variance is marked).

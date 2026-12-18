@@ -67,7 +67,8 @@ def _put(r: Reco, block: str, row: str, rows) -> None:
 
 
 def build(con: duckdb.DuckDBPyConnection) -> Reco:
-    """Summarise the loaded reports by month (portfolio months) and product."""
+    """Summarise the loaded reports by month (portfolio months) and product. POS is
+    Standard POS (0 to 90 DPD, not written off), the fee grid's basis."""
     if not _has(con, "v_portfolio"):
         return Reco([], [], missing=["Portfolio file"])
     months = [m for (m,) in con.execute("SELECT month FROM v_months ORDER BY 1").fetchall()]
@@ -81,7 +82,7 @@ def build(con: duckdb.DuckDBPyConnection) -> Reco:
     r = Reco(months, products)
     pos = con.execute(
         """SELECT month, coalesce(product_type, 'OTHER'),
-                  sum(closing_pos) FILTER (WHERE NOT coalesce(write_off_flag, FALSE)),
+                  sum(closing_pos) FILTER (WHERE is_standard),
                   sum(closing_pos) FILTER (WHERE coalesce(dpd, 0) > 90
                                              AND NOT coalesce(write_off_flag, FALSE))
            FROM v_portfolio GROUP BY ALL"""

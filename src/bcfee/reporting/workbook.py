@@ -2055,7 +2055,7 @@ def _input_reports(wb, title, ctx: Ctx, con, st: dict) -> None:
                 a, b = qcol[i], qcol[i - 1]
                 prev, cur = qv.get(i - 1) or 0, qv.get(i) or 0
                 pct = (cur - prev) / prev * 100 if prev else 0
-                fill = _F_DEV if tol and abs(pct) > tol else None
+                fill = _F_DEV if abs(pct) > tol + 1e-9 else None
                 if k == "vv":
                     cells.append(_cell(ws, f"={a}{row}-{b}{row}", fill=fill, fmt=_FMT["num"],
                                        border=_BORDER, formula=True))  # fmt: skip
@@ -2118,8 +2118,9 @@ def _input_reports(wb, title, ctx: Ctx, con, st: dict) -> None:
             write_row(label, {m: r.get("Insurance", t, m) for m in r.months})
     s.append([])
     s.note(
-        "Opening POS = the previous month's Closing POS; POS excludes written-off loans; "
-        "Substandard POS = over 90 DPD. Average = (Opening + Closing) / 2. Fee Collected = "
+        "POS is on the fee grid's basis: Standard POS (0 to 90 DPD, not written off). "
+        "Opening POS = the previous month's Closing POS; Substandard POS = over 90 DPD, "
+        "not written off. Average = (Opening + Closing) / 2. Fee Collected = "
         "LPF and other charges net of waivers and refunds. Collections by the DPD at the "
         "start of the month; agents = collected_by other than the BC. Quarter = sum of its "
         "months, as in the Master Reco; variance against the previous quarter."

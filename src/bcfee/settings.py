@@ -60,7 +60,7 @@ DEFAULTS: dict[str, Any] = {
         "password": "Brahma@1953",
         "risk_samples": 25,
         "risk_customers": 25,
-        "tolerable_deviation_pct": 10,
+        "tolerable_deviation_pct": 0,
     },
 }
 
