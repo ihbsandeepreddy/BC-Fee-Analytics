@@ -1,5 +1,5 @@
 """Draw the app icon: the Devanagari letter "la" (ल) in ink on a yellow tile, as in Loans
-Analytics, with a small "BC" at the bottom-left corner of the letter so the two apps are told
+Analytics, with a small "BC" at the bottom-right corner of the letter, like a © so the two apps are told
 apart on the taskbar. Ink outline and hard offset shadow, as in the app's working-paper theme.
 
 Run with Pillow: python desktop/scripts/make_icon.py. Writes desktop/public/bcfee.png (512 px,
@@ -50,18 +50,18 @@ def draw(size: int) -> Image.Image:
         (tile[0] + off, tile[1] + off, tile[2] + off, tile[3] + off), radius=r, fill=INK
     )
     d.rounded_rectangle(tile, radius=r, fill=YELLOW, outline=INK, width=line)
-    f = font(DEVANAGARI, round(big * 0.52))
+    f = font(DEVANAGARI, round(big * 0.54))
     box = d.textbbox((0, 0), "ल", font=f)
     w, h = box[2] - box[0], box[3] - box[1]
-    cx, cy = (tile[0] + tile[2]) / 2 + big * 0.09, (tile[1] + tile[3]) / 2 - big * 0.04
+    cx, cy = (tile[0] + tile[2]) / 2 - big * 0.05, (tile[1] + tile[3]) / 2 - big * 0.01
     x, y = cx - w / 2 - box[0], cy - h / 2 - box[1]
     d.text((x, y), "ल", font=f, fill=INK)
-    # "BC" at the bottom-left corner of the letter
-    g = font(LATIN, round(big * 0.15))
+    # a small "BC" at the bottom-right corner of the letter, like a ©
+    g = font(LATIN, round(big * 0.10))
     b = d.textbbox((0, 0), "BC", font=g)
     bw, bh = b[2] - b[0], b[3] - b[1]
-    left, bottom = cx - w / 2, cy + h / 2
-    d.text((left - bw - big * 0.01 - b[0], bottom - bh * 0.35 - b[1]), "BC", font=g, fill=INK)
+    right, bottom = cx + w / 2, cy + h / 2
+    d.text((right + big * 0.015 - b[0], bottom - bh - b[1]), "BC", font=g, fill=INK)
     return im.resize((size, size), Image.LANCZOS)
 
 
