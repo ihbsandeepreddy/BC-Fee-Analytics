@@ -253,12 +253,25 @@ class Service:
             self._run_cache.clear()
         return self.state()
 
-    def create(self, name: str) -> dict[str, Any]:
+    def create(self, name: str, body: dict | None = None) -> dict[str, Any]:
+        """A new engagement; ``firm``, ``frn`` and ``client`` (optional) go to its
+        settings, so the workbook and PDF carry the audit firm from the start."""
+        from bcfee import settings as cfg
+
+        body = body or {}
         with self._locked():
             try:
                 e = workflow.create_engagement(self.workspace, name or "")
             except ValueError as exc:
                 raise ApiError(400, str(exc)) from exc
+            team = {k: str(body.get(k) or "").strip() for k in ("firm", "frn")}
+            client = str(body.get("client") or "").strip()
+            if any(team.values()) or client:
+                st = cfg.load_settings(e)
+                st["team"].update({k: v for k, v in team.items() if v})
+                if client:
+                    st["client"] = client
+                cfg.save_settings(e, st)
         return {"name": e.root.name}
 
     def overview(self, name: str, key: str | None = None) -> dict[str, Any]:
@@ -1360,7 +1373,7 @@ def make_handler(svc: Service, token: str, static_dir: Path | None, port: int):
                 elif fn == "set_workspace":
                     out = svc.set_workspace(body.get("path", ""))
                 elif fn == "create":
-                    out = svc.create(body.get("name", ""))
+                    out = svc.create(body.get("name", ""), body)
                 elif fn == "start_demo":
                     out = svc.start_demo(body)
                 elif fn == "export_config":

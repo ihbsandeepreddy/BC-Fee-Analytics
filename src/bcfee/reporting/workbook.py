@@ -18,8 +18,8 @@ stops at about 10 lakh rows; a client book can produce more). Sheets, in order:
    exceptions, the parameters used and the sign-off.
 5. **Exception register** - every exception in plain words: the finding, the record (by its
    standard column name), the loan's terms and the review decision.
-6. **LAN-wise exceptions** - one row per LAN with every test that flagged it and a traceable
-   risk score.
+6. **LAN-wise exceptions** - CSV only (``lan_wise_exceptions.csv``): one row per LAN with
+   every test that flagged it and a traceable risk score.
 7. **BC fee schedule** - per fee stream the tests and results with the fee recomputed vs
    booked over the review period, and the recomputation by month and stream.
    **BC fee computation** - the base and performance fee per tranche (one branch's loans
@@ -59,7 +59,7 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.chart.axis import ChartLines
 from openpyxl.chart.shapes import GraphicalProperties
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
 from openpyxl.utils import get_column_letter
 
 from bcfee.dictionary import load_dictionary
@@ -108,6 +108,7 @@ _FILL_STATUS = {
     "Run, no exceptions": PatternFill("solid", fgColor="E2EFDA"),
     "Not run, data not received": PatternFill("solid", fgColor="EDEDED"),
 }
+_UNLOCKED = Protection(locked=False)
 _THIN = Side(style="thin", color="BFBFBF")
 _BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 _WRAP = Alignment(wrap_text=True, vertical="center")
@@ -122,7 +123,7 @@ _FMT = {
     "pct": "0.00",
     "date": "dd-mmm-yyyy",
 }
-HEADER_ROWS = 8  # the working-paper block above every table
+HEADER_ROWS = 9  # the working-paper block above every table
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,8 @@ class Col:
 class Ctx:
     engagement: str
     period: str
+    firm: str
+    password: str
     run_id: str
     run_at: str
     as_on: date | None
@@ -190,6 +193,8 @@ def _cell(ws, v, font=_F, fill=None, fmt=None, align=None, border=None, formula=
     c.font = font
     if fill is not None:
         c.fill = fill
+        if fill is _FILL_INPUT:  # the team's cells stay editable on a protected sheet
+            c.protection = _UNLOCKED
     if fmt:
         c.number_format = fmt
     if align is not None:
@@ -257,6 +262,13 @@ class Sheet:
         self.ctx = ctx
         ws = self.ws
         ws.sheet_view.showGridLines = False
+        if ctx.password:
+            # Lock everything but the yellow input cells; filtering, sorting and resizing
+            # columns stay allowed so the sheet can still be worked.
+            p = ws.protection
+            p.sheet, p.password = True, ctx.password
+            p.autoFilter = p.sort = p.formatColumns = p.formatRows = False
+            p.selectLockedCells = p.selectUnlockedCells = False
         ws.sheet_view.zoomScale = 90
         ws_widths = widths or [c.width for c in self.cols]
         for i, w in enumerate(ws_widths):
@@ -268,6 +280,7 @@ class Sheet:
             + [_cell(ws, None, fill=_FILL_HEAD) for _ in range(n - 1)]
         )
         info = (
+            ("Audit firm", ctx.firm or None, not ctx.firm),
             ("Client / engagement", ctx.engagement, False),
             ("Period", ctx.period, False),
             ("WP reference", f"{ref} · run {ctx.run_id[:8]} · {ctx.run_at}", False),
@@ -646,9 +659,16 @@ def write_working_papers(
     csv_dir = out.with_name(out.stem + "_csv")
     if csv_dir.exists():
         raise LayerWriteError(f"{csv_dir} already exists; exports are written once")
+    from bcfee import settings as cfg
+
+    st = cfg.load_settings(e)
+    team = st.get("team") or {}
+    firm = " · ".join(x for x in (team.get("firm"), team.get("frn") and f"FRN {team['frn']}") if x)
     ctx = Ctx(
-        engagement=str(m.get("engagement") or e.root.name),
-        period=f"{m.get('period_start')} to {m.get('period_end')}",
+        engagement=str(st.get("client") or m.get("engagement") or e.root.name),
+        period=period_text(m.get("period_start"), m.get("period_end")),
+        firm=firm,
+        password=str((st.get("workbook") or {}).get("password") or ""),
         run_id=run.run_id,
         run_at=str(m.get("created_at") or "")[:16].replace("T", " "),
         as_on=as_on,
@@ -662,6 +682,19 @@ def write_working_papers(
     finally:
         con.close()
     return out
+
+
+def _d(v: Any) -> date | None:
+    if v is None or v == "":
+        return None
+    return v if isinstance(v, date) else date.fromisoformat(str(v)[:10])
+
+
+def period_text(start: Any, end: Any) -> str:
+    """'01-Apr-2026 to 30-Jun-2026': the run's review period, as on every sheet."""
+    a, b = _d(start), _d(end)
+    f = lambda x: x.strftime("%d-%b-%Y") if x else "-"  # noqa: E731
+    return f"{f(a)} to {f(b)}"
 
 
 def _catalog(e: Engagement) -> duckdb.DuckDBPyConnection:
@@ -692,6 +725,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     insights.install_profiles(con)
     insights.install_exceptions(con, run.exceptions)
     insights.lan_scores(con)
+    insights.customer_scores(con)
     con.execute(
         "CREATE OR REPLACE TEMP TABLE _checks AS SELECT * FROM (VALUES "
         + ", ".join(
@@ -718,9 +752,10 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
             ("charts", "MIS and Charts"),
             *((s.lower(), program_name(s)) for s in sheets),
             ("register", "Exception register"),
-            ("lanwise", "LAN-wise exceptions"),
             ("fees", "BC fee schedule"),
             ("tranche", "BC fee computation"),
+            ("samples", "High-risk samples"),
+            ("customers", "High-risk customers"),
             ("totals", "Control totals"),
             ("profile", "Data profile"),
             ("signoff", "Review and sign-off"),
@@ -745,8 +780,10 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     }
     so = signoff.state(e, run.run_id)
     fee_ok = _has(con, "v_fee_compare")
-    start = st["review"].get("period_start") or st["fy_start"]
-    end = st["review"].get("period_end") or st["fy_end"]
+    start = (
+        _d(run.manifest.get("period_start")) or st["review"].get("period_start") or st["fy_start"]
+    )
+    end = _d(run.manifest.get("period_end")) or st["review"].get("period_end") or st["fy_end"]
     try:
         fees = summary.by_fee(run, con if fee_ok else None, start, end)
     except Exception:  # noqa: BLE001 - fee reports incomplete
@@ -759,9 +796,12 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
         part = [r for r in rows if r["sheet"].upper() == sh]
         _program(wb, titles[sh.lower()], sh, ctx, part, con, rep_title, titles["register"], so)
     _register(wb, titles["register"], ctx, con, files)
-    _lanwise(wb, titles["lanwise"], ctx, con)
+    _lanwise(ctx, con)
     _fee_schedule(wb, titles["fees"], ctx, con, fees, fee_ok, start, end)
     _fee_computation(wb, titles["tranche"], ctx, con)
+    wbs = st.get("workbook") or {}
+    _risk_list(wb, titles["samples"], ctx, con, "lan", int(wbs.get("risk_samples") or 0))
+    _risk_list(wb, titles["customers"], ctx, con, "customer", int(wbs.get("risk_customers") or 0))
     _totals(wb, titles["totals"], ctx, e)
     _profile(wb, titles["profile"], ctx, e, con)
     _signoff_sheet(wb, titles["signoff"], ctx, e, rows, so)
@@ -831,7 +871,6 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             "Read every exception in plain words: the finding, the record, the loan's terms "
             "and the review decision. Filter Analytics Code or Severity.",
         ),
-        ("lanwise", "See each LAN once, with every test that flagged it and its risk score."),
         (
             "fees",
             "Agree the BC fee: per stream F1 to F9 the tests and their results with the fee "
@@ -843,6 +882,17 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             "loans disbursed in one month) the average Standard AUM (NPA and written-off "
             "excluded), 90+ DPD % (GNPA + written-off POS over disbursement), the slab and "
             "the fee, with Excel formulas you can follow.",
+        ),
+        (
+            "samples",
+            "Pick the high-risk LANs to test: at least one from every test with exceptions "
+            "(completeness tests aside), then the highest risk scores across branches, with "
+            "yellow columns for the result. The count is set in Analytics settings.",
+        ),
+        (
+            "customers",
+            "The same for customers: every exception on the customer or their loans, scored "
+            "and picked the same way.",
         ),
         (
             "totals",
@@ -990,6 +1040,7 @@ def _bar(ws, title, first, last, min_col, max_col, anchor, colors, stacked=True,
     ch.legend.position, ch.legend.overlay = "b", False
     ch.title.overlay = False
     ws.add_chart(ch, anchor)
+    return int(ch.height / 0.53) + 2  # rows the chart covers (default row 15 pt)
 
 
 def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
@@ -1073,9 +1124,11 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
             [_cell(ws, g, border=_BORDER)]
             + [_cell(ws, v, fmt=_FMT["int"], border=_BORDER) for v in (h, m_, lo)]
         )
+    lane = 0  # the first free row in the chart column, so the charts never overlap
     if grp:
-        _bar(ws, "Exceptions by type and severity", first, s.row, 2, 4, f"L{first - 1}",
-             _SEV_COLORS)  # fmt: skip
+        top = max(first - 1, lane)
+        lane = top + _bar(ws, "Exceptions by type and severity", first, s.row, 2, 4,
+                          f"L{top}", _SEV_COLORS)  # fmt: skip
     s.append([])
     s.section("By fee stream (recomputed vs booked over the review period)", 9)
     head = ["Fee · Stream", "Tests", "With exceptions", "Exceptions", "Open", "Recomputed",
@@ -1097,8 +1150,9 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
                                                      "Medium"], border=_BORDER)]
         )  # fmt: skip
     if fees and any(f.get("recomputed") is not None for f in fees):
-        _bar(ws, "Fee recomputed vs booked by stream (₹)", first, s.row, 6, 7,
-             f"L{first - 1}", ["1F3864", "F28C38"], stacked=False, fmt="#,##0")  # fmt: skip
+        top = max(first - 1, lane)
+        lane = top + _bar(ws, "Fee recomputed vs booked by stream (₹)", first, s.row, 6, 7,
+                          f"L{top}", ["1F3864", "F28C38"], stacked=False, fmt="#,##0")  # fmt: skip
     for dim, label in (("branch_code", "branch"), ("product_type", "product")):
         s.append([])
         s.section(f"Exceptions by {label} (top 15)", 5)
@@ -1490,7 +1544,7 @@ def _program(wb, title, sheet, ctx: Ctx, rows, con, rep_title, register, so) -> 
         f"{name} program with the results of this run, in program order.",
         _PROGRAM_COLS,
         ctx,
-        freeze_col="F",
+        freeze_col="B",
     )
     ws = s.ws
     first_report = dict(
@@ -1634,7 +1688,7 @@ def _register(wb, title, ctx: Ctx, con, files) -> None:
         "Every exception in plain words, with the loan's terms and the review decision.",
         cols,
         ctx,
-        freeze_col="E",
+        freeze_col="C",
     )
     total = con.execute("SELECT count(*) FROM _x").fetchall()[0][0]
 
@@ -1697,7 +1751,7 @@ def _report_sheet(wb, title, ctx: Ctx, con, slug: str, name: str, files) -> None
         f"Exceptions found in the {name} file(s). Filter 'Analytics Code' for one test.",
         cols,
         ctx,
-        freeze_col="D",
+        freeze_col="B",
     )
     _write_list(s, path, gen(), ctx.cap, total)
 
@@ -1705,7 +1759,9 @@ def _report_sheet(wb, title, ctx: Ctx, con, slug: str, name: str, files) -> None
 # --- 6. LAN-wise ---------------------------------------------------------------------------
 
 
-def _lanwise(wb, title, ctx: Ctx, con) -> None:
+def _lanwise(ctx: Ctx, con) -> None:
+    """One row per LAN flagged, in CSV only (the register has the same exceptions; a sheet
+    would only make the workbook larger)."""
     cols = [
         *_PROFILE,
         Col("Exceptions", "exceptions", "int"),
@@ -1719,16 +1775,6 @@ def _lanwise(wb, title, ctx: Ctx, con) -> None:
         Col("Risk score", "risk_score", "num"),
         Col("Risk rating", "risk_rating"),
     ]
-    s = Sheet(
-        wb,
-        title,
-        "AW-04",
-        "One row per LAN with every test that flagged it (sorted by risk score).",
-        cols,
-        ctx,
-        freeze_col="B",
-    )
-    total = con.execute("SELECT count(*) FROM _lan_risk").fetchall()[0][0]
     q = """
         WITH f AS (
           SELECT lan_key AS lan,
@@ -1739,7 +1785,12 @@ def _lanwise(wb, title, ctx: Ctx, con) -> None:
           WHERE lan_key IS NOT NULL GROUP BY lan_key)
         SELECT r.*, f.findings FROM _lan_risk r JOIN f USING (lan)
         ORDER BY r.risk_score DESC, r.lan"""
-    _write_list(s, ctx.csv_dir / "lan_wise_exceptions.csv", _batches(con, q), ctx.cap, total)
+    out = _CsvOut(ctx.csv_dir / "lan_wise_exceptions.csv", cols)
+    try:
+        for r in _batches(con, q):
+            out.write(r)
+    finally:
+        out.close()
 
 
 # --- 7. BC fee schedule --------------------------------------------------------------------
@@ -1900,6 +1951,94 @@ def _fee_computation(wb, title, ctx: Ctx, con) -> None:
     finally:
         out.close()
     s.filter()
+
+
+# --- 7c. High-risk samples and customers -------------------------------------------------
+
+
+def _risk_list(wb, title, ctx: Ctx, con, kind: str, count: int) -> None:
+    """The high-risk LANs or customers to test, with why each was picked and how the risk
+    rating is given."""
+    lan = kind == "lan"
+    who = "LAN" if lan else "customer"
+    cols = [
+        Col("S.No", "sno", "int"),
+        Col("Basis of selection", "basis", "text"),
+        *(
+            _PROFILE
+            if lan
+            else [
+                Col("Unique ID (customer_id)", "customer_id"),
+                Col("Branch", "branch_code"),
+                Col("Products", "products"),
+                Col("Loans", "loans", "int"),
+                Col("LANs flagged", "lans_flagged", "int"),
+                Col("POS (latest month)", "closing_pos", "amount"),
+                Col("Worst DPD", "dpd", "int"),
+            ]
+        ),
+        Col("Exceptions", "exceptions", "int"),
+        Col("High", "high", "int"),
+        Col("Medium", "medium", "int"),
+        Col("Low", "low", "int"),
+        Col("Tests that flagged it", "analytics", "int"),
+        Col("Analytics Codes", "refs", "text"),
+        Col("Amount at risk", "amount_at_risk", "amount"),
+        Col("Points: severity", "pts_severity", "num"),
+        Col("Points: tests", "pts_analytics", "num"),
+        Col("Points: amount", "pts_amount", "num"),
+        Col("Points: NPA", "pts_npa", "num"),
+        Col("Points: DPD", "pts_dpd", "num"),
+        Col("Risk score", "risk_score", "num"),
+        Col("Risk rating", "risk_rating"),
+        Col("Tested by / date", "tested_by", "text"),
+        Col("Result of testing", "result", "text"),
+    ]
+    s = Sheet(
+        wb,
+        title,
+        "AW-07" if lan else "AW-07C",
+        f"The high-risk {who}s to test ({count} set in Analytics settings), covering every "
+        "type of exception; the basis is below the list.",
+        cols,
+        ctx,
+        freeze_col="C",
+    )
+    table, key = ("_lan_risk", "lan") if lan else ("_cust_risk", "customer_id")
+    rows = insights.pick_samples(con, table, key, count)
+    total = con.execute(f"SELECT count(*) FROM {table}").fetchall()[0][0]
+    for i, r in enumerate(rows, 1):
+        s.record(dict(r, sno=i), {"tested_by": _FILL_INPUT, "result": _FILL_INPUT})
+    if not rows:
+        s.note(f"No {who}s with exceptions in this run, or the count in Analytics settings is 0.")
+    s.filter()
+    sc = insights.SCORING
+    sp = sc["severity_points"]
+    covered = sum(1 for r in rows if str(r.get("basis", "")).startswith("Covers"))
+    s.append([])
+    s.section("Basis of selection", 4)
+    for t in (
+        f"Population: {total:,} {who}s with at least one exception in this run. Sample: "
+        f"{len(rows):,} ({count:,} asked for in Analytics settings).",
+        f"Coverage: {covered:,} picked first so every test with exceptions is represented by "
+        "its highest-scored "
+        f"{who} (the data completeness tests, {', '.join(insights.COMPLETENESS_PREFIXES)}, "
+        "are left out: they test the files, not a loan). If there are more such tests than the "
+        "count, the sample grows to cover them all.",
+        "The rest: the highest risk scores, preferring branches not yet in the sample, so the "
+        "sample spreads across the book rather than one branch.",
+        f"Risk score = severity points (High {sp['High']}, Medium {sp['Medium']}, Low "
+        f"{sp['Low']} per exception) + {sc['analytic_points']} per distinct test that flagged "
+        f"it + {sc['amount_points_per_lakh']} per lakh of amount at risk (at most "
+        f"{sc['amount_points_cap']}) + {sc['npa_points']} if NPA (over 90 DPD) + "
+        f"{sc['dpd_points_per_30']} per 30 days past due"
+        + ("" if lan else " on the customer's worst loan")
+        + ". Each part is a column above, so the score can be traced.",
+        "Risk rating: High = a High-severity exception or NPA; Medium = any other exception "
+        "or over 30 DPD; Low = the rest.",
+        "Record the testing in the yellow columns.",
+    ):
+        s.append([_cell(s.ws, t)])
 
 
 # --- 10. Configuration ---------------------------------------------------------------------

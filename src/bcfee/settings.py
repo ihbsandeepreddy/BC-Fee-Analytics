@@ -52,6 +52,16 @@ DEFAULTS: dict[str, Any] = {
     "review": {"period_start": None, "period_end": None},
     "params": {},
     "team": {"firm": "", "frn": "", "partner": "", "preparer": "", "reviewer": ""},
+    # The analytics workbook: the sheet password (cells other than the team's inputs are
+    # locked; Excel's sheet protection stops edits, it is not encryption), how many
+    # high-risk samples and customers to list, and the tolerable deviation for the
+    # Input reports reconciliation (variance % above it is highlighted).
+    "workbook": {
+        "password": "Brahma@1953",
+        "risk_samples": 25,
+        "risk_customers": 25,
+        "tolerable_deviation_pct": 10,
+    },
 }
 
 #: Settings that are placeholders in SQL (the rest are labels for the papers).
@@ -123,6 +133,19 @@ def _validate(s: dict[str, Any]) -> dict[str, Any]:
     if r["period_start"] and r["period_end"] and r["period_start"] > r["period_end"]:
         raise ValueError("the review period ends before it starts")
     s["team"] = {k: str(v or "").strip() for k, v in (s.get("team") or {}).items()}
+    wb = s["workbook"]
+    wb["password"] = str(wb.get("password") or "")
+    for k, lo, hi in (("risk_samples", 0, 5000), ("risk_customers", 0, 5000)):
+        try:
+            wb[k] = int(wb.get(k) or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{k.replace('_', ' ')} must be a whole number") from exc
+        if not lo <= wb[k] <= hi:
+            raise ValueError(f"{k.replace('_', ' ')} must be between {lo} and {hi}")
+    try:
+        wb["tolerable_deviation_pct"] = float(wb.get("tolerable_deviation_pct") or 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("the tolerable deviation must be a percentage") from exc
     s["params"] = {k: v for k, v in (s.get("params") or {}).items() if v not in ("", None)}
     return s
 

@@ -104,13 +104,14 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     wb = openpyxl.load_workbook(out, read_only=True)
     assert wb.sheetnames == [
         "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Exception register",
-        "LAN-wise exceptions", "BC fee schedule", "BC fee computation", "Control totals",
+        "BC fee schedule", "BC fee computation", "High-risk samples",
+        "High-risk customers", "Control totals",
         "Data profile",
         "Review and sign-off", "Configuration",
     ]  # fmt: skip
     rows = lambda name: list(wb[name].iter_rows(values_only=True))  # noqa: E731
     howto = rows("How to use")
-    assert howto[0][0] == "How to use" and howto[3][1].startswith("AW-00")
+    assert howto[0][0] == "How to use" and howto[4][1].startswith("AW-00")
     assert any(r and r[0] == "exception_register.csv" for r in howto)
     summ = rows("Summary")
     k = {
@@ -143,10 +144,6 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     assert first[rh.index("Record key value")] == "L2" and first[rh.index("Severity")] == "High"
     assert first[rh.index("Disposition")] == "Misstatement"
     assert first[rh.index("What was found")].startswith("Above limit.")
-    lanw = rows("LAN-wise exceptions")
-    lh = lanw[_find(lanw, "LAN")]
-    assert {r[0] for r in lanw[_find(lanw, "LAN") + 1 :]} == {"L1", "L2"}
-    assert "Risk score" in lh
     conf = rows("Configuration")
     assert any(r and r[0] == "Client" for r in conf)
     assert any(r and r[0] == "Threshold (₹)" for r in conf)
@@ -160,6 +157,10 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
         "disbursements.csv", "exception_register.csv", "lan_wise_exceptions.csv",
     ]  # fmt: skip
     import csv as _csv
+
+    with (csv_dir / "lan_wise_exceptions.csv").open(encoding="utf-8-sig") as fh:
+        lanw = list(_csv.DictReader(fh))
+    assert {r["LAN"] for r in lanw} == {"L1", "L2"} and "Risk score" in lanw[0]
 
     with (csv_dir / "disbursements.csv").open(encoding="utf-8-sig") as fh:
         recs = list(_csv.DictReader(fh))

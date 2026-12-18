@@ -290,3 +290,111 @@ def lan_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None) -> N
                        ELSE 'Low' END AS risk_rating
            FROM _lan_risk"""
     ).fetchall()
+
+
+def customer_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None) -> None:
+    """Create ``_cust_risk``: one row per customer with an exception (on the customer or on
+    any of their loans), scored like a LAN: severity points + points per distinct test +
+    amount at risk (per lakh, capped) + NPA points + DPD points on the worst loan."""
+    sc = scoring or SCORING
+    sp = sc["severity_points"]
+    con.execute(
+        f"""CREATE OR REPLACE TEMP TABLE _cust_risk AS
+        WITH e AS (
+          SELECT coalesce(x.cust_key, p.customer_id) AS customer_id, x.*
+          FROM _x x LEFT JOIN _profile p ON p.lan = x.lan_key),
+        c AS (
+          SELECT customer_id,
+                 count(*) AS exceptions,
+                 count(*) FILTER (WHERE severity = 'High') AS high,
+                 count(*) FILTER (WHERE severity = 'Medium') AS medium,
+                 count(*) FILTER (WHERE severity = 'Low') AS low,
+                 count(DISTINCT check_ref) AS analytics,
+                 string_agg(DISTINCT check_ref, ', ' ORDER BY check_ref) AS refs,
+                 count(DISTINCT lan_key) AS lans_flagged,
+                 coalesce(sum(amount_at_risk), 0) AS amount_at_risk
+          FROM e WHERE customer_id IS NOT NULL GROUP BY customer_id),
+        l AS (
+          SELECT customer_id, count(*) AS loans, mode(branch_code) AS branch_code,
+                 string_agg(DISTINCT product_type, ', ') AS products,
+                 sum(closing_pos) AS closing_pos, max(dpd) AS dpd,
+                 bool_or(coalesce(npa_flag, FALSE)) AS npa_flag
+          FROM _profile GROUP BY customer_id)
+        SELECT c.*, l.loans, l.branch_code, l.products, l.closing_pos, l.dpd, l.npa_flag,
+               c.high * {float(sp["High"])} + c.medium * {float(sp["Medium"])}
+                 + c.low * {float(sp["Low"])} AS pts_severity,
+               c.analytics * {float(sc["analytic_points"])} AS pts_analytics,
+               least({float(sc["amount_points_cap"])},
+                     c.amount_at_risk / 100000.0 * {float(sc["amount_points_per_lakh"])})
+                 AS pts_amount,
+               CASE WHEN coalesce(l.npa_flag, FALSE) THEN {float(sc["npa_points"])} ELSE 0 END
+                 AS pts_npa,
+               floor(greatest(coalesce(l.dpd, 0), 0) / 30.0)
+                 * {float(sc["dpd_points_per_30"])} AS pts_dpd
+        FROM c LEFT JOIN l USING (customer_id)"""
+    ).fetchall()
+    con.execute(
+        """CREATE OR REPLACE TEMP TABLE _cust_risk AS
+           SELECT *, round(pts_severity + pts_analytics + pts_amount + pts_npa + pts_dpd, 1)
+                     AS risk_score,
+                  CASE WHEN high > 0 OR coalesce(npa_flag, FALSE) THEN 'High'
+                       WHEN exceptions > 0 OR coalesce(dpd, 0) > 30 THEN 'Medium'
+                       ELSE 'Low' END AS risk_rating
+           FROM _cust_risk"""
+    ).fetchall()
+
+
+#: Types of Analytics left out of the "one sample from every test" rule: they test the
+#: data's completeness, not a loan or a customer.
+COMPLETENESS_PREFIXES = ("DCI-", "CRC-")
+
+
+def pick_samples(
+    con: duckdb.DuckDBPyConnection, table: str, key: str, count: int
+) -> list[dict[str, Any]]:
+    """The high-risk sample from ``table`` (``_lan_risk`` keyed by ``lan`` or
+    ``_cust_risk`` keyed by ``customer_id``): first the highest-scored record of every test
+    with exceptions (completeness tests aside), so each exception type is represented; then
+    the highest scores, preferring branches not yet in the sample, up to ``count``. Each
+    row carries ``basis``, why it was picked."""
+    rows = [
+        dict(zip([d[0] for d in cur.description], r, strict=True))
+        for cur in [con.execute(f"SELECT * FROM {table} ORDER BY risk_score DESC, {key}")]
+        for r in cur.fetchall()
+    ]
+    if not rows or count <= 0:
+        return []
+    refs = sorted(
+        {
+            ref.strip()
+            for r in rows
+            for ref in str(r.get("refs") or "").split(",")
+            if ref.strip() and not ref.strip().startswith(COMPLETENESS_PREFIXES)
+        }
+    )
+    picked: dict[Any, dict] = {}
+    for ref in refs:
+        if any(ref in str(p.get("refs") or "").split(", ") for p in picked.values()):
+            continue
+        for r in rows:  # highest score first
+            if ref in str(r.get("refs") or "").split(", "):
+                picked.setdefault(r[key], dict(r, basis=f"Covers {ref} (highest risk score)"))
+                break
+    branches = {p.get("branch_code") for p in picked.values()}
+    rest = [r for r in rows if r[key] not in picked]
+    rest.sort(key=lambda r: (r.get("branch_code") in branches, -float(r["risk_score"] or 0)))
+    rank = {
+        id(r): i for i, r in enumerate(sorted(rows, key=lambda r: -float(r["risk_score"] or 0)))
+    }
+    for r in rest:
+        if len(picked) >= count:
+            break
+        new_branch = r.get("branch_code") not in branches
+        picked[r[key]] = dict(
+            r,
+            basis=f"Risk score rank {rank[id(r)] + 1}"
+            + (", new branch in the sample" if new_branch else ""),
+        )
+        branches.add(r.get("branch_code"))
+    out = sorted(picked.values(), key=lambda r: -float(r["risk_score"] or 0))
+    return out

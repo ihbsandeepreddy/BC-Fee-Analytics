@@ -47,7 +47,7 @@ const e = (name) => "/e/" + encodeURIComponent(name);
 export const api = {
   state: () => call("GET", "/state"),
   setWorkspace: (path) => call("POST", "/workspace", { body: { path } }),
-  create: (name) => call("POST", "/engagements", { body: { name } }),
+  create: (name, extra = {}) => call("POST", "/engagements", { body: { name, ...extra } }),
   demo: (name, loans) => call("POST", "/demo", { body: { name, loans } }),
   job: (id) => call("GET", "/jobs/" + id),
   folder: (path, recursive) => call("GET", "/folder", { query: { path, recursive: recursive ? "1" : "" } }),

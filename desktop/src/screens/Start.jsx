@@ -4,6 +4,9 @@ import { api, waitJob } from "../api.js";
 
 export default function Start({ go, state, refreshState, engagement, setEngagement, overview, refresh }) {
   const [name, setName] = useState("");
+  const [firm, setFirm] = useState(() => localStorage.getItem("bcfee.firm") || "");
+  const [frn, setFrn] = useState(() => localStorage.getItem("bcfee.frn") || "");
+  const [client, setClient] = useState("");
   const [err, setErr] = useState("");
   const [ws, setWs] = useState("");
   const [demoName, setDemoName] = useState("demo");
@@ -17,7 +20,9 @@ export default function Start({ go, state, refreshState, engagement, setEngageme
   const create = async () => {
     if (!valid.test(name.trim())) return setErr("Use letters, digits, spaces, '_', '.' or '-' (up to 80), starting with a letter or digit.");
     try {
-      const r = await api.create(name.trim());
+      if (!firm.trim()) return setErr("Enter the audit firm: it goes on every sheet of the workbook and the PDF.");
+      localStorage.setItem("bcfee.firm", firm.trim()); localStorage.setItem("bcfee.frn", frn.trim());
+      const r = await api.create(name.trim(), { firm: firm.trim(), frn: frn.trim(), client: client.trim() });
       setErr(""); setName("");
       await refreshState();
       setEngagement(r.name);
@@ -58,6 +63,12 @@ export default function Start({ go, state, refreshState, engagement, setEngageme
           <Field id="eng" label="Engagement name">
             <input id="eng" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} placeholder="e.g. bfil-bc-fee-fy27" />
           </Field>
+          <Field id="firm" label="Audit firm"><input id="firm" value={firm} onChange={(e) => setFirm(e.target.value)} placeholder="e.g. Brahmayya & Co." /></Field>
+          <div className="split">
+            <Field id="frn" label="Firm registration no. (FRN)"><input id="frn" value={frn} onChange={(e) => setFrn(e.target.value)} /></Field>
+            <Field id="cli" label="Client"><input id="cli" value={client} onChange={(e) => setClient(e.target.value)} placeholder="Bharat Financial Inclusion Limited" /></Field>
+          </div>
+          <p className="muted small" style={{ margin: 0 }}>The firm and client go on every sheet of the workbook and the PDF; change them later in Analytics settings.</p>
           <Msg tone="err">{err}</Msg>
           <Btn onClick={create}>Create engagement</Btn>
           <details>

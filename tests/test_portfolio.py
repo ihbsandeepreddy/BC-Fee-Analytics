@@ -80,6 +80,28 @@ def test_workbook_on_the_demo_book(book):
     assert {"portfolio.csv", "lan_wise_exceptions.csv"} <= {p.name for p in csv_dir.iterdir()}
     fees = [r for r in wb["BC fee schedule"].iter_rows(values_only=True) if r and r[0] == "F1"]
     assert round(fees[0][9]) == 80000  # the planted F1 over-booking
+    samp = list(wb["High-risk samples"].iter_rows(values_only=True))
+    sh = samp[[i for i, r in enumerate(samp) if r and r[0] == "S.No"][0]]
+    picked = [r for r in samp if r and isinstance(r[0], int)]
+    assert len(picked) >= 25 and sh[1] == "Basis of selection"
+    codes = {c.strip() for r in picked for c in str(r[sh.index("Analytics Codes")]).split(",")}
+    from bcfee.reporting import insights
+
+    con = pf.connect(e)
+    insights.install_profiles(con)
+    insights.install_exceptions(con, load_run(e, s.run_id).exceptions)
+    q = "SELECT DISTINCT check_ref FROM _x WHERE lan_key IS NOT NULL"
+    flagged = {r[0] for r in con.execute(q).fetchall()}
+    con.close()
+    assert {f for f in flagged if not f.startswith(("DCI-", "CRC-"))} <= codes
+    assert any(str(r[1]).startswith("Covers") for r in picked) and codes
+    cust = [
+        r
+        for r in wb["High-risk customers"].iter_rows(values_only=True)
+        if r and isinstance(r[0], int)
+    ]
+    assert len(cust) >= 25
+    assert wb["Summary"].protection.sheet  # locked with the settings password
     comp = wb["BC fee computation"]
     head = [r for r in comp.iter_rows(values_only=True) if r and r[0] == "Month"][0]
     assert head[8] == "Average Standard AUM (ANR)" and head[-1] == "Total BC fee"

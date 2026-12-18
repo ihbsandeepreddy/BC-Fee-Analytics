@@ -170,6 +170,18 @@ export default function Settings({ go, engagement, refresh }) {
       </div>
 
       <Card>
+        <h2>Excel workbook</h2>
+        <p className="sub">Every cell except the team's yellow input cells is locked with this password. The high-risk lists pick this many LANs and customers by risk score, at least one from every test with exceptions. Variances above the tolerable deviation are highlighted on the Input reports sheet.</p>
+        <div className="grid4">
+          <Field id="wb-pw" label="Sheet password"><input id="wb-pw" type="text" autoComplete="off" value={s.workbook?.password ?? ""} onChange={(e) => set(["workbook", "password"], e.target.value)} /></Field>
+          <Field id="wb-rs" label="High-risk samples (LANs)"><input id="wb-rs" type="number" min="0" max="5000" value={s.workbook?.risk_samples ?? ""} onChange={(e) => set(["workbook", "risk_samples"], e.target.value)} /></Field>
+          <Field id="wb-rc" label="High-risk customers"><input id="wb-rc" type="number" min="0" max="5000" value={s.workbook?.risk_customers ?? ""} onChange={(e) => set(["workbook", "risk_customers"], e.target.value)} /></Field>
+          <Field id="wb-td" label="Tolerable deviation (%)"><input id="wb-td" type="number" min="0" step="0.5" value={s.workbook?.tolerable_deviation_pct ?? ""} onChange={(e) => set(["workbook", "tolerable_deviation_pct"], e.target.value)} /></Field>
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>Leave the password blank to leave the sheets unlocked. Excel's sheet password stops edits; it is not encryption.</p>
+      </Card>
+
+      <Card>
         <div className="between">
           <div><h2>Test parameters</h2><p className="sub" style={{ marginTop: 4 }}>{data.parameters.length} values across the Basic Analytics and Fraud Risk Analytics tests: tolerances, windows, minimum counts and ratios. Blank keeps the program's default; a value here applies to that test only.</p></div>
           <Badge tone={changed ? "violet" : "gray"}>{changed} changed</Badge>

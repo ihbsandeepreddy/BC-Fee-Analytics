@@ -194,13 +194,19 @@ def _context(
                 "SELECT DISTINCT as_on_date FROM loads WHERE is_current ORDER BY 1"
             ).fetchall()
         ]
-    end = period_end or (tapes[-1] if tapes else date.today())
-    start = period_start or (tapes[0].replace(day=1) if tapes else end.replace(day=1))
+    from bcfee import settings
+
+    # Default period: the financial year in the settings, up to the latest tape in it (a
+    # quarterly limited review ends at the quarter's tape), the same period the workbook,
+    # the fee schedule and the PDF show.
+    st = settings.load_settings(e)
+    fy_start, fy_end = st["fy_start"], st["fy_end"]
+    in_fy = [t for t in tapes if fy_start <= t <= fy_end]
+    end = period_end or (in_fy[-1] if in_fy else tapes[-1] if tapes else fy_end)
+    start = period_start or (fy_start if fy_start <= end else end.replace(day=1))
     in_period = [t for t in tapes if t <= end]
     as_on = in_period[-1] if in_period else None
     prev = in_period[-2] if len(in_period) > 1 else None
-    from bcfee import settings
-
     return RunContext(con, e, start, end, as_on, prev, tapes, settings=settings.sql_params(e))
 
 
