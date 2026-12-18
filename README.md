@@ -16,7 +16,7 @@ programs' own columns. Everything stays on the auditor's computer.
 | A4A (44) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
 | A4B (34) | FBF BC fee fraud (13) · FSB BC fraud to support the Bank (11) · FEF employee fraud (10) |
 | Engine | DuckDB over Parquet (zstd), Landing → Bronze → Silver, files written once; every number traces to a client file and its SHA-256 |
-| Outputs | Excel working papers (A4A / A4B in the 15-column format, Summary, Fee Recompute, Exception Log, one tab per test) and a PDF summary |
+| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, 15 charts, A4A / A4B in the 15-column format, Exception register, LAN-wise exceptions, BC fee schedule, Control totals, Data profile, Review and sign-off) with every exception list in full as CSV files beside it, and a PDF summary |
 
 ## Start
 
@@ -65,7 +65,7 @@ The left menu runs the audit in order, with **Overview** showing which steps are
    DPD mix, 90+ DPD %, F2 receipts by collector, complaint rate, exceptions by type.
 10. **Review and sign-off** - preparer and reviewer sign-off, review notes, the BC fee
     schedule, summary by type and the audit trail.
-11. **Outputs** - export the working papers and the PDF summary.
+11. **Outputs** - export the analytics workbook (Excel + CSV folder) and the PDF summary.
 
 Tools: **SQL workbench** (read-only) and **System monitor**.
 
@@ -76,7 +76,7 @@ bcfee init  <engagement>
 bcfee ingest <engagement> <file>... --as-on-date 2027-03-31
 bcfee status <engagement>
 bcfee check run <engagement> [--sheet a4a|a4b] [--refs ATC-01,FBF-05]
-bcfee export <engagement>        # Excel working papers
+bcfee export <engagement>        # analytics workbook (Excel + CSV folder)
 bcfee summary <engagement>       # PDF summary
 bcfee demo <engagement>          # synthetic book, all tests, both exports
 ```

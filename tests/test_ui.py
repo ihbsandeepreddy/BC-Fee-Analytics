@@ -199,7 +199,9 @@ def test_ui_workflow_end_to_end(tmp_path, monkeypatch):
     at.run()
     next(b for b in at.button if b.label.startswith("Export working papers")).click().run()
     assert not at.exception, [x.value for x in at.exception]
-    assert [p.suffix for p in workflow.list_exports(e)] == [".xlsx"]
+    exports = workflow.list_exports(e)
+    assert [p.suffix for p in exports if p.is_file()] == [".xlsx"]
+    assert [p.name.endswith("_csv") for p in exports if p.is_dir()] == [True]
 
 
 def test_mapping_page_shows_columns_when_all_matched(book, monkeypatch):

@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Header, Card, Btn, Badge, Field, Msg, Stat, NeedEngagement, NeedRun, plural } from "../ui.jsx";
 import { api, count, money } from "../api.js";
+import { short } from "../charts.jsx";
+
+const inr = (v) => (v === null || v === undefined ? "-" : "₹ " + short(v));
 
 const TABS = [["signoff", "Sign-off"], ["notes", "Review notes"], ["fees", "BC fee schedule"], ["types", "Summary by type"], ["trail", "Audit trail"]];
 const when = (t) => (t ? String(t).slice(0, 16).replace("T", " ") : "");
@@ -173,14 +176,14 @@ function FeeSchedule({ d }) {
   return (
     <div className="stack">
       <div className="grid4 stats">
-        <Stat tone="violet" label="Recomputed fee" value={money(sum(f, "recomputed"))} sub={`${d.period_start || "-"} to ${d.period_end || "-"}`} />
-        <Stat tone="lime" label="Booked fee" value={money(booked)} sub="GL fee bookings" />
-        <Stat tone={Math.abs(diff) > Number(d.threshold || 0) ? "orange" : "white"} label="Booked minus recomputed" value={money(diff)} sub={`Threshold ${money(d.threshold)}`} />
+        <Stat tone="violet" label="Recomputed fee" value={inr(sum(f, "recomputed"))} sub={`${d.period_start || "-"} to ${d.period_end || "-"}`} />
+        <Stat tone="lime" label="Booked fee" value={inr(booked)} sub="GL fee bookings" />
+        <Stat tone={Math.abs(diff) > Number(d.threshold || 0) ? "orange" : "white"} label="Booked minus recomputed" value={inr(diff)} sub={`Threshold ${money(d.threshold)}`} />
         <Stat label="Streams with open exceptions" value={count(f.filter((r) => r.open > 0).length)} sub={`of ${f.length} fee streams`} />
       </div>
       <Card>
         <h2>BC fee schedule, F1 to F9</h2>
-        <p className="sub">Per fee stream: the fee recomputed from the grid against the fee booked, and the A4A and A4B tests intended for it. Tests for all fees are under Summary by type. The same table is on the Summary sheet of the working papers.</p>
+        <p className="sub">Per fee stream: the fee recomputed from the grid against the fee booked, and the A4A and A4B tests intended for it. Tests for all fees are under Summary by type. The same table is on the Summary and BC fee schedule sheets of the analytics workbook.</p>
         <Table head={["Fee", "Stream", "Recomputed", "Booked", "Difference", "Tests", "Run", "Exceptions", "Open", "Status"]}
           rows={f.map((r) => [<b key="c">{r.fee_code}</b>, <span key="s" title={r.tests_list}>{String(r.stream || "").replace(/^F\d+\s+/, "")}</span>, money(r.recomputed), money(r.booked), money(r.difference), count(r.tests), count(r.run), count(r.exceptions), count(r.open), status(r)])}
           total={["Total", "", money(sum(f, "recomputed")), money(booked), money(diff), count(sum(f, "tests")), count(sum(f, "run")), count(sum(f, "exceptions")), count(sum(f, "open")), ""]} />

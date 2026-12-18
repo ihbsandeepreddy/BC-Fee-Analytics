@@ -69,11 +69,11 @@ export default function Outputs({ go, engagement, runId, overview, refresh }) {
           {runId ? <p className="muted">For the run of {run?.created_at?.replace("T", " ")}. Files go to the engagement’s exports folder and are never overwritten.</p>
             : <p className="muted">No test run yet: run the tests first.</p>}
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
-            <li><b>Working papers:</b> Run, Summary (by type of analytics and by fee F1 to F9), Fee Recompute, the A4A and A4B sheets in your 15 columns, the Exception Log and a tab per test with its exceptions.</li>
+            <li><b>Workbook:</b> how to use, summary (by type of analytics and by fee F1 to F9), <b>15 BC fee, portfolio and audit-risk charts</b>, the A4A and A4B sheets in your 15 columns (with sign-offs), exception register, LAN-wise exceptions, BC fee schedule, control totals, data profile, and review and sign-off. Every exception list is also saved in full as CSV files in a folder beside the workbook.</li>
             <li><b>PDF summary:</b> the fee recompute, results by type and the portfolio at the period end, for the file.</li>
           </ul>
           <div className="stack">
-            <Btn disabled={!!busy || !runId} onClick={() => make("xlsx")}>{busy === "xlsx" ? "Writing…" : "Working papers (Excel)"}</Btn>
+            <Btn disabled={!!busy || !runId} onClick={() => make("xlsx")}>{busy === "xlsx" ? "Writing…" : "Analytics workbook (Excel + CSV)"}</Btn>
             <Btn kind="ghost" disabled={!!busy || !runId} onClick={() => make("pdf")}>{busy === "pdf" ? "Writing…" : "PDF summary"}</Btn>
           </div>
         </Card>

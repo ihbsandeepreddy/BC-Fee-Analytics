@@ -48,7 +48,7 @@ export default function Home({ go, done, overview, state, engagement, runId }) {
           {runId && <>
             <hr className="sep" />
             <h3>Outputs of the latest run</h3>
-            <p className="muted small" style={{ margin: 0 }}>Excel working papers (Summary, Fee Recompute, A4A, A4B, Exception Log and a tab per test) and a PDF summary.</p>
+            <p className="muted small" style={{ margin: 0 }}>The analytics workbook (Summary, charts, A4A, A4B, exception register, BC fee schedule and more) with CSV exception lists, and a PDF summary.</p>
             <div><Btn kind="ghost" onClick={() => go("outputs")}>Go to Outputs</Btn></div>
           </>}
         </Card>

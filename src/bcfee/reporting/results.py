@@ -118,7 +118,7 @@ def _conclusion(status: str, exceptions: int, open_: int) -> str:
     if not exceptions:
         return "No exceptions noted."
     if open_ == 0:
-        return "All exceptions reviewed; see the Exception Log."
+        return "All exceptions reviewed; see the Exception register."
     return ""
 
 

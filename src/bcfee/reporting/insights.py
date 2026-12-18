@@ -1,0 +1,292 @@
+"""Analyses behind the Excel analytics workbook, as in Loans Analytics, for the BC book.
+
+All of it runs in DuckDB over the engagement catalog, so it scales with the data:
+
+* :func:`install_profiles` - the terms every LAN-level exception row carries: LAN, customer
+  ID, branch, product, disbursement date and amount, and POS, DPD and asset class on the
+  latest portfolio month.
+* :func:`install_exceptions` / :func:`lan_scores` - the run's exceptions with the LAN each
+  belongs to, and a traceable risk score per LAN.
+* :func:`control_totals` - rows and amount totals of every file, to cross-check with the
+  client's own reports and the GL.
+* :func:`data_profile` - per report, file and column: filled, missing, distinct, min, max,
+  total, negatives and zeros: a bird's-eye view of the data and of its completeness.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import duckdb
+import pandas as pd
+import pyarrow as pa
+
+from bcfee.dictionary import load_dictionary
+from bcfee.storage import Engagement, Manifest
+from bcfee.types import DataType, quote_ident
+
+#: Standard column holding each exception's record, by the test's entity type.
+ENTITY_COLUMN = {
+    "lan": "lan",
+    "customer": "customer_id",
+    "receipt": "receipt_id",
+    "branch": "branch_code",
+    "agent": "agent_id",
+    "employee": "employee_id",
+    "account": "account_number",
+    "account_day": "account_number | date",
+    "complaint": "complaint_id",
+    "charge": "charge_id",
+    "policy": "policy_number",
+    "ledger_entry": "ledger_entry",
+    "stream_month": "fee_code | month",
+    "stream_quarter": "fee_code | quarter",
+    "stream": "fee_code",
+    "quarter": "quarter",
+    "segment": "segment",
+    "cluster": "cluster",
+    "customer_group": "household_id",
+    "user": "user",
+    "report": "report",
+    "column": "column",
+    "record": "record",
+}
+
+#: Loan terms shown beside every LAN, in this order.
+PROFILE_COLUMNS = (
+    ("lan", "LAN"),
+    ("customer_id", "Unique ID (customer_id)"),
+    ("branch_code", "Branch"),
+    ("product_type", "Product"),
+    ("disbursement_date", "Disbursement Date"),
+    ("disbursement_amount", "Disbursement Amount"),
+    ("closing_pos", "POS (latest month)"),
+    ("dpd", "DPD (latest month)"),
+    ("asset_class", "Asset class"),
+)
+
+#: Risk points of the LAN score (shown on the How to use sheet).
+SCORING = {
+    "severity_points": {"High": 10, "Medium": 5, "Low": 2},
+    "analytic_points": 3,
+    "amount_points_per_lakh": 1,
+    "amount_points_cap": 20,
+    "npa_points": 10,
+    "dpd_points_per_30": 2,
+}
+
+
+def entity_column(entity_type: str | None) -> str:
+    return ENTITY_COLUMN.get(entity_type or "", entity_type or "record")
+
+
+def exception_lan_sql(alias: str = "x") -> str:
+    """The LAN an exception belongs to: its entity for loan-level tests, else the ``lan``
+    its detail fields name."""
+    return (
+        f"CASE WHEN {alias}.entity_type = 'lan' THEN {alias}.entity_id "
+        f"ELSE json_extract_string({alias}.details, '$.lan') END"
+    )
+
+
+def finding_text(reason: str | None, expected: Any, actual: Any, details: str | None) -> str:
+    """One plain sentence for an exception: its reason, else expected against actual."""
+    parts: list[str] = []
+    if reason:
+        r = str(reason).strip().rstrip(".")
+        parts.append(r[:1].upper() + r[1:] + ".")
+    if expected not in (None, "") or actual not in (None, ""):
+        parts.append(
+            f"Expected {expected if expected not in (None, '') else '-'}, found "
+            f"{actual if actual not in (None, '') else '-'}."
+        )
+    if not parts and details:
+        try:
+            d = json.loads(details)
+            parts.append("; ".join(f"{k}: {v}" for k, v in d.items() if v is not None)[:300])
+        except ValueError:
+            pass
+    return " ".join(parts)
+
+
+def install_profiles(con: duckdb.DuckDBPyConnection) -> None:
+    """Create ``_profile`` (one row per LAN, :data:`PROFILE_COLUMNS`) on ``con``: the
+    disbursement register's terms, with POS, DPD and asset class from the latest month."""
+    try:
+        con.execute(
+            """CREATE OR REPLACE TEMP TABLE _profile AS
+            SELECT coalesce(d.lan, l.lan) AS lan,
+                   coalesce(d.customer_id, l.customer_id) AS customer_id,
+                   coalesce(d.branch_code, l.branch_code) AS branch_code,
+                   coalesce(d.product_type, l.product_type) AS product_type,
+                   coalesce(d.disbursement_date, l.disbursement_date) AS disbursement_date,
+                   coalesce(d.disbursement_amount, l.disbursement_amount) AS disbursement_amount,
+                   l.closing_pos, l.dpd, l.asset_class,
+                   coalesce(l.dpd, 0) > 90 AS npa_flag
+            FROM v_disb d FULL OUTER JOIN v_loan l ON l.lan = d.lan"""
+        ).fetchall()
+    except duckdb.Error:  # no portfolio or register loaded
+        con.execute(
+            """CREATE OR REPLACE TEMP TABLE _profile (lan VARCHAR, customer_id VARCHAR,
+               branch_code VARCHAR, product_type VARCHAR, disbursement_date DATE,
+               disbursement_amount DECIMAL(18,2), closing_pos DECIMAL(18,2), dpd INTEGER,
+               asset_class VARCHAR, npa_flag BOOLEAN)"""
+        ).fetchall()
+
+
+def control_totals(e: Engagement) -> pd.DataFrame:
+    """One row per current file and amount column: rows received / loaded / rejected and
+    the column's total, for cross-checking with other data (feedback point 6)."""
+    d = load_dictionary()
+    rows = []
+    for r in sorted(Manifest.read(e).current_loads(), key=lambda x: (x.report, x.as_on_date)):
+        name = d.report(r.report).name if r.report in {x.slug for x in d.reports} else r.report
+        base = {
+            "Report": name,
+            "File": r.source_name,
+            "Tape date": r.as_on_date,
+            "Rows received": r.rows_bronze,
+            "Rows loaded": r.rows_silver,
+            "Rows rejected": r.rows_rejected,
+            "Duplicate keys": r.duplicate_keys,
+        }
+        if not r.control_totals:
+            rows.append({**base, "Amount column": None, "Total": None})
+        for col, v in r.control_totals.items():
+            rows.append({**base, "Amount column": col, "Total": v})
+    return pd.DataFrame(rows)
+
+
+def data_profile(e: Engagement, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Per report, file and standard column: whether the file had it, filled / missing
+    counts, missing %, distinct values, min, max, total, negatives and zeros (point 18)."""
+    d = load_dictionary()
+    loads = Manifest.read(e).current_loads()
+    out: list[dict] = []
+    by_report: dict[str, list] = {}
+    for r in loads:
+        if r.status == "silver" and r.silver_path:
+            by_report.setdefault(r.report, []).append(r)
+    for slug, recs in sorted(by_report.items()):
+        spec = d.report(slug)
+        cols = [c for c in spec.columns]
+        aggs = []
+        for i, c in enumerate(cols):
+            q = quote_ident(c.name)
+            aggs.append(f"count({q}) AS f{i}")
+            aggs.append(f"approx_count_distinct({q}) AS d{i}")
+            if c.data_type in (DataType.AMOUNT, DataType.INTEGER, DataType.RATE):
+                aggs += [
+                    f"CAST(min({q}) AS VARCHAR) AS mn{i}",
+                    f"CAST(max({q}) AS VARCHAR) AS mx{i}",
+                    f"CAST(sum({q}) AS VARCHAR) AS s{i}",
+                    f"count(*) FILTER (WHERE {q} < 0) AS ng{i}",
+                    f"count(*) FILTER (WHERE {q} = 0) AS z{i}",
+                ]
+            elif c.data_type is DataType.DATE:
+                aggs += [
+                    f"CAST(min({q}) AS VARCHAR) AS mn{i}",
+                    f"CAST(max({q}) AS VARCHAR) AS mx{i}",
+                ]
+        try:
+            res = con.sql(
+                f"SELECT _load_id, count(*) AS n, {', '.join(aggs)} "
+                f"FROM {quote_ident('silver_' + slug)} GROUP BY _load_id"
+            ).df()
+        except duckdb.Error:
+            continue
+        for rec in recs:
+            row = res[res._load_id == rec.load_id]
+            if row.empty:
+                continue
+            row = row.iloc[0]
+            n = int(row.n)
+            mapped = {m.standard for m in rec.mapping if m.standard}
+            for i, c in enumerate(cols):
+                filled = int(row[f"f{i}"])
+                if c.name not in mapped and filled == 0:
+                    continue
+                out.append(
+                    {
+                        "Report": spec.name,
+                        "File": rec.source_name,
+                        "Tape date": rec.as_on_date,
+                        "Column (standard)": c.name,
+                        "Type": c.data_type.value,
+                        "In file": "Yes" if c.name in mapped else "No",
+                        "Rows": n,
+                        "Filled": filled,
+                        "Missing": n - filled,
+                        "Missing %": round((n - filled) * 100.0 / n, 2) if n else None,
+                        "Distinct (approx.)": int(row[f"d{i}"]),
+                        "Min": row.get(f"mn{i}"),
+                        "Max": row.get(f"mx{i}"),
+                        "Total": row.get(f"s{i}"),
+                        "Negatives": row.get(f"ng{i}"),
+                        "Zeros": row.get(f"z{i}"),
+                    }
+                )
+    df = pd.DataFrame(out)
+    if not df.empty:
+        for k in ("Min", "Max", "Total"):
+            df[k] = df[k].where(df[k].notna(), None)
+    return df
+
+
+def install_exceptions(con: duckdb.DuckDBPyConnection, exceptions: pa.Table) -> None:
+    con.register("_xraw", exceptions)
+    con.execute(
+        f"""CREATE OR REPLACE TEMP TABLE _x AS
+            SELECT *, {exception_lan_sql("_xraw")} AS lan_key,
+                   CASE WHEN entity_type = 'customer' THEN entity_id
+                        ELSE json_extract_string(details, '$.customer_id') END AS cust_key
+            FROM _xraw"""
+    ).fetchall()
+    con.unregister("_xraw")
+
+
+def lan_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None) -> None:
+    """Create ``_lan_risk``: one row per LAN flagged, with its terms and score components.
+
+    Score = severity points of its exceptions + points per distinct test flagged + amount at
+    risk (points per lakh, capped) + NPA points + DPD points (per 30 days). Every component
+    is a column, so the score is traceable.
+    """
+    sc = scoring or SCORING
+    sp = sc["severity_points"]
+    con.execute(
+        f"""CREATE OR REPLACE TEMP TABLE _lan_risk AS
+        WITH x AS (
+          SELECT lan_key AS lan,
+                 count(*) AS exceptions,
+                 count(*) FILTER (WHERE severity = 'High') AS high,
+                 count(*) FILTER (WHERE severity = 'Medium') AS medium,
+                 count(*) FILTER (WHERE severity = 'Low') AS low,
+                 count(DISTINCT check_ref) AS analytics,
+                 string_agg(DISTINCT check_ref, ', ' ORDER BY check_ref) AS refs,
+                 coalesce(sum(amount_at_risk), 0) AS amount_at_risk
+          FROM _x WHERE lan_key IS NOT NULL GROUP BY lan_key)
+        SELECT x.lan, p.* EXCLUDE (lan), x.exceptions, x.high, x.medium, x.low, x.analytics,
+               x.refs, x.amount_at_risk,
+               x.high * {float(sp["High"])} + x.medium * {float(sp["Medium"])}
+                 + x.low * {float(sp["Low"])} AS pts_severity,
+               x.analytics * {float(sc["analytic_points"])} AS pts_analytics,
+               least({float(sc["amount_points_cap"])},
+                     x.amount_at_risk / 100000.0 * {float(sc["amount_points_per_lakh"])})
+                 AS pts_amount,
+               CASE WHEN coalesce(p.npa_flag, FALSE) THEN {float(sc["npa_points"])} ELSE 0 END
+                 AS pts_npa,
+               floor(greatest(coalesce(p.dpd, 0), 0) / 30.0)
+                 * {float(sc["dpd_points_per_30"])} AS pts_dpd
+        FROM x LEFT JOIN _profile p USING (lan)"""
+    ).fetchall()
+    con.execute(
+        """CREATE OR REPLACE TEMP TABLE _lan_risk AS
+           SELECT *, round(pts_severity + pts_analytics + pts_amount + pts_npa + pts_dpd, 1)
+                     AS risk_score,
+                  CASE WHEN high > 0 OR coalesce(npa_flag, FALSE) THEN 'High'
+                       WHEN exceptions > 0 OR coalesce(dpd, 0) > 30 THEN 'Medium'
+                       ELSE 'Low' END AS risk_rating
+           FROM _lan_risk"""
+    ).fetchall()

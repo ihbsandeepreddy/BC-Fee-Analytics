@@ -89,53 +89,92 @@ def test_dispositions_latest_wins_and_review_status(ran, monkeypatch):
     assert rows["T-02"]["status"] == "Not run, data not received"
 
 
+def _find(rows, first):
+    return next(i for i, r in enumerate(rows) if r and r[0] == first)
+
+
 def test_working_papers_workbook(ran, monkeypatch, tmp_path):
+    """The analytics workbook in the Loans Analytics layout, with its CSV folder."""
     e, s, root = ran
     monkeypatch.setenv("BCFEE_CHECKS_DIR", str(root))
     review.record(e, [("T-01", "L2")], Disposition.MISSTATEMENT, "CD", "over limit")
     out = write_working_papers(e)
     assert out.parent == e.root / "exports" / f"run_id={s.run_id}"
+    assert out.name.startswith("Analytics_Workbook_")
     wb = openpyxl.load_workbook(out, read_only=True)
-    # no portfolio loaded: no fee recompute tab
-    assert wb.sheetnames == ["Run", "Summary", "A4A", "Exception Log", "T-01"]
-    summ = list(wb["Summary"].iter_rows(values_only=True))
-    assert summ[4][:3] == ("Program", "Type of Analytics", "Tests")
-    assert summ[5][:4] == ("A4A", "T. Test", 2, 1) and summ[5][9] == "Open"
-    f1 = next(r for r in summ if r and r[0] == "F1")
-    assert f1[2] == 1 and f1[4] == 2  # one test for F1 with two exceptions
-    a4a = list(wb["A4A"].iter_rows(values_only=True))
-    head = a4a[0]
+    assert wb.sheetnames == [
+        "How to use", "Summary", "Charts - BC fee and portfolio", "A4A", "Exception register",
+        "LAN-wise exceptions", "BC fee schedule", "Control totals", "Data profile",
+        "Review and sign-off",
+    ]  # fmt: skip
+    rows = lambda name: list(wb[name].iter_rows(values_only=True))  # noqa: E731
+    howto = rows("How to use")
+    assert howto[0][0] == "How to use" and howto[3][1].startswith("AW-00")
+    assert any(r and r[0] == "exception_register.csv" for r in howto)
+    summ = rows("Summary")
+    k = {
+        r[0]: r[1]
+        for r in summ
+        if r and r[0] in ("Tests in scope", "Exceptions", "Open (not yet reviewed)")
+    }
+    assert k == {"Tests in scope": 2, "Exceptions": 2, "Open (not yet reviewed)": 1}
+    h = _find(summ, "Program · Type")
+    assert summ[h + 1][:4] == ("A4A · T. Test", 2, 1, 1) and summ[h + 1][8] == "Open"
+    f1 = next(r for r in summ if r and r[0] == "F1 MFI & BMS AUM fee")
+    assert f1[1] == 1 and f1[3] == 2  # one test for F1 with two exceptions
+    a4a = rows("A4A")
+    head = a4a[_find(a4a, "Analytics Code")]
     assert head[:5] == ("Analytics Code", "Types of Analytics", "Intended for which BC Fee test",
                         "Risk", "Subheader")  # fmt: skip
     assert head[10:15] == ("Status", "Total population", "Exception Count", "Sample Size",
                            "Team Conclusion")  # fmt: skip
-    t01 = next(r for r in a4a if r[0] == "T-01")
+    t01 = next(r for r in a4a if r and r[0] == "T-01")
     assert t01[head.index("Status")] == "Run, exceptions to review"
     assert t01[head.index("Exception Count")] == 2 and t01[head.index("Open")] == 1
     assert t01[head.index("Sample Size")] == 2
     assert t01[head.index("Intended for which BC Fee test")] == "F1 MFI & BMS AUM fee"
-    t02 = next(r for r in a4a if r[0] == "T-02")
+    assert "Open CSV" in t01[head.index("Full list (CSV)")]
+    t02 = next(r for r in a4a if r and r[0] == "T-02")
     assert t02[head.index("Team Conclusion")] == "Data not received; test not performed."
-    log = list(wb["Exception Log"].iter_rows(values_only=True))
-    assert log[1][2] == "L2" and log[1][log[0].index("Disposition")] == "Misstatement"
-    tab = list(wb["T-01"].iter_rows(values_only=True))
-    assert "note" in tab[1] and "reason" in tab[1]
-    run_sheet = list(wb["Run"].iter_rows(values_only=True))
-    assert any(r and r[0] == "disbursements" for r in run_sheet)
+    reg = rows("Exception register")
+    rh = reg[_find(reg, "S.No")]
+    first = reg[_find(reg, "S.No") + 1]
+    assert first[rh.index("Record key value")] == "L2" and first[rh.index("Severity")] == "High"
+    assert first[rh.index("Disposition")] == "Misstatement"
+    assert first[rh.index("What was found")].startswith("Above limit.")
+    lanw = rows("LAN-wise exceptions")
+    lh = lanw[_find(lanw, "LAN")]
+    assert {r[0] for r in lanw[_find(lanw, "LAN") + 1 :]} == {"L1", "L2"}
+    assert "Risk score" in lh
+    totals = rows("Control totals")
+    assert any(r and r[0] == "Disbursement register" for r in totals)
+    csv_dir = out.with_name(out.stem + "_csv")
+    assert sorted(p.name for p in csv_dir.iterdir()) == [
+        "disbursements.csv", "exception_register.csv", "lan_wise_exceptions.csv",
+    ]  # fmt: skip
+    import csv as _csv
+
+    with (csv_dir / "disbursements.csv").open(encoding="utf-8-sig") as fh:
+        recs = list(_csv.DictReader(fh))
+    assert len(recs) == 2 and {r["note"] for r in recs} == {"xL1", "xL2"}
     with pytest.raises(LayerWriteError):
         write_working_papers(e, out=out)
     capped = write_working_papers(e, out=tmp_path / "capped.xlsx", max_rows=1)
-    log = list(
-        openpyxl.load_workbook(capped, read_only=True)["Exception Log"].iter_rows(values_only=True)
+    reg = list(
+        openpyxl.load_workbook(capped, read_only=True)["Exception register"].iter_rows(
+            values_only=True
+        )
     )
-    assert "First 1 of 2 rows" in log[1][0]
+    assert any(r and str(r[0]).startswith("Showing the first 1 of 2 rows") for r in reg)
+    with (tmp_path / "capped_csv" / "exception_register.csv").open(encoding="utf-8-sig") as fh:
+        assert len(fh.read().strip().splitlines()) == 3  # header + every row
 
 
 def test_cli_export(ran, monkeypatch, capsys):
     e, _, root = ran
     monkeypatch.setenv("BCFEE_CHECKS_DIR", str(root))
     assert main(["export", str(e.root)]) == 0
-    assert "working_papers_" in capsys.readouterr().out
+    assert "Analytics_Workbook_" in capsys.readouterr().out
 
 
 def test_sample_size_rule():

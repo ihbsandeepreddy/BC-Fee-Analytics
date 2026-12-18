@@ -77,8 +77,10 @@ The left menu lists the steps in order; **Overview** shows which are done.
     shows each fee stream with its tests and the fee difference; **Summary by type** the
     results by type of analytics. **Audit trail** shows every run, export, settings change,
     disposition, sign-off and note; it is an append-only file in `<engagement>\review\`.
-12. **Outputs.** Export the working papers (Run, Summary, Fee Recompute, A4A, A4B, Exception
-    Log and a tab per test) and the PDF summary. Exports are kept in
+12. **Outputs.** Export the analytics workbook, laid out as in Loans Analytics: How to use,
+    Summary, Charts, A4A, A4B, Exception register, LAN-wise exceptions, BC fee schedule,
+    Control totals, Data profile, and Review and sign-off. Every exception list is also saved
+    in full as CSV files in the `_csv` folder beside the workbook. Export the PDF summary too. Exports are kept in
     `<engagement>\exports\` and never overwritten.
 
 Tools: **SQL workbench** (read-only queries over the loaded data and the fee views) and

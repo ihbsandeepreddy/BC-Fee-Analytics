@@ -91,7 +91,8 @@ expected tokens. The key comes from `BCFEE_PII_KEY`.
   silver/_rejects/<report>/as_on_date=YYYY-MM-DD/part-<load_id>[.vN].parquet
   results/run_id=<uuid>/exceptions.parquet, check_runs.parquet, run.json   (check engine)
   review/dispositions/part-<stamp>-<id>.parquet                    auditor decisions, append-only
-  exports/run_id=<uuid>/working_papers_<stamp>-<id>.xlsx           Excel working papers
+  exports/run_id=<uuid>/Analytics_Workbook_<stamp>-<id>.xlsx       analytics workbook
+  exports/run_id=<uuid>/Analytics_Workbook_<stamp>-<id>_csv/        full exception lists (CSV)
   exports/run_id=<uuid>/summary_<stamp>-<id>.pdf                   PDF summary
   settings.yaml                                                    client, FY, threshold, sign-off
   mappings/<report>.yaml                                           header mapping, auditor-edited
@@ -215,11 +216,20 @@ Type of Analytics and per fee stream F1 to F9 (with a catalog connection, also t
 recomputed fee, the booked fee and the difference). Status is *Done* when every test in
 scope ran and nothing is Open.
 
-`write_working_papers(e, run_id=None, out=None, max_rows=50_000)` writes the workbook: Run
-manifest, Summary (by type and by fee), Fee Recompute (month x stream), A4A and A4B in the
-programs' 15 columns (Analytics Code ... Team Conclusion) followed by severity counts, open
-items, amount at risk and parameters, the Exception Log, and one tab per test with
-exceptions (details as columns). Exports are never overwritten.
+`write_working_papers(e, run_id=None, out=None, max_rows=None)` writes the analytics
+workbook in the Loans Analytics layout and house style, `Analytics_Workbook_<stamp>.xlsx`,
+with the sibling folder `Analytics_Workbook_<stamp>_csv/` holding every exception list in
+full (`exception_register.csv`, `lan_wise_exceptions.csv`, one `<report slug>.csv` per client
+report with exceptions). Sheets: How to use (with the run and settings), Summary (headline
+numbers, by type and by fee, by branch and product), Charts - BC fee and portfolio (15
+charts, each beside its data), A4A and A4B in the programs' 15 columns (Analytics Code ...
+Team Conclusion) followed by severity counts, open items, amount at risk, links to the
+exceptions (sheet and CSV), parameters and sign-off, Exception register, LAN-wise exceptions
+(risk score), BC fee schedule (by stream over the review period and by month), Control
+totals, Data profile, Review and sign-off, and `Exc - <report>` for a report with 500 or
+more exceptions. A sheet is capped at `max_rows` (default 1,000,000); the CSV holds every
+row. The analyses behind the sheets are in `bcfee.reporting.insights`. Exports are never
+overwritten.
 `write_summary_pdf(e, run_id=None, out=None)` (extra `pdf`, ReportLab) writes the PDF: run
 facts, headline figures, fee recomputed vs booked by stream, results by type, top tests by
 amount at risk, tests not run, portfolio by product and the files read.

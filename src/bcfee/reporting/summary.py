@@ -22,7 +22,7 @@ _BAD = _NOT_RUN | {CheckStatus.FAILED.value}
 
 
 def has_working_papers(root: Path, run_id: str) -> bool:
-    return any((root / "exports" / f"run_id={run_id}").glob("working_papers_*.xlsx"))
+    return any((root / "exports" / f"run_id={run_id}").glob("Analytics_Workbook_*.xlsx"))
 
 
 def _tally(rows: list[dict]) -> dict[str, Any]:

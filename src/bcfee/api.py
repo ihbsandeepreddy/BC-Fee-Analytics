@@ -935,7 +935,10 @@ class Service:
                 job.current = msg
 
             e, s = workflow.run_demo(self.workspace, name, loans, progress=say)
-            say("Writing the working papers")
+            from bcfee import signoff
+
+            signoff.log(e, "demo_created", run_id=s.run_id, loans=loans)
+            say("Writing the analytics workbook")
             write_working_papers(e, s.run_id)
             try:
                 from bcfee.reporting import write_summary_pdf
@@ -1082,7 +1085,7 @@ class Service:
         def kind(f: Path) -> str:
             if f.is_dir():
                 return "Exception lists (CSV folder)"
-            return "PDF summary" if f.suffix.lower() == ".pdf" else "Working papers (Excel)"
+            return "PDF summary" if f.suffix.lower() == ".pdf" else "Analytics workbook (Excel)"
 
         def size(f: Path) -> int:
             if f.is_dir():

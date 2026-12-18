@@ -156,9 +156,9 @@ def test_workflow_through_the_service(tmp_path):
     assert svc.portfolio("eng")["by_type"]
 
     out = svc.export("eng", {"kind": "xlsx", "run_id": run_id})
-    assert out["file"].startswith("working_papers_")
+    assert out["file"].startswith("Analytics_Workbook_")
     files = {f["kind"]: f for f in svc.exports("eng")}
-    xlsx = files["Working papers (Excel)"]
+    xlsx = files["Analytics workbook (Excel)"]
     assert svc.export_file("eng", xlsx["path"]).is_file()
     with pytest.raises(ApiError):
         svc.export_file("eng", "../manifest.json")

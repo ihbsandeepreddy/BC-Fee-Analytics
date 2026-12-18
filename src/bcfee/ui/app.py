@@ -939,6 +939,8 @@ def outputs() -> None:
         return
     st.subheader("Exported files")
     for i, f in enumerate(files):
+        if f.is_dir():  # the workbook's CSV folder: open it from Explorer
+            continue
         c = st.columns([4, 2, 1])
         c[0].markdown(f"**{f.name}**  \n:gray[{f.parent.name}]")
         c[1].caption(f"{f.stat().st_size / 1024:,.0f} KB")
