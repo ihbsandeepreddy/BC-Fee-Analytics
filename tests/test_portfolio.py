@@ -126,4 +126,6 @@ def test_workbook_on_the_demo_book(book):
     assert body and str(body[0][8].value).startswith("=ROUND(AVERAGE(")
     with (csv_dir / "bc_fee_computation.csv").open(encoding="utf-8-sig") as fh:
         tr = list(csv.DictReader(fh))
-    assert len(tr) == len(pf.fee_by_tranche(pf.connect(e)))
+    every = pf.fee_by_tranche(pf.connect(e))
+    in_period = every[every["month"].astype(str) >= "2026-04-01"]
+    assert len(tr) == len(in_period) and min(r["Month"] for r in tr) >= "2026-04-01"

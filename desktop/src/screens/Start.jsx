@@ -99,7 +99,7 @@ export default function Start({ go, state, refreshState, engagement, setEngageme
       <div className="split">
         <Card className="grow1">
           <h2>Try with a synthetic BC book</h2>
-          <p className="muted">Builds a made-up BC book (portfolio, collections, disbursements, GL fee bookings, accounts, cash, insurance, schemes and complaints) with 98 planted cases, then loads it, runs all 78 Basic Analytics and Fraud Risk Analytics tests and writes the analytics workbook (Excel + CSV) and PDF. No client data is used. Allow a few minutes; you can keep working meanwhile.</p>
+          <p className="muted">Builds a made-up BC book (portfolio, collections, disbursements, GL fee bookings, accounts, cash, insurance, schemes and complaints) with 99 planted cases, then loads it, runs all 78 Basic Analytics and Fraud Risk Analytics tests and writes the analytics workbook (Excel + CSV) and PDF. No client data is used. Allow a few minutes; you can keep working meanwhile.</p>
           <div className="split">
             <Field id="dn" label="Engagement name"><input id="dn" value={demoName} onChange={(e) => setDemoName(e.target.value)} /></Field>
             <Field id="dl" label="Loans (1,000 to 20,000)"><input id="dl" type="number" min="1000" max="20000" step="500" value={loans} onChange={(e) => setLoans(e.target.value)} /></Field>

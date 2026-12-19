@@ -299,9 +299,9 @@ class Planter:
             for a in b.rows["accounts_opened"]
             if a["agent_id"] == "AG030" and a["account_type"] == "SA"
         ]
-        for i, a in enumerate(accts[:6]):
+        for i in range(12 if accts else 0):  # enough to stand out in a small book too
             self._txn(
-                a,
+                accts[i % len(accts)],
                 weekday(date(2026, 10, 5) + timedelta(days=3 * i)),
                 "WITHDRAWAL",
                 d2(1000),

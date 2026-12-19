@@ -338,7 +338,8 @@ def run_demo(
     progress=None,
 ):
     """Generate a synthetic BC book (no client data) beside the engagement, load it, set the
-    demo threshold, run the A4A and A4B tests and return ``(engagement, run summary)``."""
+    demo threshold, run the Basic Analytics and Fraud Risk Analytics tests and return
+    ``(engagement, run summary)``."""
     from bcfee import settings
     from bcfee.checks import run_checks
     from bcfee.checks.golden import ingest_synthetic
@@ -355,6 +356,6 @@ def run_demo(
     say("Loading the 11 synthetic reports, the fee ledger and control totals")
     ingest_synthetic(book, e, b"synthetic-demo-key")
     settings.write(e, {**settings.read(e), "client": "Synthetic BC (demo)", "threshold": 25000})
-    say("Running the A4A and A4B tests")
+    say("Running the Basic Analytics and Fraud Risk Analytics tests")
     s = run_checks(e, sheets=("a4a", "a4b"))
     return e, s

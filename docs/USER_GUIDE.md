@@ -44,7 +44,7 @@ the engine stops a few seconds later, and never while a task is still running.
 The left menu lists the steps in order; **Overview** shows which are done.
 
 1. **Start.** Create an engagement: one per client per year. To try the app first, press
-   **Create demo engagement**: it builds a synthetic BC book with 98 planted cases, loads
+   **Create demo engagement**: it builds a synthetic BC book with 99 planted cases, loads
    it and runs all 78 tests (a few minutes).
 2. **PII key.** Type the engagement's secret before loading reports with names, PAN, phone
    or account numbers. These values are replaced by keyed tokens; the key is never saved.

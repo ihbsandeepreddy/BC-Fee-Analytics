@@ -39,7 +39,7 @@ The launcher builds the screens the first time (`npm install && npm run build` i
 `desktop/`) and opens the app on `http://127.0.0.1:8512` (Loans Analytics uses 8502, so both
 can run at once). `python -m bcfee desktop --window` opens it in its own window;
 `cd desktop && npm start` opens it in Electron. To see everything working without client
-data, choose **Start → Create demo engagement**: it builds a made-up BC book with 98 planted
+data, choose **Start → Create demo engagement**: it builds a made-up BC book with 99 planted
 cases, loads it and runs all 78 tests.
 
 ### The workflow

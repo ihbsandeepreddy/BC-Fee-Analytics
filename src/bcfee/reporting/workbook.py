@@ -793,7 +793,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     _xfiles_sheet(wb, titles["xfiles"], ctx, xfiles)
     _lanwise(ctx, con)
     _fee_schedule(wb, titles["fees"], ctx, con, fees, fee_ok, start, end)
-    _fee_computation(wb, titles["tranche"], ctx, con)
+    _fee_computation(wb, titles["tranche"], ctx, con, start, end)
     wbs = st.get("workbook") or {}
     _input_reports(wb, titles["inputs"], ctx, con, st)
     _risk_list(wb, titles["samples"], ctx, con, "lan", int(wbs.get("risk_samples") or 0))
@@ -1859,7 +1859,11 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
         return
     from bcfee.reporting.portfolio import fee_comparison
 
-    df = fee_comparison(con)
+    df = _in_period(fee_comparison(con), start, end)
+    s.note(
+        "Months of the review period only: the opening tape before it (used for the first "
+        "month's average AUM) earns no fee in this period."
+    )
     head = ["Month", "Fee", "Stream", "Recomputed", "Booked", "Difference (booked - recomputed)"]
     s.append([_cell(ws, h, _F_HEAD, _FILL_HEAD, align=_WRAP, border=_BORDER) for h in head])
     for r in df.itertuples():
@@ -1911,7 +1915,17 @@ _TRANCHE_FORMULAS = {
 }
 
 
-def _fee_computation(wb, title, ctx: Ctx, con) -> None:
+def _in_period(df, start, end):
+    """Rows of ``df`` whose ``month`` falls in the review period."""
+    if df is None or df.empty or "month" not in df.columns:
+        return df
+    m = pd.to_datetime(df["month"], errors="coerce").dt.date
+    s, e = (pd.Timestamp(x).date() if x else None for x in (_d(start), _d(end)))
+    keep = m.map(lambda x: pd.isna(x) or ((not s or x >= s) and (not e or x <= e)))
+    return df[keep.astype(bool)]
+
+
+def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None) -> None:
     """The BC fee by tranche (branch x disbursement month), as in the client's fee
     computation: average Standard AUM, 90+ DPD % and slab, base and performance fee."""
     cols = _TRANCHE_COLS
@@ -1929,6 +1943,8 @@ def _fee_computation(wb, title, ctx: Ctx, con) -> None:
     from bcfee.reporting.portfolio import fee_by_tranche
 
     df = fee_by_tranche(con) if _has(con, "v_fee_tranche") else None
+    if df is not None:
+        df = _in_period(df, start, end)
     total = 0 if df is None else len(df)
     if not total:
         s.note("No portfolio or disbursement file loaded: the computation needs reports 1 and 2.")

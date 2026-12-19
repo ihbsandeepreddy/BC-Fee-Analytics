@@ -222,7 +222,7 @@ with the sibling folder `Analytics_Workbook_<stamp>_csv/` holding every exceptio
 full (`exception_register.csv`, `lan_wise_exceptions.csv` (CSV only, no sheet), `bc_fee_computation.csv`, one `<report slug>.csv` per client
 report with exceptions). Sheets: How to use (with the run and settings), Summary (headline
 numbers, by type and by fee, by branch and product), MIS and Charts (15 charts, each
-beside its data), Basic Analytics and Fraud Risk Analytics (sheets A4A and A4B) in the programs' 15 columns (Analytics Code ...
+beside its data), Basic Analytics and Fraud Risk Analytics in the programs' 15 columns (Analytics Code ...
 Team Conclusion) followed by severity counts, open items, amount at risk, links to the
 exceptions (sheet and CSV), parameters and sign-off, Exception register, LAN-wise exceptions
 BC fee schedule (by stream over the review period and by month), Input reports (the
@@ -302,7 +302,7 @@ rest (`impl`, `builds_on`, `params`).
 - **Results** are written once per run to `results/run_id=<uuid>/` (section 5).
 - **Golden scoring:** `bcfee.synthetic.generate(Config(n_loans, seed, plant), out)` writes
   a synthetic BC book (11 reports, fee ledger, control totals; 1,000+ loans when planted)
-  with `truth/anomalies.csv` (98 planted cases) and `truth/touched.csv`;
+  with `truth/anomalies.csv` (99 planted cases) and `truth/touched.csv`;
   `bcfee.checks.golden.ingest_synthetic(synth_dir, engagement, key)` loads it and
   `score_run(results_dir, truth_dir)` gives found, missed and unexplained exceptions per
   test. `tests/test_checks_golden.py` requires every planted case found and a quiet clean
