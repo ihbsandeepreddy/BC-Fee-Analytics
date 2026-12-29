@@ -165,6 +165,7 @@ class Service:
     def __init__(self, workspace: str | Path) -> None:
         self.workspace = Path(workspace).expanduser()
         self.lock = threading.Lock()  # one change at a time
+        self.picker = threading.Lock()  # one file or folder dialog at a time
         self.jobs: dict[str, Job] = {}
         self.busy: Job | None = None
         self._run_cache: dict[tuple, Any] = {}
@@ -1468,7 +1469,12 @@ def make_handler(svc: Service, token: str, static_dir: Path | None, port: int):
                 elif fn == "set_workspace":
                     out = svc.set_workspace(body.get("path", ""))
                 elif fn in ("pick_folder", "pick_files"):
-                    out = getattr(svc, fn)(str(body.get("initial") or ""))
+                    if not svc.picker.acquire(blocking=False):
+                        raise ApiError(409, "A file window is already open: look behind this one.")
+                    try:
+                        out = getattr(svc, fn)(str(body.get("initial") or ""))
+                    finally:
+                        svc.picker.release()
                 elif fn == "create":
                     out = svc.create(body.get("name", ""), body)
                 elif fn == "start_demo":

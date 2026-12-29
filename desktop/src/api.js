@@ -38,7 +38,7 @@ async function call(method, path, { body, raw, query } = {}) {
     return res.blob();
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
   return data;
 }
 

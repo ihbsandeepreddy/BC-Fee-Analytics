@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Header, Card, Btn, Field, Badge, Msg, NeedEngagement, plural } from "../ui.jsx";
 import { api, count } from "../api.js";
 
+const MAX_IN_WINDOW = 200 * 1024 * 1024; // larger files are read by the engine, from disk
 const OK = /\.(csv|txt|tsv|xlsx|xlsm)$/i;
 const KEY_NOTE = {
   none: ["orange", "No PII key entered: files with PAN, names, phones or account numbers cannot be loaded."],
@@ -77,7 +78,13 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   if (!engagement) return <><Header eyebrow="Step 2" title="Load data" /><NeedEngagement go={go} /></>;
 
   // Copy the FileList now: the input is cleared right after, which empties a live FileList.
-  const add = (list) => { const picked = Array.from(list); setFiles((f) => [...f, ...picked]); };
+  // The window would have to read these itself, which freezes it on very large files.
+  const add = (list) => {
+    const picked = Array.from(list);
+    const big = picked.filter((f) => f.size > MAX_IN_WINDOW);
+    setErr(big.length ? `${big.map((f) => f.name).join(", ")}: too large to drop here. Click the box and choose it instead, or use "Files in a folder on this computer".` : "");
+    setFiles((f) => [...f, ...picked.filter((x) => x.size <= MAX_IN_WINDOW)]);
+  };
   const good = files.filter((f) => OK.test(f.name));
   const opts = { tape, report, sheet, header_row: hdr, force: force ? "1" : "" };
   const ks = overview?.key_status || "none";
@@ -90,10 +97,13 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   // (any size). Dropped files are sent by the window, which cannot read very large files.
   const browse = async (ev) => {
     ev.preventDefault();
+    if (busy) return;
+    setErr(""); setBusy("Choose the files in the window that opened");
     try {
       const r = await api.pickFiles(lastDir);
       if (r.files?.length) { setFiles((f) => [...f, ...r.files]); setLastDir(r.files[0].path.replace(/[\\/][^\\/]*$/, "")); }
-    } catch (e) { fileInput.current?.click(); }
+    } catch (e) { if (e.status === 501) fileInput.current?.click(); else setErr(e.message); }
+    finally { setBusy(""); }
   };
   const loadUploads = async () => {
     if (!ready()) return;
@@ -153,7 +163,7 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
               <label className={"drop" + (over ? " over" : "")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
                 onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }} onClick={browse}>
                 <input ref={fileInput} type="file" multiple hidden accept=".csv,.txt,.tsv,.xlsx,.xlsm" onClick={(e) => e.stopPropagation()} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
-                <b>Click to choose files (any size), or drop them here</b><span className="muted">CSV, TXT, TSV or XLSX. Save .xls as .xlsx first.</span>
+                <b>Click to choose files (any size), or drop them here (up to 200 MB)</b><span className="muted">CSV, TXT, TSV or XLSX. Save .xls as .xlsx first.</span>
               </label>
               <div className="stack">
                 {files.map((f, i) => (
