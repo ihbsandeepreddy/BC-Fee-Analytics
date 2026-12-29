@@ -438,3 +438,11 @@ standard column names as headers and the programs' file names
   file dialog; 501 where there is none) and `POST /api/e/<e>/load-paths {paths, tape, report?,
   sheet?, header_row?, force?}`: the engine reads the chosen files from disk. The app window
   sends a file's bytes (`/upload`) only for dropped files, as it cannot read very large ones.
+* Loads in the background: `/upload?background=1`, `/load-paths` and `/load-folder` with
+  `background: true` return a task at once (`state` queued | running | done | failed,
+  `percent`, `stage`, `seconds`, `files`, `current`; `result` = the outcomes). Loads run one
+  after another; `GET /api/e/<e>/load-tasks` lists the engagement's loads since the app
+  started. Closing the window during a load finishes it, then stops the engine.
+* `ingest_file(on_progress=fn(fraction, stage))`; stages in `bcfee.intake.progress`.
+* Large files with irregular rows are streamed row by row (`readers._row_stream`), not held
+  in memory; the load warns how many rows do not match the header's number of values.

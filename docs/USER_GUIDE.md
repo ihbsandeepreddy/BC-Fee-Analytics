@@ -108,9 +108,10 @@ Tools: **SQL workbench** (read-only queries over the loaded data and the fee vie
 
 ## 4. Large files
 
-Uploads are limited to 1 GB per file. For larger files, or many files, use **Load data →
-Files in a folder on this computer**: the app reads them straight from disk into DuckDB and
-Parquet. Close other heavy programs before a large load.
+Click **Choose files** (or use the folder tab) for large files: the engine reads them from
+disk, whatever their size. Files dropped on the box are limited to 200 MB. A bar shows the
+percentage, stage and time taken. Loading goes on if you change screen, minimise or close
+the window, and files added meanwhile wait in a queue.
 
 ## 5. Where your data is
 

@@ -224,3 +224,34 @@ def test_window_mode_engine_stops_when_idle_or_told(tmp_path, monkeypatch):
             kw["stop"].set()
         t.join(timeout=15)
         assert not t.is_alive()
+
+
+def test_a_load_outlives_its_window(tmp_path, monkeypatch):
+    """Closing the window during a load finishes the load, then stops the engine."""
+    import threading
+
+    from bcfee import api
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr(api, "REOPEN_SECONDS", 0.5)
+    made = []
+    keep = api.Service.__init__
+    monkeypatch.setattr(
+        api.Service, "__init__", lambda self, ws: (keep(self, ws), made.append(self))[0]
+    )
+    stop, up, go = threading.Event(), threading.Event(), threading.Event()
+    t = threading.Thread(
+        target=api.serve, args=(tmp_path / "ws", 0), daemon=True,
+        kwargs={"static_dir": None, "ready": lambda _: up.set(), "stop": stop},
+    )  # fmt: skip
+    t.start()
+    assert up.wait(10)
+    svc = made[0]
+    svc.create("eng", {})
+    job = svc._queue_load(svc.eng("eng"), ["a.csv"], lambda job: go.wait(30) and [])
+    stop.set()  # the window is closed
+    t.join(timeout=3)
+    assert t.is_alive() and svc.job(job["id"])["state"] == "running"
+    go.set()
+    t.join(timeout=15)
+    assert not t.is_alive() and svc.job(job["id"])["state"] == "done"

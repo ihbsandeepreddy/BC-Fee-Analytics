@@ -131,10 +131,15 @@ class Job:
     id: str
     kind: str
     engagement: str
-    state: str = "running"  # running | done | failed
+    state: str = "running"  # queued (loads only) | running | done | failed
+    files: list[str] = field(default_factory=list)  # a load's files
     done: int = 0
     total: int = 0
     current: str = ""
+    stage: str = ""
+    share: float = 0.0  # 0 to 1: work done, for the progress bar
+    started: float = field(default_factory=time.monotonic)
+    ended: float | None = None
     messages: list[str] = field(default_factory=list)
     result: Any = None
     error: str | None = None
@@ -148,12 +153,40 @@ class Job:
                 "state": self.state,
                 "done": self.done,
                 "total": self.total,
+                "files": self.files,
                 "current": self.current,
+                "stage": self.stage,
+                # 100% only when it has really finished
+                "percent": 100 if self.state == "done" else min(99, int(self.share * 100)),
+                "seconds": int((self.ended or time.monotonic()) - self.started),
                 "messages": self.messages[-20:],
                 "result": self.result,
                 "error": self.error,
             }
         )
+
+
+LOAD_JOB = "Load files"
+#: After a load that outlived its window, a call this recent means the app is open again
+#: (an open page calls at least once a minute, even minimised).
+REOPEN_SECONDS = 90
+
+
+@contextmanager
+def keep_awake():
+    """Ask Windows not to go to sleep by itself while this thread works (a long load);
+    the screen may still turn off. No effect elsewhere."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+
+    continuous, system_required = 0x80000000, 0x00000001
+    ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous | system_required))
+    try:
+        yield
+    finally:
+        ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous))
 
 
 # --------------------------------------------------------------------------- service
@@ -168,6 +201,8 @@ class Service:
         self.picker = threading.Lock()  # one file or folder dialog at a time
         self.jobs: dict[str, Job] = {}
         self.busy: Job | None = None
+        self.loads_due: list[Job] = []  # loads waiting or running, in the order asked for
+        self._turn = threading.Condition()
         self._run_cache: dict[tuple, Any] = {}
         self.last_seen = time.monotonic()  # last API call: an app window is still open
 
@@ -189,6 +224,8 @@ class Service:
     def _acquire(self) -> None:
         if not self.lock.acquire(timeout=2):
             job = self.busy.kind if self.busy else "another task"
+            if job == LOAD_JOB:
+                raise ApiError(409, "Busy: files are still loading. Try again when they finish.")
             raise ApiError(409, f"Busy: {job} is still running. Try again when it finishes.")
 
     @contextmanager
@@ -389,9 +426,25 @@ class Service:
             raise ApiError(400, f"{file_name}: use CSV, TXT, TSV or XLSX (save .xls as .xlsx)")
         opts = self._load_opts(q)
         k = self._key(key)
+        tape = opts.pop("as_on_date")
+        if q.get("background"):
+
+            def work(job: Job) -> list[dict[str, Any]]:
+                self._need_key(e, k)
+                job.total, job.current = 1, file_name
+
+                def follow(share: float, stage: str) -> None:
+                    job.share, job.stage = share, stage
+
+                outs = workflow.ingest_uploads(
+                    e, [(file_name, data)], tape, pii_key=k, on_progress=follow, **opts
+                )
+                job.done = 1
+                return [self._outcome(o) for o in outs]
+
+            return self._queue_load(e, [file_name], work)
         with self._locked():
             self._need_key(e, k)
-            tape = opts.pop("as_on_date")
             (out,) = workflow.ingest_uploads(e, [(file_name, data)], tape, pii_key=k, **opts)
             self._run_cache.clear()
         return self._outcome(out)
@@ -469,7 +522,7 @@ class Service:
             ]
         }
 
-    def load_paths(self, name: str, body: dict, key: str | None) -> list[dict[str, Any]]:
+    def load_paths(self, name: str, body: dict, key: str | None) -> Any:
         """Load files the auditor chose on this computer, read by the engine from disk."""
         e = self.eng(name)
         paths = [Path(str(p)).expanduser() for p in body.get("paths") or []]
@@ -481,16 +534,37 @@ class Service:
             raise ApiError(400, f"{missing[0]}: file not found on this computer.")
         if not paths:
             raise ApiError(400, "No files chosen.")
+        return self._load_files(e, paths, body, key)
+
+    def _load_files(self, e: Engagement, paths: list[Path], body: dict, key, **kw) -> Any:
+        """Load ``paths``: the outcomes, or with ``background`` in the body a task that the
+        screen polls for its percentage (``GET /jobs/<id>``; its result is the outcomes)."""
         opts = self._load_opts(body)
         k = self._key(key)
-        with self._locked():
-            self._need_key(e, k)
-            tape = opts.pop("as_on_date")
-            outs = workflow.ingest_paths(e, paths, tape, pii_key=k, **opts)
-            self._run_cache.clear()
-        return [self._outcome(o) for o in outs]
+        tape = opts.pop("as_on_date")
+        if not body.get("background"):
+            with self._locked():
+                self._need_key(e, k)
+                outs = workflow.ingest_paths(e, paths, tape, pii_key=k, **kw, **opts)
+                self._run_cache.clear()
+            return [self._outcome(o) for o in outs]
 
-    def load_folder(self, name: str, body: dict, key: str | None) -> list[dict[str, Any]]:
+        def work(job: Job) -> list[dict[str, Any]]:
+            self._need_key(e, k)
+            job.total = len(paths)
+
+            def follow(done: int, file: str, share: float, stage: str) -> None:
+                job.done, job.current, job.share, job.stage = done, file, share, stage
+
+            outs = workflow.ingest_paths(
+                e, paths, tape, pii_key=k, on_progress=follow, **kw, **opts
+            )
+            job.done = len(paths)
+            return [self._outcome(o) for o in outs]
+
+        return self._queue_load(e, [p.name for p in paths], work)
+
+    def load_folder(self, name: str, body: dict, key: str | None) -> Any:
         e = self.eng(name)
         base = Path(body.get("folder") or "").expanduser()
         found = (
@@ -503,16 +577,7 @@ class Service:
         reports = {p: chosen[rel[p]] for p in paths if chosen.get(rel[p])}
         if not paths:
             raise ApiError(400, "No CSV, TXT, TSV or XLSX files chosen in that folder.")
-        opts = self._load_opts(body)
-        k = self._key(key)
-        with self._locked():
-            self._need_key(e, k)
-            tape = opts.pop("as_on_date")
-            outs = workflow.ingest_paths(
-                e, paths, tape, pii_key=k, base=base, reports=reports, **opts
-            )
-            self._run_cache.clear()
-        return [self._outcome(o) for o in outs]
+        return self._load_files(e, paths, body, key, base=base, reports=reports)
 
     def loads(self, name: str) -> list[dict[str, Any]]:
         e = self.eng(name)
@@ -1084,7 +1149,53 @@ class Service:
 
         return self._start_job("Synthetic demo", name, work)
 
+    def _queue_load(self, e: Engagement, files: list[str], work) -> dict[str, Any]:
+        """Load files in the background. Loads run one after another in the order asked
+        for (each also waits for a test run or export in progress), so more files can be
+        added while one is loading. They go on whatever the window does."""
+        job = Job(uuid.uuid4().hex[:12], LOAD_JOB, e.root.name, state="queued", files=files)
+        job.total = len(files)
+        self.jobs[job.id] = job
+        with self._turn:
+            self.loads_due.append(job)
+
+        def runner() -> None:
+            with self._turn:
+                self._turn.wait_for(lambda: self.loads_due[0] is job)
+            with self.lock:
+                self.busy, job.state, job.started = job, "running", time.monotonic()
+                try:
+                    with keep_awake():
+                        job.result = work(job)
+                    job.state = "done"
+                except Exception as exc:  # noqa: BLE001 - shown to the auditor
+                    known = isinstance(exc, ApiError)
+                    job.error = str(exc) if known else f"{type(exc).__name__}: {exc}"
+                    job.state = "failed"
+                finally:
+                    job.ended = time.monotonic()
+                    self._run_cache.clear()
+                    self.busy = None
+            with self._turn:
+                self.loads_due.remove(job)
+                self._turn.notify_all()
+
+        threading.Thread(target=runner, name="bcfee-load", daemon=True).start()
+        return job.view()
+
+    def load_tasks(self, name: str) -> list[dict[str, Any]]:
+        """This engagement's loads since the app started, oldest first: waiting, running
+        (with their percentage) and finished (with their outcomes)."""
+        return [j.view() for j in self.jobs.values() if j.kind == LOAD_JOB and j.engagement == name]
+
+    @property
+    def working(self) -> bool:
+        """Whether anything is running or waiting: the engine must not stop."""
+        return self.busy is not None or bool(self.loads_due) or self.lock.locked()
+
     def _start_job(self, kind: str, engagement: str, work) -> dict[str, Any]:
+        if self.loads_due:
+            raise ApiError(409, "Busy: files are still loading. Try again when they finish.")
         self._acquire()  # a plain Lock: the job thread releases it when done
         lock = self.lock
         job = Job(uuid.uuid4().hex[:12], kind, engagement)
@@ -1099,6 +1210,7 @@ class Service:
                 job.error = f"{type(exc).__name__}: {exc}"
                 job.state = "failed"
             finally:
+                job.ended = time.monotonic()
                 self._run_cache.clear()
                 self.busy = None
                 lock.release()
@@ -1329,6 +1441,7 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/pick-files", "pick_files"),
         ("GET", r"/e/(?P<name>[^/]+)", "overview"),
         ("GET", r"/e/(?P<name>[^/]+)/loads", "loads"),
+        ("GET", r"/e/(?P<name>[^/]+)/load-tasks", "load_tasks"),
         ("POST", r"/e/(?P<name>[^/]+)/upload", "upload"),
         ("POST", r"/e/(?P<name>[^/]+)/load-folder", "load_folder"),
         ("POST", r"/e/(?P<name>[^/]+)/load-paths", "load_paths"),
@@ -1602,7 +1715,22 @@ def serve(
         def watch() -> None:
             ev = stop or threading.Event()
             tick = time.monotonic()
-            while not ev.wait(5):
+            closed = False
+            while True:
+                if not closed and ev.wait(5):
+                    closed = True
+                    if not svc.working:
+                        break
+                if closed:
+                    # The window was closed during a load: finish it first. If the app was
+                    # opened again meanwhile (a page calls), carry on as usual.
+                    time.sleep(1)
+                    if not svc.working:
+                        if time.monotonic() - svc.last_seen > REOPEN_SECONDS:
+                            break
+                        ev, closed = threading.Event(), False
+                    tick = time.monotonic()
+                    continue
                 now = time.monotonic()
                 if now - tick > 60:
                     # The computer slept (Windows' clock counts sleep). The open window
@@ -1610,8 +1738,7 @@ def serve(
                     svc.last_seen = now
                 tick = now
                 idle = now - svc.last_seen
-                working = svc.busy is not None or svc.lock.locked()  # a job, or a long load
-                if idle_exit and idle > idle_exit and not working:
+                if idle_exit and idle > idle_exit and not svc.working:
                     break
             httpd.shutdown()
 

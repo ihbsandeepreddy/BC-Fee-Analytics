@@ -32,7 +32,7 @@ POS = (
 def _wait(svc: Service, job: dict) -> dict:
     for _ in range(600):
         job = svc.job(job["id"])
-        if job["state"] != "running":
+        if job["state"] not in ("queued", "running"):
             return job
         time.sleep(0.05)
     raise AssertionError("job did not finish")
@@ -90,6 +90,23 @@ def test_workflow_through_the_service(tmp_path):
     one = {"paths": [str(folder / "Portfolio file.csv")], "tape": "2027-03-31", "force": "1"}
     outs = svc.load_paths("eng", one, "k1")
     assert outs[0]["ok"] and outs[0]["report"] == "portfolio", outs
+    # In the background, as the screen loads them: a task with a percentage.
+    job = _wait(svc, svc.load_paths("eng", {**one, "background": True}, "k1"))
+    assert job["state"] == "done" and job["percent"] == 100 and job["done"] == job["total"] == 1
+    assert job["result"][0]["report"] == "portfolio" and job["stage"]
+    up = {"tape": "2027-03-31", "force": "1", "background": "1"}
+    job = _wait(svc, svc.upload("eng", reg, REGISTER.encode(), up, "k1"))
+    assert job["result"][0]["ok"] and not svc.working
+    # Files added while something runs wait their turn, in order, instead of failing.
+    with svc.lock:
+        a = svc.load_paths("eng", {**one, "background": True}, "k1")
+        b = svc.load_paths("eng", {**one, "background": True}, "wrong key")
+        assert a["state"] == b["state"] == "queued" and svc.working
+        with pytest.raises(ApiError, match="still loading"):
+            svc.start_demo({"name": "other"})
+    a, b = _wait(svc, a), _wait(svc, b)
+    assert a["state"] == "done" and b["state"] == "failed" and "key" in b["error"]
+    assert [t["id"] for t in svc.load_tasks("eng")][-2:] == [a["id"], b["id"]]
     with pytest.raises(ApiError, match="not found"):
         svc.load_paths("eng", {**one, "paths": [str(folder / "gone.csv")]}, "k1")
     with pytest.raises(ApiError, match="No files"):

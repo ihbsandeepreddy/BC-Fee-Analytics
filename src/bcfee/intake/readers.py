@@ -11,7 +11,9 @@ date-times as ``YYYY-MM-DD HH:MM:SS``.
 
 from __future__ import annotations
 
+import codecs
 import csv
+import io
 import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -26,12 +28,14 @@ import pyarrow.csv as pacsv
 from openpyxl.utils.exceptions import InvalidFileException
 
 from bcfee.dictionary.models import normalise_header
+from bcfee.intake.progress import LoadProgress
 
 HEADER_SCAN_ROWS = 30
 #: Files at least this big go through Arrow's multi-threaded CSV parser (smaller ones are
 #: quicker with Python's, which has no start-up cost).
 FAST_CSV_MIN_BYTES = 2 * 1024 * 1024
 _ARROW_ENCODING = {"utf-8": "utf8", "cp1252": "cp1252", "latin-1": "latin1"}
+STREAM_ROWS = 50_000  # rows per batch when Python's reader streams a file
 MAX_FIELD_CHARS = 32 * 1024 * 1024  # one cell; Python's csv default (128 KiB) is too small
 CSV_SUFFIXES = {".csv", ".txt", ".tsv", ".psv", ".dat"}
 XLSX_SUFFIXES = {".xlsx", ".xlsm"}
@@ -59,6 +63,8 @@ class RawTable:
     sheet: str | None = None
     warnings: list[str] = field(default_factory=list)
     verify: Callable[[], bool] | None = None
+    #: After a streamed table is consumed: rows with fewer or more values than the header.
+    uneven: Callable[[], int] | None = None
 
     @property
     def num_rows(self) -> int:
@@ -217,13 +223,17 @@ def _decode_head(raw: bytes, full: bool) -> str:
     raise AssertionError("unreachable")
 
 
-def _count_lines(path: Path) -> tuple[int, int]:
+def _count_lines(path: Path, progress: LoadProgress | None = None) -> tuple[int, int]:
     """Physical lines in the file, and how many of the last ones are blank."""
     lines, last = 0, b""
+    size, done = max(path.stat().st_size, 1), 0
     with path.open("rb") as f:
         while chunk := f.read(64 * 1024 * 1024):
             lines += chunk.count(b"\n")
             last = (last + chunk)[-65536:]
+            done += len(chunk)
+            if progress:
+                progress.at(done / size)
     if last and not last.endswith(b"\n"):
         lines += 1
     tail = last.split(b"\n")
@@ -244,6 +254,7 @@ def _fast_body(
     encoding: str,
     data_line: int,
     stream: bool,
+    progress: LoadProgress | None = None,
 ) -> tuple[pa.Table | pa.RecordBatchReader, Callable[[], bool]]:
     """The data rows from physical line ``data_line`` on, parsed by Arrow in C++.
 
@@ -255,7 +266,7 @@ def _fast_body(
         for _ in range(data_line - 1):
             f.readline()
         offset = f.tell()
-    total_lines, trailing_blank = _count_lines(path)
+    total_lines, trailing_blank = _count_lines(path, progress)
     expected = max(0, total_lines - (data_line - 1) - trailing_blank)
     src = pa.OSFile(str(path), "rb")
     src.seek(offset)
@@ -281,6 +292,8 @@ def _fast_body(
                 n = b.num_rows
                 row_no = pa.array(range(data_line + seen[0], data_line + seen[0] + n), pa.int64())
                 seen[0] += n
+                if progress and stream:
+                    progress.at(seen[0] / max(expected, 1))
                 cols = list(b.columns)
                 blank = None
                 for c in cols:
@@ -308,6 +321,7 @@ def read_delimited(
     header_row: int | None = None,
     stream: bool = False,
     fast: bool = True,
+    progress: LoadProgress | None = None,
 ) -> RawTable:
     """Read a delimited text file with Python's csv module.
 
@@ -319,7 +333,9 @@ def read_delimited(
     csv.field_size_limit(max(csv.field_size_limit(), MAX_FIELD_CHARS))
     fast = fast and encoding in _ARROW_ENCODING and path.stat().st_size >= FAST_CSV_MIN_BYTES
     if fast:
-        raw = _read_delimited(path, known, header_row, delim, encoding, fast=True, stream=stream)
+        raw = _read_delimited(
+            path, known, header_row, delim, encoding, fast=True, stream=stream, progress=progress
+        )
         if raw is not None:
             if stream:
                 return raw
@@ -327,6 +343,14 @@ def read_delimited(
             if ok:
                 raw.verify = None
                 return raw
+    if stream:
+        # Decided for the whole file first: rows already streamed cannot be decoded again.
+        encoding = _whole_encoding(path, encoding)
+        raw = _read_delimited(
+            path, known, header_row, delim, encoding, stream=True, progress=progress
+        )
+        assert raw is not None
+        return raw
     try:
         return _read_delimited(path, known, header_row, delim, encoding)
     except UnicodeDecodeError:
@@ -339,6 +363,76 @@ def read_delimited(
             return _read_delimited(path, known, header_row, delim, "latin-1")
 
 
+def _whole_encoding(path: Path, encoding: str) -> str:
+    """The first of ``encoding``, cp1252 and latin-1 that decodes the whole file."""
+    for enc in dict.fromkeys((encoding, "cp1252")):
+        dec = codecs.getincrementaldecoder(enc)()
+        try:
+            with path.open("rb") as f:
+                while chunk := f.read(16 << 20):
+                    dec.decode(chunk)
+                dec.decode(b"", final=True)
+            return enc
+        except UnicodeDecodeError:
+            continue
+    return "latin-1"
+
+
+def _row_stream(
+    path: Path,
+    headers: list[str],
+    delim: str,
+    encoding: str,
+    skip: int,
+    header_line: int,
+    progress: LoadProgress | None,
+) -> RawTable:
+    """The rows after the first ``skip`` records, read by Python's csv module in batches:
+    slower than Arrow, but it takes irregular rows and quoted line breaks, with exact row
+    numbers and bounded memory. Rows whose number of values differs from the header's are
+    counted (missing values are blank, extra ones are dropped)."""
+    width = len(headers)
+    schema = pa.schema([pa.field(h, pa.string()) for h in headers] + [("_row_no", pa.int64())])
+    uneven = [0]
+
+    def batch(buf: list[tuple[int, list[str]]]) -> pa.RecordBatch:
+        rows = [(n, r) for n, r in buf if any(c.strip() for c in r)]
+        # A delimiter at the end of each row only adds blanks: not a problem.
+        uneven[0] += sum(1 for _, r in rows if len(r) < width or any(c.strip() for c in r[width:]))
+        cols = [[(r[j] if j < len(r) else None) for _, r in rows] for j in range(width)]
+        arrays = [pa.array(c, type=pa.string()) for c in cols]
+        arrays.append(pa.array([n for n, _ in rows], type=pa.int64()))
+        return pa.RecordBatch.from_arrays(arrays, schema=schema)
+
+    def batches() -> Iterator[pa.RecordBatch]:
+        size = max(path.stat().st_size, 1)
+        with path.open("rb") as raw:
+            text = io.TextIOWrapper(
+                raw, encoding="utf-8-sig" if encoding == "utf-8" else encoding, newline=""
+            )
+            reader = csv.reader(text, delimiter=delim)
+            for _ in range(skip):
+                next(reader)
+            line = reader.line_num + 1
+            buf: list[tuple[int, list[str]]] = []
+            for rec in reader:
+                buf.append((line, rec))
+                line = reader.line_num + 1
+                if len(buf) >= STREAM_ROWS:
+                    yield batch(buf)
+                    buf = []
+                    if progress:
+                        progress.at(raw.tell() / size)
+            yield batch(buf)
+
+    return RawTable(
+        headers=headers,
+        table=pa.RecordBatchReader.from_batches(schema, batches()),
+        header_row=header_line,
+        uneven=lambda: uneven[0],
+    )
+
+
 def _read_delimited(
     path: Path,
     known: set[str],
@@ -347,6 +441,7 @@ def _read_delimited(
     encoding: str,
     fast: bool = False,
     stream: bool = False,
+    progress: LoadProgress | None = None,
 ) -> RawTable | None:
     with path.open("r", encoding="utf-8-sig" if encoding == "utf-8" else encoding, newline="") as f:
         reader = csv.reader(f, delimiter=delim)
@@ -374,10 +469,14 @@ def _read_delimited(
             if any(n != i + 1 for i, (n, _) in enumerate(head[: h + 2])):
                 return None
             try:
-                table, verify = _fast_body(path, headers, delim, encoding, header_line + 1, stream)
+                table, verify = _fast_body(
+                    path, headers, delim, encoding, header_line + 1, stream, progress
+                )
             except (pa.ArrowException, UnicodeDecodeError):
                 return None
             return RawTable(headers=headers, table=table, header_row=header_line, verify=verify)
+        if stream:
+            return _row_stream(path, headers, delim, encoding, h + 1, header_line, progress)
         batches: list[pa.Table] = []
         buf: list[tuple[int, list[str]]] = list(head[h + 1 :])
 
@@ -406,6 +505,7 @@ def read_file(
     header_row: int | None = None,
     stream: bool = False,
     fast: bool = True,
+    progress: LoadProgress | None = None,
 ) -> RawTable:
     """Read any supported client file. ``known`` is the set of normalised aliases used to
     find the header row (``Dictionary.alias_index`` keys). ``stream``: see :class:`RawTable`;
@@ -415,7 +515,9 @@ def read_file(
     if suffix in XLSX_SUFFIXES:
         return read_xlsx(path, known, sheet=sheet, header_row=header_row)
     if suffix in CSV_SUFFIXES:
-        return read_delimited(path, known, header_row=header_row, stream=stream, fast=fast)
+        return read_delimited(
+            path, known, header_row=header_row, stream=stream, fast=fast, progress=progress
+        )
     raise UnsupportedFileError(
         f"{path.name}: {suffix or 'no extension'} is not supported "
         "(use CSV, TXT or XLSX; fixed-width and .xls are not supported yet)"

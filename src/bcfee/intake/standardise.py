@@ -28,6 +28,7 @@ from pathlib import Path
 import duckdb
 
 from bcfee.dictionary import ReportSpec
+from bcfee.intake.progress import LoadProgress
 from bcfee.schemas.lineage import LINEAGE_COLUMNS
 from bcfee.storage.manifest import ColumnMapping
 from bcfee.storage.parquet import write_query
@@ -99,9 +100,11 @@ def standardise(
     silver_path: Path,
     rejects_path: Path,
     pii_key: bytes | None = None,
+    progress: LoadProgress | None = None,
 ) -> StandardiseResult:
     from bcfee.intake.mapping import loaded_columns
 
+    progress = progress or LoadProgress()
     cols = loaded_columns(mappings)
     if any(report.column(s).pii for s in cols) and not pii_key:
         raise PiiKeyMissing(
@@ -175,10 +178,12 @@ def standardise(
     staged = silver_path.with_name(silver_path.name + ".staged.tmp")
     silver_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        con.execute(
-            f"COPY (SELECT *{', ' + extra if extra else ''} FROM _bronze) "
-            f"TO {sql_str(str(staged))} (FORMAT parquet, COMPRESSION snappy)"
-        ).fetchall()
+        progress.stage("type")
+        with progress.watch(con):
+            con.execute(
+                f"COPY (SELECT *{', ' + extra if extra else ''} FROM _bronze) "
+                f"TO {sql_str(str(staged))} (FORMAT parquet, COMPRESSION snappy)"
+            ).fetchall()
         # Reasons read the staged columns: written into the COPY above they would repeat
         # every typing expression inside a list comprehension, which takes DuckDB seconds
         # to plan on a wide report.
@@ -186,7 +191,7 @@ def standardise(
             f"CREATE OR REPLACE TEMP VIEW _judged AS SELECT *, {reasons_sql} AS _reasons FROM "
             f"read_parquet({sql_str(str(staged))}, hive_partitioning=false)"
         )
-        return _finish(con, report, cols, date_formats, silver_path, rejects_path)
+        return _finish(con, report, cols, date_formats, silver_path, rejects_path, progress)
     finally:
         con.execute("DROP VIEW IF EXISTS _judged")
         con.execute("DROP VIEW IF EXISTS _bronze")
@@ -200,6 +205,7 @@ def _finish(
     date_formats: dict[str, str | None],
     silver_path: Path,
     rejects_path: Path,
+    progress: LoadProgress,
 ) -> StandardiseResult:
 
     silver_cols = []
@@ -210,7 +216,10 @@ def _finish(
             silver_cols.append(f"CAST(NULL AS {c.physical_type}) AS {quote_ident(c.name)}")
     lineage = ", ".join(quote_ident(n) for n in LINEAGE_COLUMNS)
     silver_q = f"SELECT {', '.join(silver_cols)}, {lineage} FROM _judged WHERE len(_reasons) = 0"
-    rows_silver = write_query(con, silver_q, silver_path)
+    progress.stage("write")
+    with progress.watch(con):
+        rows_silver = write_query(con, silver_q, silver_path)
+    progress.stage("total")
 
     raw_cols = [
         quote_ident(r[0])

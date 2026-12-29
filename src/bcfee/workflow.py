@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -118,7 +119,16 @@ class LoadOutcome:
 
 
 def _ingest_one(
-    e, path: Path, as_on_date, report, sheet, header_row, key, force, label: str | None = None
+    e,
+    path: Path,
+    as_on_date,
+    report,
+    sheet,
+    header_row,
+    key,
+    force,
+    label: str | None = None,
+    on_progress: Callable[[float, str], None] | None = None,
 ) -> LoadOutcome:
     from bcfee.intake import DetectionError
 
@@ -133,6 +143,7 @@ def _ingest_one(
             header_row=header_row or None,
             pii_key=key,
             force=force,
+            on_progress=on_progress,
             refresh=False,  # the caller refreshes the catalog once for the whole batch
         )
         return LoadOutcome(label, rec)
@@ -153,6 +164,7 @@ def ingest_uploads(
     header_row: int | None = None,
     pii_key: bytes | None = None,
     force: bool = False,
+    on_progress: Callable[[float, str], None] | None = None,
 ) -> list[LoadOutcome]:
     """Load uploaded files (name, bytes). They are written to a temporary folder under
     their own names (detection uses the name), loaded, and the temporary copy is removed;
@@ -163,7 +175,11 @@ def ingest_uploads(
         for name, data in files:
             p = tmp / Path(name).name
             p.write_bytes(data)
-            out.append(_ingest_one(e, p, as_on_date, report, sheet, header_row, pii_key, force))
+            out.append(
+                _ingest_one(
+                    e, p, as_on_date, report, sheet, header_row, pii_key, force, None, on_progress
+                )
+            )
             p.unlink(missing_ok=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -245,10 +261,12 @@ def ingest_paths(
     force: bool = False,
     base: Path | None = None,
     reports: dict[Path, str] | None = None,
+    on_progress: Callable[[int, str, float, str], None] | None = None,
 ) -> list[LoadOutcome]:
     """Load files from disk. With ``base`` the outcomes name each file by its path under
     ``base`` (``Dec/EAD.csv``), so files of the same name in different subfolders differ.
-    ``reports`` names the report of each file the auditor confirmed (else detected)."""
+    ``reports`` names the report of each file the auditor confirmed (else detected).
+    ``on_progress(files done, file, share of all bytes done, stage)`` follows the batch."""
 
     def label(p: Path) -> str:
         if base is not None:
@@ -258,20 +276,30 @@ def ingest_paths(
                 pass
         return p.name
 
+    paths = [Path(p) for p in paths]
+    sizes = [max(p.stat().st_size, 1) if p.exists() else 1 for p in paths]
+
+    def follow(i: int) -> Callable[[float, str], None] | None:
+        if on_progress is None:
+            return None
+        before, name = sum(sizes[:i]), label(paths[i])
+        return lambda f, stage: on_progress(i, name, (before + f * sizes[i]) / sum(sizes), stage)
+
     try:
         return [
             _ingest_one(
                 e,
-                Path(p),
+                p,
                 as_on_date,
-                (reports or {}).get(Path(p)) or report,
+                (reports or {}).get(p) or report,
                 sheet,
                 header_row,
                 pii_key,
                 force,
-                label(Path(p)),
+                label(p),
+                follow(i),
             )
-            for p in paths
+            for i, p in enumerate(paths)
         ]
     finally:
         refresh_catalog(e)

@@ -12,6 +12,7 @@ import hashlib
 import os
 import shutil
 import stat
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from bcfee.intake.mapping import (
     read_confirmed,
     write_mapping_file,
 )
+from bcfee.intake.progress import LoadProgress
 from bcfee.intake.readers import read_file
 from bcfee.intake.standardise import standardise
 from bcfee.schemas.lineage import LINEAGE_COLUMNS
@@ -49,11 +51,15 @@ def _connect(e: Engagement) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(config={**limits.config(), "temp_directory": str(tmp)})
 
 
-def sha256_file(path: Path) -> str:
+def sha256_file(path: Path, progress: LoadProgress | None = None) -> str:
     h = hashlib.sha256()
+    size, done = max(path.stat().st_size, 1), 0
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
+            done += len(chunk)
+            if progress:
+                progress.at(done / size)
     return h.hexdigest()
 
 
@@ -68,11 +74,30 @@ def pii_key_from_env() -> bytes | None:
         return raw.encode("utf-8")
 
 
-def _land(e: Engagement, src: Path, report: str, as_on_date: date, sha: str) -> Path:
+def _copy(src: Path, dest: Path, progress: LoadProgress) -> None:
+    """Copy ``src`` under a temporary name, then rename: a load stopped part-way never
+    leaves a cut-off file that looks like the original."""
+    tmp = dest.with_name(dest.name + ".tmp")
+    size, done = max(src.stat().st_size, 1), 0
+    try:
+        with src.open("rb") as i, tmp.open("wb") as o:
+            while chunk := i.read(16 << 20):
+                o.write(chunk)
+                done += len(chunk)
+                progress.at(done / size)
+        shutil.copystat(src, tmp)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _land(
+    e: Engagement, src: Path, report: str, as_on_date: date, sha: str, progress: LoadProgress
+) -> Path:
     dest = e.partition_dir("landing", report, as_on_date) / f"{sha[:12]}_{src.name}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
-        shutil.copy2(src, dest)
+        _copy(src, dest, progress)
         dest.chmod(stat.S_IRUSR | stat.S_IRGRP)
     return dest
 
@@ -87,6 +112,7 @@ def _run_silver(
     report: ReportSpec,
     rec: LoadRecord,
     pii_key: bytes | None,
+    progress: LoadProgress | None = None,
 ) -> LoadRecord:
     """Standardise one load's Bronze file into a new Silver version."""
     loaded = loaded_columns(rec.mapping)
@@ -104,7 +130,7 @@ def _run_silver(
     )
     rejects = e.rejects_dir(report.slug, rec.as_on_date) / f"part-{rec.load_id}{suffix}.parquet"
     res = standardise(
-        con, report, e.absolute(rec.bronze_path), rec.mapping, silver, rejects, pii_key
+        con, report, e.absolute(rec.bronze_path), rec.mapping, silver, rejects, pii_key, progress
     )
     rec.silver_version = version
     rec.silver_path = e.relative(silver)
@@ -135,16 +161,21 @@ def ingest_file(
     force: bool = False,
     dictionary: Dictionary | None = None,
     refresh: bool = True,
+    on_progress: Callable[[float, str], None] | None = None,
 ) -> LoadRecord:
     """Land, Bronze and Silver one client file. Returns its manifest record.
+    ``on_progress(fraction, stage)`` is called as the load moves on.
 
     ``refresh=False`` leaves the catalog views alone: a caller loading many files refreshes
     once at the end (:func:`bcfee.storage.catalog.refresh_catalog`)."""
     d = dictionary or load_dictionary()
     src = Path(path)
-    sha = sha256_file(src)
+    progress = LoadProgress(on_progress)
+    progress.stage("hash")
+    sha = sha256_file(src, progress)
+    progress.stage("count")
     known = set(d.alias_index)
-    raw = read_file(src, known, sheet=sheet, header_row=header_row, stream=True)
+    raw = read_file(src, known, sheet=sheet, header_row=header_row, stream=True, progress=progress)
     det = detect_report(d, src.name, raw.headers, explicit=report)
     spec = d.report(det.report)
 
@@ -155,7 +186,8 @@ def ingest_file(
 
     loaded_at = datetime.now(UTC).replace(tzinfo=None)
     load_id = f"{loaded_at:%Y%m%dT%H%M%S%f}-{sha[:8]}"
-    landing = _land(e, src, spec.slug, as_on_date, sha)
+    progress.stage("land")
+    landing = _land(e, src, spec.slug, as_on_date, sha, progress)
 
     # Lineage is added as constants in SQL: no per-row Python objects, so the file can
     # stream from disk to Bronze with bounded memory.
@@ -178,6 +210,7 @@ def ingest_file(
     try:
         bronze = e.partition_dir("bronze", spec.slug, as_on_date) / f"part-{load_id}.parquet"
         con.register("_raw", raw.table)
+        progress.stage("read")
         try:
             rows_bronze = write_query(con, f"SELECT {select} FROM _raw", bronze)
             exact = raw.verify is None or raw.verify()
@@ -189,7 +222,11 @@ def ingest_file(
         if not exact:
             # The fast reader could not number every row exactly: read it again the slow way.
             bronze.unlink(missing_ok=True)
-            raw = read_file(src, known, sheet=sheet, header_row=header_row, fast=False)
+            progress.stage("again")
+            raw = read_file(
+                src, known, sheet=sheet, header_row=header_row, stream=True, fast=False,
+                progress=progress,
+            )  # fmt: skip
             con.register("_raw", raw.table)
             rows_bronze = write_query(con, f"SELECT {select} FROM _raw", bronze)
             con.unregister("_raw")
@@ -210,7 +247,13 @@ def ingest_file(
             mapping=mapping,
             loaded_at=loaded_at,
         )
-        rec = _run_silver(con, e, spec, rec, pii_key)
+        rec = _run_silver(con, e, spec, rec, pii_key, progress)
+        uneven = raw.uneven() if raw.uneven else 0
+        if uneven:
+            rec.warnings.append(
+                f"{uneven:,} rows do not have the same number of values as the header "
+                f"({len(raw.headers)}): check them, their values may sit in the wrong column"
+            )
     finally:
         con.close()
 

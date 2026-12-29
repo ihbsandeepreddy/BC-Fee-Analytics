@@ -35,6 +35,21 @@ function Outcomes({ outs }) {
   );
 }
 
+const took = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
+
+function Task({ job }) {
+  const waiting = job.state === "queued";
+  const pct = job.percent ?? 0;
+  const name = waiting ? job.files.join(", ") : job.current || job.files[0];
+  return (
+    <div className="stack">
+      <div className="between"><b>{waiting ? "Waiting" : "Loading"} {name}{!waiting && job.total > 1 ? ` (file ${Math.min(job.done + 1, job.total)} of ${job.total})` : ""}</b><b>{waiting ? "In queue" : `${pct}%`}</b></div>
+      {!waiting && <div className="bar run" role="progressbar" aria-label={"Loading " + name} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div style={{ width: pct + "%" }} /></div>}
+      {!waiting && <div className="between small muted"><span>{job.stage || "Preparing"}</span><span>{took(job.seconds || 0)} so far</span></div>}
+    </div>
+  );
+}
+
 export default function Load({ go, engagement, overview, refresh, piiKey, changeKey, state }) {
   const [files, setFiles] = useState([]);
   const [lastDir, setLastDir] = useState("");
@@ -50,6 +65,8 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   const [force, setForce] = useState(false);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState("");
+  const [tasks, setTasks] = useState([]); // loads since the app started: waiting, running, finished
+  const [sent, setSent] = useState(0); // bumped when a load is handed over, to look at once
   const [err, setErr] = useState("");
   const [outs, setOuts] = useState([]);
   const [loads, setLoads] = useState(null);
@@ -105,33 +122,60 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
     } catch (e) { if (e.status === 501) fileInput.current?.click(); else setErr(e.message); }
     finally { setBusy(""); }
   };
+  // The engine loads in the background; this screen only follows it, so leaving the screen
+  // (or closing the window) changes nothing and coming back shows where it has got to.
+  const ended = React.useRef(null);
+  useEffect(() => {
+    if (!engagement) return undefined;
+    let gone = false, timer;
+    const look = async () => {
+      let wait = 4000;
+      try {
+        const t = await api.loadTasks(engagement);
+        if (gone) return;
+        setTasks(t);
+        const n = t.filter((x) => x.state === "done" || x.state === "failed").length;
+        if (ended.current !== null && n > ended.current) refresh();
+        ended.current = n;
+        if (n < t.length) wait = 700;
+      } catch { /* the next look tries again */ }
+      if (!gone) timer = setTimeout(look, wait);
+    };
+    look();
+    return () => { gone = true; clearTimeout(timer); };
+  }, [engagement, sent]);
   const loadUploads = async () => {
     if (!ready()) return;
+    setOuts([]);
     const res = [];
     const onDisk = good.filter((f) => f.path);
     if (onDisk.length) {
-      setBusy(`Loading ${plural(onDisk.length, "file")}`);
-      try { res.push(...(await api.loadPaths(engagement, { paths: onDisk.map((f) => f.path), ...opts }))); }
+      setBusy("Handing over the files");
+      try { await api.loadPaths(engagement, { paths: onDisk.map((f) => f.path), ...opts }); }
       catch (e) { res.push({ file: onDisk.map((f) => f.name).join(", "), ok: false, error: e.message, candidates: [], warnings: [] }); }
     }
-    for (const [i, f] of good.filter((x) => !x.path).entries()) {
-      setBusy(`Loading ${f.name} (${i + 1})`);
-      try { res.push(await api.upload(engagement, f, opts)); } catch (e) {
+    const dropped = good.filter((x) => !x.path);
+    for (const [i, f] of dropped.entries()) {
+      setBusy(`Sending ${f.name} (${i + 1} of ${dropped.length})`);
+      try { await api.upload(engagement, f, opts); } catch (e) {
         const unread = /could not be read|NotReadable/i.test(e.message);
         res.push({ file: f.name, ok: false, error: unread ? "The app window could not read this file (very large, or not fully on this computer, e.g. an online-only OneDrive file). Click the box to choose it with Browse instead, which lets the engine read it from disk." : e.message, candidates: [], warnings: [] });
       }
     }
-    setBusy(""); setOuts(res); setFiles([]); refresh();
+    setBusy(""); setOuts(res); setFiles([]); setSent((n) => n + 1);
   };
   const loadFolder = async () => {
     if (!ready()) return;
     if (!confirmed) { setErr("Confirm the report of each file first (tick \"I have checked the report of each selected file\")."); return; }
-    setBusy(`Loading ${plural(picked.length, "file")}`);
+    setBusy("Handing over the files"); setOuts([]);
     const reports = Object.fromEntries(picked.map((f) => [f, chosen[f] || ""]));
-    try { setOuts(await api.loadFolder(engagement, { folder: folder.trim().replace(/^"|"$/g, ""), files: picked, recursive: sub, reports, ...opts })); } catch (e) { setErr(e.message); }
-    setBusy(""); refresh();
+    try { await api.loadFolder(engagement, { folder: folder.trim().replace(/^"|"$/g, ""), files: picked, recursive: sub, reports, ...opts }); setPicked([]); setConfirmed(false); } catch (e) { setErr(e.message); }
+    setBusy(""); setSent((n) => n + 1);
   };
   const [tone, note] = KEY_NOTE[ks];
+  const active = tasks.filter((t) => t.state === "queued" || t.state === "running");
+  const finished = tasks.filter((t) => t.state === "done" || t.state === "failed").reverse().flatMap((t) => t.result
+    || [{ file: t.files.join(", "), ok: false, error: t.error, candidates: [], warnings: [] }]);
   return (
     <>
       <Header eyebrow="Step 2" title="Load data" step="load" go={go} sub="Load the client's reports: choose files, or pick a folder and confirm which report each file is." />
@@ -234,7 +278,14 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
           <p className="muted small">Load the 11 reports for the year with the period end as the as-on date (monthly files: one month at a time). The report, header row and column names are detected for you.</p>
         </Card>
       </div>
-      <Outcomes outs={outs} />
+      {active.length > 0 && (
+        <Card>
+          <h2>Loading now</h2>
+          {active.map((t) => <Task key={t.id} job={t} />)}
+          <p className="muted small" style={{ margin: 0 }}>You can add more files: they load one after another. Loading goes on if you open another screen, minimise or close this window. Keep the PC on, and leave the small black engine window open.</p>
+        </Card>
+      )}
+      <Outcomes outs={[...outs, ...finished]} />
       <Card>
         <h2>Loaded so far</h2>
         {loads === null ? <p className="muted">Loading…</p> : loads.length === 0 ? <p className="muted">Nothing loaded yet.</p> : (

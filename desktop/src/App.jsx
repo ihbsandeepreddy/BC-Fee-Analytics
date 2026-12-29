@@ -51,6 +51,20 @@ export default function App() {
 
   useEffect(() => { refreshState(); }, [refreshState]);
   useEffect(() => { refresh(); }, [refresh]);
+  // A load goes on behind every screen: show how far it is in the sidebar.
+  const [loading, setLoading] = useState(null);
+  useEffect(() => {
+    if (!engagement) { setLoading(null); return undefined; }
+    let gone = false, timer;
+    const look = () => api.loadTasks(engagement).then((t) => {
+      if (gone) return;
+      const now = t.find((x) => x.state === "running") || t.find((x) => x.state === "queued") || null;
+      setLoading(now);
+      timer = setTimeout(look, now ? 1500 : 5000);
+    }).catch(() => { if (!gone) timer = setTimeout(look, 5000); });
+    look();
+    return () => { gone = true; clearTimeout(timer); };
+  }, [engagement]);
   useEffect(() => {
     const onHash = () => { const h = window.location.hash.slice(1); if (SCREENS[h]) setScreen(h); };
     window.addEventListener("hashchange", onHash);
@@ -91,6 +105,7 @@ export default function App() {
           <button key={s.id} className={"nav" + (screen === s.id ? " on" : "")} onClick={() => go(s.id)}>
             <span className={"num" + (done[s.id] ? " done" : "")} title={done[s.id] ? "Done" : undefined}>{i + 1}</span>
             <span className="grow">{s.label}</span>
+            {s.id === "load" && loading && <span className="pill" title={"Loading " + loading.files.join(", ")}>{loading.state === "queued" ? "…" : `${loading.percent}%`}</span>}
             {s.id === "exceptions" && done.run && open > 0 && <span className="pill">{open.toLocaleString("en-IN")}</span>}
           </button>
         ))}
