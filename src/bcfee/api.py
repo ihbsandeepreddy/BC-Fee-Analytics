@@ -435,6 +435,60 @@ class Service:
             root.destroy()
         return {"path": str(Path(chosen)) if chosen else None}
 
+    def pick_files(self, initial: str = "") -> dict[str, Any]:
+        """Open the computer's own file picker and return the files chosen (with their
+        sizes): the engine then reads them from disk, so a file of any size loads, which
+        the app window cannot do when it has to read the file itself."""
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+        except ImportError as exc:
+            raise ApiError(501, "No file picker on this computer.") from exc
+        try:
+            root = tk.Tk()
+        except Exception as exc:  # noqa: BLE001 - no display (a server)
+            raise ApiError(501, "No file picker on this computer.") from exc
+        try:
+            root.withdraw()
+            root.attributes("-topmost", True)
+            start = Path(initial).expanduser() if initial else Path.home()
+            chosen = filedialog.askopenfilenames(
+                parent=root,
+                initialdir=str(start if start.is_dir() else Path.home()),
+                title="Choose the report files",
+                filetypes=[("Reports", "*.csv *.txt *.tsv *.xlsx *.xlsm"), ("All files", "*.*")],
+            )
+        finally:
+            root.destroy()
+        files = [Path(c) for c in chosen or ()]
+        return {
+            "files": [
+                {"path": str(f), "name": f.name, "size": f.stat().st_size if f.exists() else 0}
+                for f in files
+            ]
+        }
+
+    def load_paths(self, name: str, body: dict, key: str | None) -> list[dict[str, Any]]:
+        """Load files the auditor chose on this computer, read by the engine from disk."""
+        e = self.eng(name)
+        paths = [Path(str(p)).expanduser() for p in body.get("paths") or []]
+        bad = [p for p in paths if p.suffix.lower() not in workflow.SUPPORTED_SUFFIXES]
+        if bad:
+            raise ApiError(400, f"{bad[0].name}: use CSV, TXT, TSV or XLSX (save .xls as .xlsx)")
+        missing = [p for p in paths if not p.is_file()]
+        if missing:
+            raise ApiError(400, f"{missing[0]}: file not found on this computer.")
+        if not paths:
+            raise ApiError(400, "No files chosen.")
+        opts = self._load_opts(body)
+        k = self._key(key)
+        with self._locked():
+            self._need_key(e, k)
+            tape = opts.pop("as_on_date")
+            outs = workflow.ingest_paths(e, paths, tape, pii_key=k, **opts)
+            self._run_cache.clear()
+        return [self._outcome(o) for o in outs]
+
     def load_folder(self, name: str, body: dict, key: str | None) -> list[dict[str, Any]]:
         e = self.eng(name)
         base = Path(body.get("folder") or "").expanduser()
@@ -1271,10 +1325,12 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("GET", r"/jobs/(?P<job_id>[0-9a-f]+)", "job"),
         ("GET", r"/folder", "folder"),
         ("POST", r"/pick-folder", "pick_folder"),
+        ("POST", r"/pick-files", "pick_files"),
         ("GET", r"/e/(?P<name>[^/]+)", "overview"),
         ("GET", r"/e/(?P<name>[^/]+)/loads", "loads"),
         ("POST", r"/e/(?P<name>[^/]+)/upload", "upload"),
         ("POST", r"/e/(?P<name>[^/]+)/load-folder", "load_folder"),
+        ("POST", r"/e/(?P<name>[^/]+)/load-paths", "load_paths"),
         ("GET", r"/e/(?P<name>[^/]+)/mapping", "mapping"),
         ("POST", r"/e/(?P<name>[^/]+)/mapping", "save_mapping"),
         ("GET", r"/e/(?P<name>[^/]+)/readiness", "readiness"),
@@ -1411,15 +1467,15 @@ def make_handler(svc: Service, token: str, static_dir: Path | None, port: int):
                     out = getattr(svc, fn)(body)
                 elif fn == "set_workspace":
                     out = svc.set_workspace(body.get("path", ""))
-                elif fn == "pick_folder":
-                    out = svc.pick_folder(str(body.get("initial") or ""))
+                elif fn in ("pick_folder", "pick_files"):
+                    out = getattr(svc, fn)(str(body.get("initial") or ""))
                 elif fn == "create":
                     out = svc.create(body.get("name", ""), body)
                 elif fn == "start_demo":
                     out = svc.start_demo(body)
                 elif fn == "export_config":
                     out = svc.export_config(args["name"])
-                elif fn in ("load_folder", "save_mapping", "import_config"):
+                elif fn in ("load_folder", "load_paths", "save_mapping", "import_config"):
                     out = getattr(svc, fn)(args["name"], body, key)
                 else:
                     out = getattr(svc, fn)(args["name"], body)
@@ -1548,7 +1604,8 @@ def serve(
                     svc.last_seen = now
                 tick = now
                 idle = now - svc.last_seen
-                if idle_exit and idle > idle_exit and svc.busy is None:
+                working = svc.busy is not None or svc.lock.locked()  # a job, or a long load
+                if idle_exit and idle > idle_exit and not working:
                     break
             httpd.shutdown()
 

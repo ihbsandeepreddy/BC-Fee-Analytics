@@ -36,6 +36,8 @@ function Outcomes({ outs }) {
 
 export default function Load({ go, engagement, overview, refresh, piiKey, changeKey, state }) {
   const [files, setFiles] = useState([]);
+  const [lastDir, setLastDir] = useState("");
+  const fileInput = React.useRef(null);
   const [tab, setTab] = useState("upload");
   const [folder, setFolder] = useState("");
   const [found, setFound] = useState([]);
@@ -84,19 +86,37 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
     if (ks === "mismatch") { setErr("The PII key does not match this engagement. Check the key."); return false; }
     setErr(""); return true;
   };
+  // Files chosen with the PC's own picker carry a path: the engine reads them from disk
+  // (any size). Dropped files are sent by the window, which cannot read very large files.
+  const browse = async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await api.pickFiles(lastDir);
+      if (r.files?.length) { setFiles((f) => [...f, ...r.files]); setLastDir(r.files[0].path.replace(/[\\/][^\\/]*$/, "")); }
+    } catch (e) { fileInput.current?.click(); }
+  };
   const loadUploads = async () => {
     if (!ready()) return;
     const res = [];
-    for (const [i, f] of good.entries()) {
-      setBusy(`Loading ${f.name} (${i + 1} of ${good.length})`);
-      try { res.push(await api.upload(engagement, f, opts)); } catch (e) { res.push({ file: f.name, ok: false, error: e.message, candidates: [], warnings: [] }); }
+    const onDisk = good.filter((f) => f.path);
+    if (onDisk.length) {
+      setBusy(`Loading ${plural(onDisk.length, "file")}`);
+      try { res.push(...(await api.loadPaths(engagement, { paths: onDisk.map((f) => f.path), ...opts }))); }
+      catch (e) { res.push({ file: onDisk.map((f) => f.name).join(", "), ok: false, error: e.message, candidates: [], warnings: [] }); }
+    }
+    for (const [i, f] of good.filter((x) => !x.path).entries()) {
+      setBusy(`Loading ${f.name} (${i + 1})`);
+      try { res.push(await api.upload(engagement, f, opts)); } catch (e) {
+        const unread = /could not be read|NotReadable/i.test(e.message);
+        res.push({ file: f.name, ok: false, error: unread ? "The app window could not read this file (very large, or not fully on this computer, e.g. an online-only OneDrive file). Click the box to choose it with Browse instead, which lets the engine read it from disk." : e.message, candidates: [], warnings: [] });
+      }
     }
     setBusy(""); setOuts(res); setFiles([]); refresh();
   };
   const loadFolder = async () => {
     if (!ready()) return;
+    if (!confirmed) { setErr("Confirm the report of each file first (tick \"I have checked the report of each selected file\")."); return; }
     setBusy(`Loading ${plural(picked.length, "file")}`);
-    if (!confirmed) { setErr("Confirm the report of each file first (tick the box below the list)."); return; }
     const reports = Object.fromEntries(picked.map((f) => [f, chosen[f] || ""]));
     try { setOuts(await api.loadFolder(engagement, { folder: folder.trim().replace(/^"|"$/g, ""), files: picked, recursive: sub, reports, ...opts })); } catch (e) { setErr(e.message); }
     setBusy(""); refresh();
@@ -131,9 +151,9 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
           {tab === "upload" ? (
             <>
               <label className={"drop" + (over ? " over" : "")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-                onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
-                <input type="file" multiple hidden accept=".csv,.txt,.tsv,.xlsx,.xlsm" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
-                <b>Drop files or click to choose</b><span className="muted">CSV, TXT, TSV or XLSX. Save .xls as .xlsx first.</span>
+                onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }} onClick={browse}>
+                <input ref={fileInput} type="file" multiple hidden accept=".csv,.txt,.tsv,.xlsx,.xlsm" onClick={(e) => e.stopPropagation()} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+                <b>Click to choose files (any size), or drop them here</b><span className="muted">CSV, TXT, TSV or XLSX. Save .xls as .xlsx first.</span>
               </label>
               <div className="stack">
                 {files.map((f, i) => (

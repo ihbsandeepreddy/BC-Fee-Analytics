@@ -431,3 +431,10 @@ standard column names as headers and the programs' file names
 * Input reports (user's answers, 18 Dec): POS rows are Standard POS (0 to 90 DPD, not
   written off), as the fee grid; Average = (Opening + Closing) / 2; a quarter adds its
   three months; `workbook.tolerable_deviation_pct` defaults to 0 (any variance is marked).
+
+### Changes of 29 Dec 2026
+
+* API (5c): `POST /api/pick-files {initial}` -> `{files: [{path, name, size}]}` (the PC's own
+  file dialog; 501 where there is none) and `POST /api/e/<e>/load-paths {paths, tape, report?,
+  sheet?, header_row?, force?}`: the engine reads the chosen files from disk. The app window
+  sends a file's bytes (`/upload`) only for dropped files, as it cannot read very large ones.

@@ -86,6 +86,14 @@ def test_workflow_through_the_service(tmp_path):
     body = {"folder": str(folder), "recursive": True, "files": ["Mar/Portfolio file.csv"]}
     outs = svc.load_folder("eng", {**body, "tape": "2027-03-31", "force": "1"}, "k1")
     assert [o["file"] for o in outs] == ["Mar/Portfolio file.csv"], outs
+    # Files chosen with the computer's own picker: the engine reads them from their path.
+    one = {"paths": [str(folder / "Portfolio file.csv")], "tape": "2027-03-31", "force": "1"}
+    outs = svc.load_paths("eng", one, "k1")
+    assert outs[0]["ok"] and outs[0]["report"] == "portfolio", outs
+    with pytest.raises(ApiError, match="not found"):
+        svc.load_paths("eng", {**one, "paths": [str(folder / "gone.csv")]}, "k1")
+    with pytest.raises(ApiError, match="No files"):
+        svc.load_paths("eng", {**one, "paths": []}, "k1")
 
     assert svc.state()["recent"] == "eng"
     o = svc.overview("eng", "k1")
