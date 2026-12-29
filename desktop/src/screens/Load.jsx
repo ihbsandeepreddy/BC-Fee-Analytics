@@ -95,8 +95,8 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   };
   const loadFolder = async () => {
     if (!ready()) return;
-    setBusy(`Loading ${plural(picked.length, "file")}`);
     if (!confirmed) { setErr("Confirm the report of each file first (tick the box below the list)."); return; }
+    setErr(""); setBusy(`Loading ${plural(picked.length, "file")}`);
     const reports = Object.fromEntries(picked.map((f) => [f, chosen[f] || ""]));
     try { setOuts(await api.loadFolder(engagement, { folder: folder.trim().replace(/^"|"$/g, ""), files: picked, recursive: sub, reports, ...opts })); } catch (e) { setErr(e.message); }
     setBusy(""); refresh();
