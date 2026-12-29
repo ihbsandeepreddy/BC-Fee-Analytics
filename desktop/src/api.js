@@ -60,7 +60,9 @@ export const api = {
   upload: (name, file, opts) => file.arrayBuffer().then((buf) => call("POST", e(name) + "/upload", { raw: buf, query: { file: file.name, background: "1", ...opts } })),
   loadFolder: (name, body) => call("POST", e(name) + "/load-folder", { body: { ...body, background: true } }),
   mapping: (name) => call("GET", e(name) + "/mapping"),
-  saveMapping: (name, report, updates) => call("POST", e(name) + "/mapping", { body: { report, updates } }),
+  saveMapping: (name, report, updates) => call("POST", e(name) + "/mapping", { body: { report, updates, rebuild: true, background: true } }),
+  productTags: (name) => call("GET", e(name) + "/product-tags"),
+  saveProductTags: (name, tags) => call("POST", e(name) + "/product-tags", { body: { tags } }),
   readiness: (name) => call("GET", e(name) + "/readiness"),
   portfolio: (name) => call("GET", e(name) + "/portfolio"),
   feeTranches: (name, month) => call("GET", e(name) + "/fee-tranches", { query: month ? { month } : {} }),
@@ -93,7 +95,7 @@ export const api = {
 // Poll a background task until it ends; onTick gets each update.
 export async function waitJob(job, onTick) {
   let j = job;
-  while (j.state === "running") {
+  while (j.state === "running" || j.state === "queued") {
     onTick && onTick(j);
     await new Promise((r) => setTimeout(r, 400));
     j = await api.job(j.id);

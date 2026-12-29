@@ -196,7 +196,7 @@ def test_builder_rejects_unknown_and_missing_reports(tmp_path):
 
 def test_extension_reports(dictionary):
     """The fee ledger and control totals are kept in data/extensions.yaml."""
-    ext = {r.slug for r in dictionary.reports if any(c.origin != "standard" for c in r.columns)}
+    ext = {r.slug for r in dictionary.reports if any(c.origin == "extension" for c in r.columns)}
     assert ext == {"fee_ledger", "control_totals"}
     gl = dictionary.report("fee_ledger")
     assert gl.key_columns == ("entry_id",)

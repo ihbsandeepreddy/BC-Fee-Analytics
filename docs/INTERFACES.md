@@ -51,12 +51,27 @@ control_totals`.
 
 **Formats.** The sheet's "Format / allowed values" sets the type: `Date (...)` -> Date,
 `Number ...` -> Amount, `Whole number` -> Integer, `Y / N` -> Flag, `Text: A / B` -> Code
-(with allowed values when every value is a code), anything else -> Text.
+(with allowed values when every value is a code), `Rate (percent)` -> Rate, anything else -> Text.
 
 **Rules the builder enforces**: every alias maps to one standard column across all
 reports, a standard name has one type everywhere, every report has a Key column and all 11
 reports are present. Aliases are matched after normalisation: lower case, `%` -> `pct`,
 every other non-alphanumeric run -> one space (`"Loan A/c No."` -> `"loan a c no"`).
+
+Each alias also matches with its spaces left out (`AgreementNo` = `Agreement No`).
+
+**Additional columns of the client's file** (`client_columns:` in `extensions.yaml`, `origin:
+client`, `c.additional`) belong to a report of the 11 without being asked for: loaded when
+received, never required or listed as missing, ignored by report detection, and a value that
+cannot be read is left blank with a warning instead of rejecting the row. In that report the
+heading belongs to the additional column even where another column lists it as an alias
+(`Stage`, `Product Name` in the Portfolio); other reports are unchanged. **Suggestions**
+(`suggestions:` in `aliases.yaml`, `c.hints`) are headings only ever suggested for a column,
+such as `UCID` for `customer_id`.
+
+**Product tags.** Where a Portfolio row has no `product_type`, `silver_portfolio` fills it from
+`product_tags` in the settings, by the row's `business_vertical`. Untagged rows stay blank and
+the fee views count them as `OTHER` (F7).
 
 ## 2. Data types
 
@@ -358,7 +373,12 @@ Chrome app window and stops the engine when it closes (`bcfee.window`).
   `{name, loans}`, 1,000 to 20,000), `GET /api/jobs/<id>`, `GET /api/folder?path=&recursive=`,
   `GET /api/e/<e>` (overview and step status), `GET /api/e/<e>/loads`,
   `POST /api/e/<e>/upload?file=&tape=&report=&sheet=&header_row=&force=` (raw body; `tape` is
-  the as-on date), `POST /api/e/<e>/load-folder`, `GET|POST /api/e/<e>/mapping`,
+  the as-on date), `POST /api/e/<e>/load-folder`, `GET|POST /api/e/<e>/mapping`
+  (each report's `rebuild` is true when the engine now recognises more headings than when the
+  file was loaded; POST `{report, updates, rebuild, background}`, with `background` a load task
+  with its percentage), `GET|POST /api/e/<e>/product-tags` (`{needed, products, untagged,
+  values: [{value, rows, pos, tag}]}`; POST `{tags: {<business vertical>: MFI | BMS | BSS |
+  OTHER | ""}}`, kept as `product_tags` in `settings.yaml`),
   `GET /api/e/<e>/readiness`, `GET|POST /api/e/<e>/runs` (POST `{sheets: [a4a, a4b],
   period_start, period_end}` starts a job), `GET /api/e/<e>/runs/<id>/checks`,
   `.../exceptions?check=&severity=&status=&q=&limit=`, `POST /api/e/<e>/dispositions`,

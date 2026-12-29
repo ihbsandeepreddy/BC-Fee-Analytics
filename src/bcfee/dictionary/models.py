@@ -49,6 +49,11 @@ def normalise_header(text: str) -> str:
     return " ".join(re.sub(r"[^0-9a-z]+", " ", text).split())
 
 
+def squash(key: str) -> str:
+    """A normalised header without its spaces, so ``AgreementNo`` equals ``Agreement No``."""
+    return key.replace(" ", "")
+
+
 def slugify(name: str) -> str:
     """Turn a report name into a table-safe slug: ``"GL/TB"`` -> ``"gl_tb"``."""
     return "_".join(re.sub(r"[^0-9a-z]+", " ", name.lower()).split())
@@ -72,8 +77,19 @@ class ColumnSpec(BaseModel):
     )
     format: str = Field("", description="Format / allowed values as written in the workbook.")
     origin: str = Field(
-        "standard", description="standard (workbook), or extension (data/extensions.yaml)."
+        "standard",
+        description="standard (workbook), extension (a report added in data/extensions.yaml), or "
+        "client (an additional column of the client's file, added to a workbook report there).",
     )
+    hints: tuple[str, ...] = Field(
+        default=(), description="Headers only ever suggested for this column, never auto-loaded."
+    )
+
+    @property
+    def additional(self) -> bool:
+        """An extra column of the client's file: kept when received, never expected, and a
+        value that cannot be read is left blank instead of rejecting the row."""
+        return self.origin == "client"
 
     @property
     def physical_type(self) -> str:
@@ -84,8 +100,10 @@ class ColumnSpec(BaseModel):
 
     @property
     def match_keys(self) -> tuple[str, ...]:
-        """Normalised strings that map a client header to this column."""
+        """Normalised strings that map a client header to this column, with and without
+        spaces (``agreement no``, ``agreementno``)."""
         keys = [normalise_header(self.name)] + [normalise_header(a) for a in self.aliases]
+        keys += [squash(k) for k in keys]
         return tuple(dict.fromkeys(k for k in keys if k))
 
 
@@ -183,9 +201,11 @@ class Dictionary(BaseModel):
 
     @cached_property
     def alias_index(self) -> dict[str, str]:
-        """Normalised alias or standard name -> standard column name, across all reports."""
+        """Normalised alias or standard name -> standard column name, across all reports.
+        The programs' own columns win over the additional columns of a client file."""
         out: dict[str, str] = {}
-        for c in self.standard_columns.values():
+        cols = [c for r in self.reports for c in r.columns]
+        for c in sorted(cols, key=lambda c: c.additional):
             for k in c.match_keys:
                 out.setdefault(k, c.name)
         return out

@@ -92,6 +92,14 @@ def _pii_normalised(raw: str, name: str, data_type: DataType, date_format: str |
     return f"upper(regexp_replace(nfc_normalize({v}), '\\s+', ' ', 'g'))"
 
 
+def need_pii_key(report: ReportSpec, cols: dict[str, str]) -> None:
+    """Raise unless none of the mapped columns holds personal data (there is no key)."""
+    if any(report.column(s).pii for s in cols):
+        raise PiiKeyMissing(
+            f"{report.name} has PII columns; set BCFEE_PII_KEY (engagement key) to standardise"
+        )
+
+
 def standardise(
     con: duckdb.DuckDBPyConnection,
     report: ReportSpec,
@@ -106,10 +114,8 @@ def standardise(
 
     progress = progress or LoadProgress()
     cols = loaded_columns(mappings)
-    if any(report.column(s).pii for s in cols) and not pii_key:
-        raise PiiKeyMissing(
-            f"{report.name} has PII columns; set BCFEE_PII_KEY (engagement key) to standardise"
-        )
+    if not pii_key:
+        need_pii_key(report, cols)
     if pii_key:
         register_tokeniser(con, pii_key)
 
@@ -153,6 +159,8 @@ def standardise(
     reasons: list[str] = []
     for name in std_names:
         i, c = idx[name], report.column(name)
+        if c.additional:  # left blank and counted (see _finish), the loan is kept
+            continue
         reasons.append(
             f"CASE WHEN __p{i} AND __v{i} IS NULL THEN "
             f"{sql_str(f'{name}: not a valid {c.data_type.value}')} END"
@@ -275,8 +283,21 @@ def _finish(
                     f"{c.name}: {small} of {n} values are under 1; rates should be percent "
                     "(12.5 = 12.5%), these look like fractions"
                 )
+    extra = [(i, c) for i, c in enumerate(report.columns) if c.additional and c.name in cols]
+    if extra:
+        bad = con.execute(
+            "SELECT "
+            + ", ".join(f"count(*) FILTER (WHERE __p{i} AND __v{i} IS NULL)" for i, _ in extra)
+            + " FROM _judged WHERE len(_reasons) = 0"
+        ).fetchall()[0]
+        for (_, c), n in zip(extra, bad, strict=True):
+            if n:
+                warnings.append(
+                    f"{c.name}: {n:,} value(s) are not a valid {c.data_type.value} and were "
+                    "left blank (the rows are kept)"
+                )
     for name, fmt in date_formats.items():
-        if fmt is None:
+        if fmt is None and not report.column(name).additional:  # those are counted above
             warnings.append(f"{name}: no date format parsed the sample")
 
     return StandardiseResult(

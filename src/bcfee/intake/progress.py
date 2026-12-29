@@ -30,17 +30,27 @@ _AGAIN: tuple[tuple[str, float, str], ...] = (
     ("write", 13, "Saving the checked data"),
     ("total", 4, "Totals and duplicate checks"),
 )
+#: A load rebuilt from the data already kept, after its column mapping changed.
+REBUILD: tuple[tuple[str, float, str], ...] = (
+    ("type", 60, "Converting dates and amounts"),
+    ("write", 30, "Saving the checked data"),
+    ("total", 10, "Totals and duplicate checks"),
+)
 _POLL_SECONDS = 0.5
 
 
 class LoadProgress:
     """Calls ``report(fraction, label)`` as a file's load moves on; never goes back."""
 
-    def __init__(self, report: Callable[[float, str], None] | None = None) -> None:
+    def __init__(
+        self,
+        report: Callable[[float, str], None] | None = None,
+        plan: tuple[tuple[str, float, str], ...] = STAGES,
+    ) -> None:
         self._report = report
         self._best = 0.0
         self._base, self._share, self._label = 0.0, 0.0, ""
-        self._plan, self._start = STAGES, 0.0
+        self._plan, self._start = plan, 0.0
 
     def stage(self, key: str) -> None:
         if key == "again":  # the slow read and what follows share what is left of the bar

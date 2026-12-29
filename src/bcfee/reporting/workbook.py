@@ -2297,6 +2297,11 @@ def _config(wb, title, ctx: Ctx, e: Engagement, st: dict, run: RunData) -> None:
     s.section("Bank holidays (Sundays always count as odd days)", 4)
     pair("Holidays", [str(d) for d in st.get("holidays") or []])
     s.append([])
+    if st.get("product_tags"):
+        s.section("Product of each business vertical (sets the fee rate)", 4)
+        for vertical, product in st["product_tags"].items():
+            pair(vertical, product)
+        s.append([])
     s.section("Engagement team", 4)
     for label, key in (
         ("Firm", "firm"),

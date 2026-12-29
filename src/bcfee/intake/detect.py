@@ -36,10 +36,13 @@ class Detection:
 
 
 def header_score(report: ReportSpec, headers: list[str]) -> float:
-    """Jaccard overlap of the report's columns and the headers that map to them."""
+    """Jaccard overlap of the report's columns and the headers that map to them. A client
+    file's additional columns neither help nor hurt: they are not evidence of a report."""
     norm = {normalise_header(h) for h in headers}
-    matched = sum(1 for c in report.columns if norm.intersection(c.match_keys))
-    union = len(report.columns) + len(headers) - matched
+    core = [c for c in report.columns if not c.additional]
+    extra = sum(1 for c in report.columns if c.additional and norm.intersection(c.match_keys))
+    matched = sum(1 for c in core if norm.intersection(c.match_keys))
+    union = len(core) + len(headers) - extra - matched
     return matched / union if union else 0.0
 
 

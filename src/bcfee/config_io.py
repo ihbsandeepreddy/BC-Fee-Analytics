@@ -17,7 +17,7 @@ from bcfee import __version__
 from bcfee import settings as cfg
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.mapping import read_confirmed
-from bcfee.storage import Engagement, Manifest
+from bcfee.storage import Engagement, Manifest, refresh_catalog
 
 FORMAT = "bcfee-config"
 FORMAT_VERSION = 1
@@ -107,6 +107,7 @@ def import_config(
         if not review_dates:
             new["review"] = cfg.load_settings(e)["review"]
         cfg.save_settings(e, new)
+        refresh_catalog(e)  # the product tags are part of the portfolio view
         out["settings"] = True
     if mappings:
         dic = load_dictionary()

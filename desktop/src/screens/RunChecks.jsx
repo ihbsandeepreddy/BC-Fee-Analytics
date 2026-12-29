@@ -15,9 +15,11 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
   const [status, setStatus] = useState("");
   const [text, setText] = useState("");
   const [open, setOpen] = useState(null); // the check whose procedure is shown
+  const [tags, setTags] = useState(null); // products of the business verticals
   const [cfg, setCfg] = useState(null); // saved analytics settings
   useEffect(() => {
-    setCfg(null);
+    setCfg(null); setTags(null);
+    if (engagement) api.productTags(engagement).then(setTags).catch(() => {});
     if (engagement) api.settings(engagement).then((d) => { setCfg(d); setPs(d.settings.review.period_start || ""); setPe(d.settings.review.period_end || ""); }).catch(() => {});
   }, [engagement]);
   useEffect(() => { setData(null); if (engagement && runId) api.checks(engagement, runId).then(setData).catch((e) => setErr(e.message)); }, [engagement, runId, overview]);
@@ -67,6 +69,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
             </Field>
           )}
         </div>
+        {tags?.untagged > 0 && <Msg tone="err">{count(tags.untagged)} loan rows have no product (MFI, BMS, BSS). The fee treats them as other loan products (F7): tag their business vertical on Column mapping first.</Msg>}
         {cfg && (
           <div className="inline small">
             <span className="muted">Settings for this run:</span>

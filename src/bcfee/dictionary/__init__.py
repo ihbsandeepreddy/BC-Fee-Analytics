@@ -26,6 +26,7 @@ from bcfee.dictionary.models import (
     Scope,
     normalise_header,
     slugify,
+    squash,
 )
 
 #: libyaml when available: about 5x faster on the large dictionary and catalog.
@@ -60,4 +61,5 @@ __all__ = [
     "load_dictionary_file",
     "normalise_header",
     "slugify",
+    "squash",
 ]

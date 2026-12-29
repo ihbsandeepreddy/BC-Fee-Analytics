@@ -1,0 +1,178 @@
+"""The additional columns of the client's portfolio file (synthetic values only)."""
+
+from datetime import date
+
+import duckdb
+import pytest
+
+from bcfee.api import ApiError, Service
+from bcfee.dictionary import load_dictionary
+from bcfee.intake.detect import detect_report
+from bcfee.intake.mapping import map_headers
+from bcfee.intake.pipeline import ingest_file
+from bcfee.intake.standardise import PiiKeyMissing
+from bcfee.reporting.portfolio import connect
+from bcfee.storage import Manifest, open_catalog, refresh_catalog
+from bcfee.workflow import confirm_mappings
+from tests.test_api import _wait
+
+ROW = {
+    "SchemeID": "NA", "SchemeName": "NA", "BussinessVertical": "RLMS", "UCID": "123456",
+    "AgreementNo": "L1", "DisbursalDate": "2026-05-04 00:00:00", "BranchID": "B1",
+    "BranchName": "Alpha", "Village": "V1", "Village/District": "V1/D1", "State": "KA",
+    "Rural/Urban": "Rural", "ProductID": "P1", "ProductName": "Product One",
+    "Loan_Status": "Normal", "CustomerID": "1000000000000001", "CustomerName": "Test Person",
+    "FuturePOS": "900.00", "Principal Paid": "100", "Interest Paid": "10", "DrsPOS": "50.5",
+    "DrsInt": "5", "Total POS": "950.50", "Principal Advance": "NA", "Interest Advance": "NA",
+    "EMIAdvance": "NA", "Gross_Loans_and_Advances": "960.00", "DPD": "0", "SeasoningDPD": "",
+    "MaxDPD": "3", "Stage": "[1 To 30]", "DPDBucketing": "[1 To 30]", "EAD": "970",
+    "zero_90_int_Final": "NA", "Morethan_zero_90_int_Final": "NA", "NPATaggingDate": "",
+    "MOB": "NA", "AccountingIRR": "24.123456789", "NPACategory": "STANDARD",
+    "BusinessDate": "2026-11-30", "NPAFlagRemovalDate": "NA", "SANCTIONAMOUNT": "1200",
+    "DISBURSEDAMOUNT": "1000", "SANCTIONED_DATE": "2026-05-01 00:00:00", "DISTRICT": "D1",
+    "MATURITY_DATE": "2028-05-04 00:00:00", "EMI_FREQUENCY": "W", "BALANCE_TENURE": "80",
+    "ORIGINAL_TENURE": "104", "Type_New": "CATEGORY ONE",
+}  # fmt: skip
+
+
+def _file(path, *changes):
+    rows = [{**ROW, **c} for c in changes]
+    path.write_text("\n".join("|".join(r) for r in [list(ROW), *(r.values() for r in rows)]))
+    return path
+
+
+@pytest.fixture
+def e(engagement):
+    return engagement
+
+
+def test_every_heading_maps_and_ucid_is_only_a_suggestion():
+    d = load_dictionary()
+    maps = {m.source: m for m in map_headers(d, d.report("portfolio"), list(ROW))}
+    assert [h for h, m in maps.items() if m.method != "exact"] == ["UCID"]
+    assert (maps["UCID"].method, maps["UCID"].standard) == ("fuzzy", "customer_id")
+    for h, std in {
+        "Total POS": "closing_pos", "Stage": "stage", "ProductName": "product_name",
+        "SANCTIONAMOUNT": "sanction_amount", "DISBURSEDAMOUNT": "disbursement_amount",
+        "Principal Paid": "principal_paid", "BusinessDate": "report_month",
+    }.items():  # fmt: skip
+        assert maps[h].standard == std
+    # A heading written a little differently is suggested.
+    near = map_headers(d, d.report("portfolio"), ["Gross Loan and Advance", "Seasoning DPDs"])
+    assert [(m.method, m.standard) for m in near] == [
+        ("fuzzy", "gross_loans_and_advances"), ("fuzzy", "seasoning_dpd"),
+    ]  # fmt: skip
+    # Other reports keep their own meaning of the same headings.
+    disb = map_headers(d, d.report("disbursements"), ["Product Name", "Sanction Amount"])
+    assert [m.standard for m in disb] == ["product_type", "disbursement_amount"]
+    assert detect_report(d, "A1.txt", list(ROW)).report == "portfolio"
+
+
+def test_loads_and_keeps_rows_with_a_bad_additional_value(e, tmp_path):
+    src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2", "MaxDPD": "many"})
+    with pytest.raises(PiiKeyMissing):  # said before the file is read
+        ingest_file(e, src, date(2026, 11, 30), report="portfolio")
+    assert not list(e.root.glob("bronze/**/*.parquet"))
+    rec = ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    assert (rec.status, rec.rows_silver, rec.rows_rejected) == ("silver", 2, 0)
+    assert any(w.startswith("max_dpd: 1 value(s)") for w in rec.warnings)
+    with open_catalog(e) as con:
+        rows = con.execute(
+            "SELECT lan, customer_id, closing_pos, max_dpd, stage, accounting_irr, customer_name,"
+            " maturity_date, scheme_id FROM silver_portfolio ORDER BY lan"
+        ).fetchall()
+    assert rows[0][1] == ROW["CustomerID"] and str(rows[0][2]) == "950.50"
+    assert [r[3] for r in rows] == [3, None] and rows[0][4] == "[1 To 30]"
+    assert str(rows[0][5]) == "24.1235" and rows[0][6] != "Test Person"
+    assert rows[0][7] == date(2028, 5, 4) and rows[0][8] is None
+
+
+def test_ucid_can_be_chosen_as_the_customer_id(e, tmp_path):
+    src = _file(tmp_path / "A1.txt", {})
+    ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    seen = []
+    confirm_mappings(
+        e, "portfolio", {"UCID": "customer_id", "CustomerID": None}, pii_key=b"k",
+        on_progress=lambda *a: seen.append(a),
+    )  # fmt: skip
+    with open_catalog(e) as con:
+        got = con.execute("SELECT customer_id FROM silver_portfolio").fetchall()
+    assert got == [("123456",)]
+    shares = [s for _, _, s, _ in seen]
+    assert shares == sorted(shares) and shares[-1] > 0.85
+
+
+def test_data_loaded_before_the_columns_existed(e, tmp_path):
+    """Older Silver files lack the new columns: they read as blank until rebuilt."""
+    src = tmp_path / "p.csv"
+    src.write_text("LAN,Report Month,Closing POS,DPD\nL1,30-11-2026,10,0\n")
+    rec = ingest_file(e, src, date(2026, 11, 30), report="portfolio")
+    path = e.absolute(rec.silver_path)
+    old = path.with_suffix(".old")
+    path.rename(old)
+    with duckdb.connect() as con:
+        con.execute(
+            f"COPY (SELECT * EXCLUDE (stage, max_dpd) FROM read_parquet('{old}')) "
+            f"TO '{path}' (FORMAT parquet)"
+        ).fetchall()
+    refresh_catalog(e)
+    with open_catalog(e) as con:
+        assert con.execute("SELECT lan, stage, max_dpd FROM silver_portfolio").fetchall() == [
+            ("L1", None, None)
+        ]
+
+
+def test_mapping_screen_offers_a_rebuild(tmp_path):
+    """A file loaded before the engine knew its headings needs no second load."""
+
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    src = _file(tmp_path / "A1.txt", {})
+    ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    m = Manifest.read(e)
+    rec = m.loads[0].model_copy(deep=True)
+    for x in rec.mapping:  # as the earlier engine left it
+        if x.source not in ("State", "DPD"):
+            x.method = "unmapped"
+    rec.status, rec.silver_path = "needs_mapping", None
+    m.replace(rec)
+    m.write(e)
+
+    pf = svc.mapping("eng")[0]
+    assert pf["rebuild"] and pf["to_review"] == 1 and pf["missing_required"] == []
+    assert "max_dpd" not in pf["not_in_file"]
+    body = {"report": "portfolio", "updates": {}, "rebuild": True, "background": True}
+    failed = _wait(svc, svc.save_mapping("eng", body, ""))
+    assert failed["state"] == "failed" and "PII key" in failed["error"]
+    done = _wait(svc, svc.save_mapping("eng", body, "k"))
+    assert done["state"] == "done" and done["result"][0]["status"] == "silver"
+    assert not svc.mapping("eng")[0]["rebuild"]
+    with pytest.raises(ApiError, match="No changes"):
+        svc.save_mapping("eng", {"report": "portfolio", "updates": {}}, "k")
+
+
+def test_product_comes_from_the_tagged_vertical(tmp_path):
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    assert svc.product_tags("eng")["needed"] is False
+    src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2", "BussinessVertical": "Smpt "})
+    ingest_file(svc.eng("eng"), src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    got = svc.product_tags("eng")
+    assert got["needed"] and got["untagged"] == 2
+    assert sorted(v["value"] for v in got["values"]) == ["RLMS", "SMPT"]
+    with pytest.raises(ApiError, match="must be one of"):
+        svc.save_product_tags("eng", {"tags": {"RLMS": "GOLD"}})
+    svc.save_product_tags("eng", {"tags": {"RLMS": "MFI"}})
+    assert svc.save_product_tags("eng", {"tags": {"SMPT": "BSS"}})["untagged"] == 0
+    con = connect(svc.eng("eng"))
+    rows = con.execute(
+        "SELECT product_type, base_pct, avg_std FROM v_fee_tranche ORDER BY 1"
+    ).fetchall()
+    con.close()
+    assert [(p, float(b), float(a)) for p, b, a in rows] == [
+        ("BSS", 8.0, 950.5),
+        ("MFI", 6.75, 950.5),
+    ]
+    # Clearing a tag takes the product away again.
+    assert svc.save_product_tags("eng", {"tags": {"SMPT": ""}})["untagged"] == 1

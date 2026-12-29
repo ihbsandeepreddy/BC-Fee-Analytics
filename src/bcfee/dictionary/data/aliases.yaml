@@ -13,6 +13,10 @@ reports:
   insurance: [Insurance, Policies, Insurance referrals]
   scheme_enrolments: [Scheme enrolments, APY PMSBY PMJJBY, Government schemes]
   complaints: [Complaints, Complaint register, Grievances, Grievance register]
+# `suggestions:` lists headers that are only ever suggested for a column, on the Column
+# mapping screen: UCID may be the customer ID, but the auditor must say so.
+suggestions:
+  customer_id: [UCID, UCID No, Unique Customer ID]
 columns:
   report_month: [Month End, Month End Date, As On Date, As On, Report Date, Month, Reporting Month, Month End Dt, As Of Date, Data Date, Run Date, Cut Off Date, Business Date, Period, MIS Month, Report Month End]
   lan: [Loan Account No, Loan Account Number, Loan No, Loan Number, Loan ID, Account No, LAN No, Loan A/c No, Loan Ac No, Loan Acct No, Loan Acc No, Account Number, A/c No, Ac No, Acct No, Loan Code, Agreement No, Agreement Number, Contract No, Loan Ref No, Facility ID]
@@ -23,7 +27,7 @@ columns:
   product_type: [Product, Product Code, Scheme, Loan Product, Product Name, Product Type Code, Loan Type, Scheme Code, Scheme Name Loan, Loan Scheme, Prod Code, Product Category, Portfolio Type]
   disbursement_date: [Disbursal Date, Date of Disbursement, Disb Date, Loan Date, Disbursement Dt, Disb Dt, Date of Disbursal, Loan Disbursement Date, Disbursed On, Disbursal Dt, Value Date, Loan Start Date, Booking Date]
   disbursement_amount: [Disbursed Amount, Disbursal Amount, Loan Amount, Sanction Amount, Disbursement Amt, Disb Amount, Disb Amt, Loan Amt, Amount Disbursed, Disbursed Amt, Sanctioned Amount, Principal Amount, Loan Size, Ticket Size]
-  closing_pos: [POS, Principal Outstanding, Closing Principal, Outstanding Principal, Closing POS, Principal O/S, Principal OS, Principal Outstanding Amount, O/S Principal, OS Principal, Outstanding Principal Amount, Loan Outstanding, Outstanding Balance, Principal Balance, Closing Balance, Portfolio Outstanding, GLP, POS Amount]
+  closing_pos: [POS, Total POS, Principal Outstanding, Closing Principal, Outstanding Principal, Closing POS, Principal O/S, Principal OS, Principal Outstanding Amount, O/S Principal, OS Principal, Outstanding Principal Amount, Loan Outstanding, Outstanding Balance, Principal Balance, Closing Balance, Portfolio Outstanding, GLP, POS Amount]
   dpd: [Days Past Due, Overdue Days, DPD Days, DPD Count, No of Days Overdue, Overdue Days Count, Days Overdue, Days in Arrears, Arrear Days, Past Due Days, Current DPD, DPD Current]
   asset_class: [Asset Classification, Asset Category, NPA Status, Asset Classification Status, Asset Class Code, NPA Classification, Loan Classification, IRAC Status, Asset Quality, Stage, ECL Stage]
   write_off_flag: [Written Off, Write Off, WO Flag, Write Off Status, Written Off Flag, WO, Is Written Off, Write-off Flag, Technical Write Off]

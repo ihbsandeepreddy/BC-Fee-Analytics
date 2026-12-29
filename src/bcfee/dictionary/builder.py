@@ -36,6 +36,8 @@ from bcfee.dictionary.models import (
     ReportSpec,
     Required,
     Scope,
+    normalise_header,
+    squash,
 )
 from bcfee.types import DataType
 
@@ -100,10 +102,11 @@ def _num(v: Any) -> str:
 def parse_format(fmt: str) -> tuple[DataType, tuple[str, ...]]:
     """Business type and allowed values from a ``Format / allowed values`` cell.
 
-    ``Date (DD-MM-YYYY)`` -> Date; ``Number, 2 decimals (₹)`` -> Amount; ``Whole number`` ->
-    Integer; ``Y / N`` -> Flag; ``Text: MFI / BMS`` -> Code with allowed values (only when
-    every value is a code, so ``PROCESSING_FEE / name of other charge`` allows any value);
-    ``Time (...)`` and ``Text`` -> Text.
+    ``Date (DD-MM-YYYY)`` -> Date; ``Number, 2 decimals (₹)`` -> Amount;
+    ``Rate (percent)`` -> Rate; ``Whole number`` -> Integer; ``Y / N`` -> Flag;
+    ``Text: MFI / BMS`` -> Code with allowed values (only when every value is a code, so
+    ``PROCESSING_FEE / name of other charge`` allows any value); ``Time (...)`` and
+    ``Text`` -> Text.
     """
     f = fmt.strip()
     low = f.lower()
@@ -111,6 +114,8 @@ def parse_format(fmt: str) -> tuple[DataType, tuple[str, ...]]:
         return DataType.DATE, ()
     if low.startswith("number"):
         return DataType.AMOUNT, ()
+    if low.startswith("rate"):
+        return DataType.RATE, ()
     if low.startswith("whole number"):
         return DataType.INTEGER, ()
     if low.replace(" ", "") in ("y/n", "yes/no"):
@@ -274,7 +279,9 @@ def read_workbook(path: str | Path, fraud: str | Path | None = None) -> Dictiona
         )
         for n, r in sorted(reports.items(), key=lambda kv: int(kv[0]))
     ]
+    specs = _with_client_columns(specs)
     specs += _extension_reports(aliases)
+    specs = _with_hints(specs)
     src = Path(path).name + (f" + {Path(fraud).name}" if fraud else "")
     d = Dictionary(source=src, reports=tuple(specs))
     validate(d)
@@ -294,6 +301,69 @@ def _load_report_names() -> dict[str, tuple[str, ...]]:
         return {}
     doc = yaml.safe_load(ALIASES_PATH.read_text(encoding="utf-8")) or {}
     return {k: tuple(v or ()) for k, v in (doc.get("reports") or {}).items()}
+
+
+def _with_client_columns(specs: list[ReportSpec]) -> list[ReportSpec]:
+    """Add the client file's additional columns (``client_columns:`` in extensions.yaml).
+
+    In that report a header belongs to the additional column that names it, so the other
+    columns there give up the variant (``Stage`` is no longer an asset class variant)."""
+    doc = yaml.safe_load(EXTENSIONS_PATH.read_text(encoding="utf-8")) or {}
+    extra = doc.get("client_columns") or {}
+    unknown = set(extra) - {s.slug for s in specs}
+    if unknown:
+        raise DictionaryError(f"client_columns for unknown reports: {sorted(unknown)}")
+    out = []
+    for spec in specs:
+        added = []
+        for c in extra.get(spec.slug) or []:
+            name = c["name"].lower()
+            fmt = c.get("format", "Text")
+            dtype, allowed = parse_format(fmt)
+            added.append(
+                ColumnSpec(
+                    name=name,
+                    data_type=dtype,
+                    description=c.get("description", ""),
+                    aliases=tuple(dict.fromkeys([c["name"], *(c.get("aliases") or ())])),
+                    required=Required.NO,
+                    scope=Scope.NONE,
+                    pii=name in PII_COLUMNS,
+                    allowed_values=allowed,
+                    format=fmt,
+                    origin="client",
+                )
+            )
+        taken = {k for c in added for k in c.match_keys}
+        kept = tuple(
+            c.model_copy(
+                update={
+                    "aliases": tuple(
+                        a for a in c.aliases if squash(normalise_header(a)) not in taken
+                    )
+                }
+            )
+            for c in spec.columns
+        )
+        out.append(spec.model_copy(update={"columns": kept + tuple(added)}) if added else spec)
+    return out
+
+
+def _with_hints(specs: list[ReportSpec]) -> list[ReportSpec]:
+    """Headers that are only suggested for a column (``suggestions:`` in aliases.yaml)."""
+    doc = yaml.safe_load(ALIASES_PATH.read_text(encoding="utf-8")) or {}
+    hints = {k: tuple(v or ()) for k, v in (doc.get("suggestions") or {}).items()}
+    return [
+        s.model_copy(
+            update={
+                "columns": tuple(
+                    c.model_copy(update={"hints": hints[c.name]}) if c.name in hints else c
+                    for c in s.columns
+                )
+            }
+        )
+        for s in specs
+    ]
 
 
 def _extension_reports(aliases: dict[str, tuple[str, ...]]) -> list[ReportSpec]:
@@ -338,7 +408,8 @@ def _extension_reports(aliases: dict[str, tuple[str, ...]]) -> list[ReportSpec]:
 def validate(d: Dictionary) -> None:
     """Rules the intake relies on.
 
-    * Each alias maps to only one standard column.
+    * Each alias maps to only one standard column (an additional client column may take over
+      a variant, in its own report only).
     * A standard name has one type in every report.
     * Slugs and column names are unique within their scope; every report has a key.
     """
@@ -353,6 +424,7 @@ def validate(d: Dictionary) -> None:
             problems.append(f"{r.name}: duplicate standard column")
         if not r.key_columns:
             problems.append(f"{r.name}: no Key column")
+        local: dict[str, str] = {}
         for c in r.columns:
             first = seen.setdefault(c.name, c)
             if first.data_type != c.data_type:
@@ -360,7 +432,9 @@ def validate(d: Dictionary) -> None:
                     f"{c.name}: type {c.data_type} in {r.name} vs {first.data_type} elsewhere"
                 )
             for k in c.match_keys:
-                prev = owner.setdefault(k, c.name)
+                prev = local.setdefault(k, c.name)
+                if prev == c.name and not c.additional:
+                    prev = owner.setdefault(k, c.name)
                 if prev != c.name:
                     problems.append(f"alias {k!r} maps to both {prev} and {c.name}")
     if problems:
@@ -389,6 +463,7 @@ def to_yaml(d: Dictionary) -> str:
                         "format": c.format,
                         **({"allowed_values": list(c.allowed_values)} if c.allowed_values else {}),
                         "aliases": list(c.aliases),
+                        **({"hints": list(c.hints)} if c.hints else {}),
                         "procedure_refs": list(c.procedure_refs),
                         "description": c.description,
                         **({"origin": c.origin} if c.origin != "standard" else {}),

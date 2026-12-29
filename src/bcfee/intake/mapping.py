@@ -10,6 +10,8 @@ For each header, in order:
    Bronze, not loaded to Silver (the Silver schema is the report's standard columns).
 4. **fuzzy**      close to one of this report's names/aliases (difflib ratio >=
    ``FUZZY_CUTOFF``). A suggestion only: it is not loaded until an auditor confirms it.
+   A header listed as a suggestion for a column (``suggestions:`` in aliases.yaml, such as
+   UCID for the customer ID) is always a suggestion, never matched by itself.
 5. **unmapped**   none of the above.
 
 Two headers that land on the same standard column are both marked **conflict** and neither
@@ -32,7 +34,7 @@ from pathlib import Path
 
 import yaml
 
-from bcfee.dictionary import Dictionary, ReportSpec, normalise_header
+from bcfee.dictionary import Dictionary, ReportSpec, normalise_header, squash
 from bcfee.storage.manifest import ColumnMapping
 
 #: libyaml when available: about 5x faster on the large dictionary and catalog.
@@ -87,6 +89,7 @@ def map_headers(
         for k in c.match_keys:
             local.setdefault(k, c.name)
     choices = list(local)
+    hints = {squash(normalise_header(h)): c.name for c in report.columns for h in c.hints}
 
     out: list[ColumnMapping] = []
     for h in headers:
@@ -99,7 +102,11 @@ def map_headers(
             )
             continue
         n = normalise_header(h)
-        if n in local:
+        if squash(n) in hints:
+            out.append(
+                ColumnMapping(source=h, standard=hints[squash(n)], method="fuzzy", score=0.0)
+            )
+        elif n in local:
             out.append(ColumnMapping(source=h, standard=local[n], method="exact"))
         elif n in d.alias_index:
             out.append(ColumnMapping(source=h, standard=d.alias_index[n], method="other_report"))

@@ -28,9 +28,9 @@ from bcfee.intake.mapping import (
     read_confirmed,
     write_mapping_file,
 )
-from bcfee.intake.progress import LoadProgress
+from bcfee.intake.progress import REBUILD, LoadProgress
 from bcfee.intake.readers import read_file
-from bcfee.intake.standardise import standardise
+from bcfee.intake.standardise import need_pii_key, standardise
 from bcfee.schemas.lineage import LINEAGE_COLUMNS
 from bcfee.storage.catalog import refresh_catalog
 from bcfee.storage.engagement import Engagement
@@ -184,6 +184,11 @@ def ingest_file(
     if existing and not force:
         return existing
 
+    mapping = map_headers(d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug)))
+    mapped = loaded_columns(mapping)
+    if not pii_key and all(k in mapped for k in spec.key_columns):
+        need_pii_key(spec, mapped)  # now, not after minutes of reading a large file
+
     loaded_at = datetime.now(UTC).replace(tzinfo=None)
     load_id = f"{loaded_at:%Y%m%dT%H%M%S%f}-{sha[:8]}"
     progress.stage("land")
@@ -231,7 +236,6 @@ def ingest_file(
             rows_bronze = write_query(con, f"SELECT {select} FROM _raw", bronze)
             con.unregister("_raw")
 
-        mapping = map_headers(d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug)))
         rec = LoadRecord(
             load_id=load_id,
             report=spec.slug,
@@ -271,6 +275,7 @@ def restandardise(
     pii_key: bytes | None = None,
     dictionary: Dictionary | None = None,
     refresh: bool = True,
+    on_progress: Callable[[float, str], None] | None = None,
 ) -> LoadRecord:
     """Re-map and re-type an existing load after the auditor edits ``mappings/<report>.yaml``.
 
@@ -291,7 +296,7 @@ def restandardise(
             if r[0] not in LINEAGE_COLUMNS
         ]
         rec.mapping = map_headers(d, spec, headers, read_confirmed(e.mapping_path(spec.slug)))
-        rec = _run_silver(con, e, spec, rec, pii_key)
+        rec = _run_silver(con, e, spec, rec, pii_key, LoadProgress(on_progress, REBUILD))
     finally:
         con.close()
     write_mapping_file(e.mapping_path(spec.slug), spec.slug, rec.mapping)

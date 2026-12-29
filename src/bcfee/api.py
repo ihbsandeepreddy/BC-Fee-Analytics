@@ -44,8 +44,10 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from bcfee import review, workflow
 from bcfee.dictionary import load_dictionary
+from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed
+from bcfee.intake.standardise import PiiKeyMissing
 from bcfee.schemas import Disposition
-from bcfee.storage import Engagement, Manifest
+from bcfee.storage import Engagement, Manifest, refresh_catalog
 
 DEFAULT_PORT = 8512  # Loans Analytics uses 8502: both apps can run side by side
 STATIC_DIR = Path(__file__).resolve().parents[2] / "desktop" / "dist"
@@ -167,6 +169,16 @@ class Job:
 
 
 LOAD_JOB = "Load files"
+
+
+def _map_again(d, spec, rec, confirmed: dict[str, str | None]) -> list:
+    """``rec``'s headings mapped with today's dictionary and confirmed mappings."""
+    try:
+        return map_headers(d, spec, [m.source for m in rec.mapping], confirmed)
+    except ValueError:  # two confirmed headings for one column: shown as it was loaded
+        return rec.mapping
+
+
 #: After a load that outlived its window, a call this recent means the app is open again
 #: (an open page calls at least once a minute, even minimised).
 REOPEN_SECONDS = 90
@@ -615,9 +627,14 @@ class Service:
         for slug, recs in by_report.items():
             spec = d.report(slug)
             rec = sorted(recs, key=lambda x: x.loaded_at)[-1]
-            mapped = {
-                m.standard for m in rec.mapping if m.method in ("exact", "confirmed") and m.standard
-            }
+            # Mapped afresh: the engine may know more headings than when the file was loaded.
+            confirmed = read_confirmed(e.mapping_path(slug))
+            fresh = {r.load_id: _map_again(d, spec, r, confirmed) for r in recs}
+            rebuild = any(
+                loaded_columns(fresh[r.load_id]) != loaded_columns(r.mapping) for r in recs
+            )
+            now = fresh[rec.load_id]
+            mapped = set(loaded_columns(now))
             headers = [
                 {
                     "header": m.source,
@@ -626,7 +643,7 @@ class Service:
                     "score": round(m.score, 3) if m.score is not None else None,
                     "review": m.method in TO_REVIEW,
                 }
-                for m in rec.mapping
+                for m in now
             ]
             out.append(
                 {
@@ -636,12 +653,15 @@ class Service:
                     "tape": rec.as_on_date,
                     "needs_mapping": any(x.status == "needs_mapping" for x in recs),
                     "key_columns": list(spec.key_columns),
-                    "missing_required": rec.missing_required,
+                    "rebuild": rebuild,
+                    "missing_required": [c for c in spec.required_columns if c not in mapped],
                     "columns": [
                         {"name": c.name, "type": c.data_type.value, "required": c.required.value}
                         for c in spec.columns
                     ],
-                    "not_in_file": [c.name for c in spec.columns if c.name not in mapped],
+                    "not_in_file": [
+                        c.name for c in spec.columns if c.name not in mapped and not c.additional
+                    ],
                     "headers": headers,
                     "to_review": sum(h["review"] for h in headers),
                 }
@@ -649,13 +669,44 @@ class Service:
         out.sort(key=lambda r: (not r["needs_mapping"], -r["to_review"], r["report"]))
         return jsonable(out)
 
-    def save_mapping(self, name: str, body: dict, key: str | None) -> list[dict[str, Any]]:
+    def save_mapping(self, name: str, body: dict, key: str | None) -> Any:
+        """Save confirmed headings and rebuild the report's loads. With ``background`` in the
+        body: a load task (percentage, queue), whose result is one outcome per file. No
+        updates and ``rebuild``: only rebuild with what the engine now recognises."""
         e = self.eng(name)
         slug = body.get("report") or ""
         updates = body.get("updates") or {}
-        if not isinstance(updates, dict) or not updates:
+        if not isinstance(updates, dict) or not (updates or body.get("rebuild")):
             raise ApiError(400, "No changes to save.")
         k = self._key(key)
+        if body.get("background"):
+            try:
+                files = [r.source_name for r in Manifest.read(e).current_loads(slug)]
+            except KeyError as exc:
+                raise ApiError(400, str(exc).strip("'\"")) from exc
+
+            def work(job: Job) -> list[dict[str, Any]]:
+                self._need_key(e, k)
+
+                def follow(done: int, file: str, share: float, stage: str) -> None:
+                    job.done, job.current, job.share, job.stage = done, file, share, stage
+
+                try:
+                    recs = workflow.confirm_mappings(
+                        e, slug, updates, pii_key=k, on_progress=follow
+                    )
+                except PiiKeyMissing as exc:
+                    raise ApiError(
+                        400,
+                        "This file holds customer names. Enter the engagement's PII key on the "
+                        "Load data screen, then rebuild again.",
+                    ) from exc
+                except (KeyError, ValueError) as exc:
+                    raise ApiError(400, str(exc).strip("'\"")) from exc
+                job.done = len(recs)
+                return [self._outcome(workflow.LoadOutcome(r.source_name, r)) for r in recs]
+
+            return self._queue_load(e, files, work)
         with self._locked():
             self._need_key(e, k)
             try:
@@ -666,6 +717,58 @@ class Service:
         return jsonable(
             [{"tape": r.as_on_date, "status": r.status, "rows": r.rows_silver} for r in recs]
         )
+
+    def product_tags(self, name: str) -> dict[str, Any]:
+        """Each business vertical in the portfolio with its rows and latest-month POS, and the
+        product it is tagged as. ``needed`` is False when the files carry a product type."""
+        from bcfee import settings as cfg
+        from bcfee.reporting import portfolio as pf
+
+        e = self.eng(name)
+        out: dict[str, Any] = {"needed": False, "products": cfg.PRODUCTS, "values": []}
+        loads = [r for r in Manifest.read(e).current_loads("portfolio") if r.silver_path]
+        heads = [loaded_columns(r.mapping) for r in loads]
+        if not any("business_vertical" in h and "product_type" not in h for h in heads):
+            return out
+        tags = cfg.load_settings(e)["product_tags"]
+        with self._locked():
+            con = pf.connect(e)
+        try:
+            rows = con.execute(
+                """WITH p AS (
+                     SELECT upper(regexp_replace(trim(business_vertical), '\\s+', ' ', 'g')) AS v,
+                            closing_pos, last_day(coalesce(report_month, _tape_date)) AS m
+                     FROM silver_portfolio)
+                   SELECT v, count(*), sum(closing_pos) FILTER (WHERE m = (SELECT max(m) FROM p))
+                   FROM p GROUP BY v ORDER BY 2 DESC LIMIT 500"""
+            ).fetchall()
+        finally:
+            con.close()
+        out["needed"] = True
+        out["values"] = [
+            {"value": v, "rows": n, "pos": pos, "tag": tags.get(v) if v else None}
+            for v, n, pos in rows
+        ]
+        out["untagged"] = sum(x["rows"] for x in out["values"] if not x["tag"])
+        return jsonable(out)
+
+    def save_product_tags(self, name: str, body: dict) -> dict[str, Any]:
+        """Tag business verticals: ``{tags: {value: MFI | BMS | BSS | OTHER | ""}}``."""
+        from bcfee import settings as cfg
+        from bcfee import signoff
+
+        e = self.eng(name)
+        with self._locked():
+            st = cfg.load_settings(e)
+            st["product_tags"] = {**st["product_tags"], **(body.get("tags") or {})}
+            try:
+                cfg.save_settings(e, st)
+            except ValueError as exc:
+                raise ApiError(400, str(exc)) from exc
+            refresh_catalog(e)
+            self._run_cache.clear()
+        signoff.log(e, "product_tags_saved")
+        return self.product_tags(name)
 
     # -- readiness and portfolio
 
@@ -1447,6 +1550,8 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/e/(?P<name>[^/]+)/load-paths", "load_paths"),
         ("GET", r"/e/(?P<name>[^/]+)/mapping", "mapping"),
         ("POST", r"/e/(?P<name>[^/]+)/mapping", "save_mapping"),
+        ("GET", r"/e/(?P<name>[^/]+)/product-tags", "product_tags"),
+        ("POST", r"/e/(?P<name>[^/]+)/product-tags", "save_product_tags"),
         ("GET", r"/e/(?P<name>[^/]+)/readiness", "readiness"),
         ("GET", r"/e/(?P<name>[^/]+)/portfolio", "portfolio"),
         ("GET", r"/e/(?P<name>[^/]+)/fee-tranches", "fee_tranches"),

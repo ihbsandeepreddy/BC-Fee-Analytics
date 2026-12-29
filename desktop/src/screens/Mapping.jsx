@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Header, Card, Btn, Badge, Msg, NeedEngagement, Stat } from "../ui.jsx";
-import { api } from "../api.js";
+import { api, waitJob, count, money } from "../api.js";
 
 const IGNORE = "__ignore__";
 const NOTE = {
@@ -9,7 +9,54 @@ const NOTE = {
   other_report: ["gray", "Belongs to another report"], unmapped: ["orange", "No match"],
 };
 // What the header is used as now ("" = nothing chosen yet).
+// One heading per standard column: the closest, and never a column that already has one.
+const acceptable = (headers) => {
+  const taken = new Set(headers.filter((h) => ["exact", "confirmed"].includes(h.method)).map((h) => h.standard));
+  const out = {};
+  for (const h of headers.filter((x) => x.method === "fuzzy").sort((a, b) => (b.score || 0) - (a.score || 0))) {
+    if (taken.has(h.standard)) continue;
+    taken.add(h.standard);
+    out[h.header] = h.standard;
+  }
+  return out;
+};
 const current = (h) => (["exact", "confirmed", "fuzzy"].includes(h.method) && h.standard ? h.standard : h.method === "ignored" ? IGNORE : "");
+
+// Which product each business vertical is: the fee rate depends on it.
+const PRODUCT = { MFI: "MFI", BMS: "BMS", BSS: "BSS", OTHER: "Other loan products (F7)" };
+function ProductTags({ engagement, stamp }) {
+  const [data, setData] = useState(null);
+  const [pick, setPick] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(["", ""]);
+  useEffect(() => { setData(null); setPick({}); setMsg(["", ""]); api.productTags(engagement).then(setData).catch((e) => setMsg(["err", e.message])); }, [engagement, stamp]);
+  if (!data?.needed) return msg[1] ? <Msg tone={msg[0]}>{msg[1]}</Msg> : null;
+  const save = async () => {
+    setBusy(true);
+    try { setData(await api.saveProductTags(engagement, pick)); setPick({}); setMsg(["ok", "Saved. The fee now uses these products."]); }
+    catch (e) { setMsg(["err", e.message]); }
+    setBusy(false);
+  };
+  return (
+    <Card>
+      <div className="between"><h2>Product of each business vertical</h2><Btn disabled={busy || !Object.keys(pick).length} onClick={save}>{busy ? "Saving…" : "Save products"}</Btn></div>
+      <p className="muted">The file has no MFI, BMS or BSS column, so tag each business vertical. The fee rate depends on it. Nothing is loaded again.</p>
+      {data.untagged > 0 && <Msg tone="err">{count(data.untagged)} loan rows have no product yet. Until they are tagged, the fee treats them as other loan products (F7).</Msg>}
+      <Msg tone={msg[0]}>{msg[1]}</Msg>
+      <div className="stack">
+        {data.values.map((v) => (
+          <div className="row" key={v.value || "(blank)"}>
+            <span className="grow left"><b>{v.value || "(blank)"}</b><br /><span className="muted small">{count(v.rows)} loan rows · closing POS {money(v.pos)} in the latest month</span></span>
+            {v.value && <select aria-label={"Product of " + v.value} value={pick[v.value] ?? v.tag ?? ""} onChange={(e) => setPick({ ...pick, [v.value]: e.target.value })}>
+              <option value="">Choose a product…</option>
+              {data.products.map((p) => <option key={p} value={p}>{PRODUCT[p]}</option>)}
+            </select>}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
 
 export default function Mapping({ go, engagement, overview, refresh }) {
   const [reports, setReports] = useState(null);
@@ -17,6 +64,7 @@ export default function Mapping({ go, engagement, overview, refresh }) {
   const [pick, setPick] = useState({});
   const [only, setOnly] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState(null);
   const [msg, setMsg] = useState(["", ""]);
   const load = () => api.mapping(engagement).then((r) => { setReports(r); setSlug((s) => (r.some((x) => x.report === s) ? s : r[0]?.report || "")); }).catch((e) => setMsg(["err", e.message]));
   useEffect(() => { if (engagement) load(); }, [engagement]);
@@ -30,20 +78,22 @@ export default function Mapping({ go, engagement, overview, refresh }) {
   const shown = only ? rep.headers.filter((h) => h.review) : rep.headers;
   const save = async () => {
     const updates = Object.fromEntries(changes.filter(([, v]) => v !== "").map(([h, v]) => [h, v === IGNORE ? null : v]));
-    if (!Object.keys(updates).length) return setMsg(["info", "No changes to save."]);
+    if (!Object.keys(updates).length && !rep.rebuild) return setMsg(["info", "No changes to save."]);
     setBusy(true);
     try {
-      const recs = await api.saveMapping(engagement, slug, updates);
-      setMsg(["ok", `Saved ${Object.keys(updates).length} mapping(s); rebuilt ${recs.length} load(s): ` + recs.map((r) => `${r.tape} ${r.status === "silver" ? "loaded" : "needs mapping"}`).join(", ")]);
+      const done = await waitJob(await api.saveMapping(engagement, slug, updates), setJob);
+      const recs = done.result;
+      const n = Object.keys(updates).length;
+      setMsg(["ok", `${n ? `Saved ${n} mapping(s); rebuilt` : "Rebuilt"} ${recs.length} load(s): ` + recs.map((r) => `${r.tape} ${r.status === "silver" ? "loaded" : "needs mapping"}`).join(", ")]);
       await load(); refresh();
     } catch (e) { setMsg(["err", e.message]); }
-    setBusy(false);
+    setBusy(false); setJob(null);
   };
   const mapped = rep.headers.filter((h) => ["exact", "confirmed"].includes(h.method)).length;
   return (
     <>
       <Header eyebrow="Step 3" title="Column mapping" step="mapping" go={go}>
-        <Btn disabled={busy || changes.length === 0} onClick={save}>{busy ? "Rebuilding…" : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
+        <Btn disabled={busy || (changes.length === 0 && !rep.rebuild)} onClick={save}>{busy ? `Rebuilding… ${job?.percent ?? 0}%` : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
       </Header>
       <Card>
         <div className="between">
@@ -61,12 +111,17 @@ export default function Mapping({ go, engagement, overview, refresh }) {
         <Stat tone={rep.to_review ? "violet" : "white"} label="To review" value={rep.to_review} />
         <Stat label="Standard columns not in the file" value={rep.not_in_file.length} />
       </div>
+      {job && <Card><div className="between"><b>{job.state === "queued" ? "Waiting for the task before it" : `Rebuilding ${job.current || rep.file}`}</b><b>{job.percent}%</b></div>
+        <div className="bar run" role="progressbar" aria-label="Rebuilding" aria-valuenow={job.percent} aria-valuemin={0} aria-valuemax={100}><div style={{ width: job.percent + "%" }} /></div>
+        <p className="muted small">{job.stage || "Preparing"}. You can leave this screen: the rebuild goes on.</p></Card>}
       <Msg tone={msg[0]}>{msg[1]}</Msg>
+      {rep.rebuild && !busy && <Msg tone="info">The engine now recognises more columns of this file than when it was loaded. Check the list below, then press Save mapping and rebuild. The file does not need to be loaded again.</Msg>}
       {rep.missing_required.length > 0 && <Msg tone="err">Required columns not found: {rep.missing_required.join(", ")}</Msg>}
+      {slug === "portfolio" && <ProductTags engagement={engagement} stamp={reports} />}
       <Card>
         <div className="between">
           <h2>{only ? "Headers to review" : "All headers in the file"}</h2>
-          {rep.headers.some((h) => h.method === "fuzzy") && <Btn kind="ghost" onClick={() => setPick({ ...pick, ...Object.fromEntries(rep.headers.filter((h) => h.method === "fuzzy").map((h) => [h.header, h.standard])) })}>Accept all suggestions</Btn>}
+          {rep.headers.some((h) => acceptable(rep.headers)[h.header]) && <Btn kind="ghost" onClick={() => setPick({ ...pick, ...acceptable(rep.headers) })}>Accept all suggestions</Btn>}
           <label className="check small"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />Show only headers to review</label>
         </div>
         {rep.to_review === 0 && <p className="muted">Every header of this report is mapped. You can still change any of them.</p>}
@@ -74,10 +129,12 @@ export default function Mapping({ go, engagement, overview, refresh }) {
         <div className="stack">
           {shown.map((h) => {
             const [tone, note] = NOTE[h.method] || ["gray", h.method];
-            const val = pick[h.header] ?? current(h);
+            // A suggestion for a column that another heading already fills: nothing is preset.
+            const by = h.method === "fuzzy" && rep.headers.find((x) => ["exact", "confirmed"].includes(x.method) && x.standard === h.standard);
+            const val = pick[h.header] ?? (by ? "" : current(h));
             return (
               <div className="row" key={h.header}>
-                <span className="grow left"><span className="muted small">Header in file</span><br /><b>{h.header}</b></span>
+                <span className="grow left"><span className="muted small">Header in file</span><br /><b>{h.header}</b>{by && <><br /><span className="muted small">Could be {h.standard}, which {by.header} already fills. Choose it to use {h.header} instead, or ignore it.</span></>}</span>
                 <Badge tone={tone}>{note}{h.method === "fuzzy" && h.score ? ` (${Math.round(h.score * 100)}%)` : ""}</Badge>
                 <select aria-label={"Map " + h.header} value={val} onChange={(e) => setPick({ ...pick, [h.header]: e.target.value })}>
                   <option value="">Choose a column…</option>

@@ -69,3 +69,49 @@ reports:
         required: N
         description: Total of the report's main amount column in the Bank's system.
         procedure_refs: [DCI-01]
+
+# Additional columns of the client's own files, added to a report of the 11. They are loaded
+# when received, never required, and a value that cannot be read is left blank (with a
+# warning) instead of rejecting the row. In that report the heading belongs to the column
+# here, even where aliases.yaml gives it to another column (Stage, Product Name).
+client_columns:
+  portfolio:
+    - {name: SCHEME_ID, format: "Text", description: "Scheme code.", aliases: ["Scheme Identifier"]}
+    - {name: SCHEME_NAME, format: "Text", description: "Scheme name.", aliases: ["Scheme Description"]}
+    - {name: BUSINESS_VERTICAL, format: "Text", description: "Business vertical of the loan.", aliases: ["Bussiness Vertical", "Vertical", "Business Segment"]}
+    - {name: VILLAGE, format: "Text", description: "Village of the borrower.", aliases: ["Village Name"]}
+    - {name: VILLAGE_DISTRICT, format: "Text", description: "Village / district, as one field.", aliases: ["Village/District", "Village or District"]}
+    - {name: DISTRICT, format: "Text", description: "District.", aliases: ["District Name"]}
+    - {name: RURAL_URBAN, format: "Text", description: "Rural or urban.", aliases: ["Rural/Urban", "Rural Urban Flag", "Area Type", "Location Type"]}
+    - {name: PRODUCT_ID, format: "Text", description: "Product code in the Bank's system.", aliases: ["Product Identifier", "Prod ID"]}
+    - {name: PRODUCT_NAME, format: "Text", description: "Product name in the Bank's system.", aliases: ["Prod Name", "Product Description"]}
+    - {name: PRODUCT_CATEGORY_NEW, format: "Text", description: "Product category (Type_New in the Bank's file).", aliases: ["Type New", "New Type"]}
+    - {name: LOAN_STATUS, format: "Text", description: "Loan status as reported, such as Normal or Arrear.", aliases: ["Loan Account Status", "Account Status"]}
+    - {name: CUSTOMER_NAME, format: "Text", description: "Name of the borrower (kept as a token).", aliases: ["Name of Customer", "Borrower Name", "Member Name", "Client Name"]}
+    - {name: FUTURE_POS, format: "Number, 2 decimals (₹)", description: "Principal not yet due (FuturePOS), as reported.", aliases: ["Future Principal Outstanding", "Future Principal"]}
+    - {name: DRS_POS, format: "Number, 2 decimals (₹)", description: "DrsPOS, as reported.", aliases: ["Drs Principal", "Debtors POS"]}
+    - {name: DRS_INT, format: "Number, 2 decimals (₹)", description: "DrsInt, as reported.", aliases: ["Drs Interest", "Debtors Interest"]}
+    - {name: PRINCIPAL_PAID, format: "Number, 2 decimals (₹)", description: "Principal paid, as reported.", aliases: ["Principal Repaid"]}
+    - {name: INTEREST_PAID, format: "Number, 2 decimals (₹)", description: "Interest paid, as reported.", aliases: ["Interest Repaid"]}
+    - {name: PRINCIPAL_ADVANCE, format: "Number, 2 decimals (₹)", description: "Principal received in advance.", aliases: ["Advance Principal"]}
+    - {name: INTEREST_ADVANCE, format: "Number, 2 decimals (₹)", description: "Interest received in advance.", aliases: ["Advance Interest"]}
+    - {name: EMI_ADVANCE, format: "Number, 2 decimals (₹)", description: "Instalment received in advance.", aliases: ["Advance EMI"]}
+    - {name: GROSS_LOANS_AND_ADVANCES, format: "Number, 2 decimals (₹)", description: "Gross loans and advances, as reported.", aliases: ["Gross Loans & Advances", "Gross Advances"]}
+    - {name: EAD, format: "Number, 2 decimals (₹)", description: "Exposure at default.", aliases: ["Exposure At Default"]}
+    - {name: ZERO_90_INT_FINAL, format: "Number, 2 decimals (₹)", description: "Interest on loans 0 to 90 days past due, as reported.", aliases: ["zero 90 int"]}
+    - {name: MORETHAN_ZERO_90_INT_FINAL, format: "Number, 2 decimals (₹)", description: "Interest on loans more than 90 days past due, as reported.", aliases: ["More than zero 90 int Final"]}
+    - {name: SEASONING_DPD, format: "Whole number", description: "Seasoning DPD, as reported.", aliases: ["Seasoned DPD"]}
+    - {name: MAX_DPD, format: "Whole number", description: "Highest days past due.", aliases: ["Maximum DPD", "Peak DPD"]}
+    - {name: STAGE, format: "Text", description: "Stage or ageing bucket, as reported.", aliases: ["ECL Stage", "Stage Name"]}
+    - {name: DPD_BUCKETING, format: "Text", description: "DPD bucket, as reported.", aliases: ["DPD Bucket", "DPD Bucket Name"]}
+    - {name: NPA_CATEGORY, format: "Text", description: "NPA category as reported, such as SUB, DB1 or LOS.", aliases: ["NPA Category Code"]}
+    - {name: NPA_TAGGING_DATE, format: "Date (DD-MM-YYYY)", description: "Date the loan was tagged NPA.", aliases: ["NPA Date", "NPA Tag Date"]}
+    - {name: NPA_FLAG_REMOVAL_DATE, format: "Date (DD-MM-YYYY)", description: "Date the NPA flag was removed.", aliases: ["NPA Removal Date"]}
+    - {name: MOB, format: "Whole number", description: "Months on book.", aliases: ["Months On Book"]}
+    - {name: ACCOUNTING_IRR, format: "Rate (percent)", description: "Accounting IRR, percent.", aliases: ["Accounting IRR Pct", "IRR"]}
+    - {name: SANCTION_AMOUNT, format: "Number, 2 decimals (₹)", description: "Amount sanctioned.", aliases: ["Sanctioned Amount", "Sanctioned Amt", "Sanction Amt"]}
+    - {name: SANCTIONED_DATE, format: "Date (DD-MM-YYYY)", description: "Date of sanction.", aliases: ["Sanction Date", "Date of Sanction"]}
+    - {name: MATURITY_DATE, format: "Date (DD-MM-YYYY)", description: "Date the last instalment is due.", aliases: ["Loan Maturity Date", "Loan End Date"]}
+    - {name: EMI_FREQUENCY, format: "Text", description: "Repayment frequency, such as M (monthly) or W (weekly).", aliases: ["Repayment Frequency", "Instalment Frequency"]}
+    - {name: BALANCE_TENURE, format: "Whole number", description: "Instalments or periods left.", aliases: ["Remaining Tenure"]}
+    - {name: ORIGINAL_TENURE, format: "Whole number", description: "Tenure at sanction.", aliases: ["Loan Tenure", "Tenure"]}

@@ -53,7 +53,12 @@ The left menu lists the steps in order; **Overview** shows which are done.
    (subfolders too), and give the as-on date (the period end). The report and header row
    are detected; when they are not, pick the report and load again.
 4. **Column mapping.** Reports with headers to review are listed first. Pick the standard
-   column for each header (or ignore it) and save; the data is rebuilt.
+   column for each header (or ignore it) and save; the data is rebuilt
+   in the background with a percentage. When an update teaches the engine more headings, the
+   same screen offers a rebuild, so the file does not need loading again. If the Portfolio has
+   no MFI, BMS or BSS column, tag each business vertical there under **Product of each business
+   vertical**: it sets the fee rate and applies at once. Files with customer names need the PII
+   key to load or rebuild.
 5. **Data readiness.** What was received, rejected rows, and missing required columns.
 6. **Find records.** Look up a LAN, customer, agent or any value across every loaded report.
 7. **Analytics settings.** The yellow cells of the Basic Analytics and Fraud Risk

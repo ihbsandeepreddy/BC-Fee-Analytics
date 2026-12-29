@@ -10,6 +10,9 @@ default, so an engagement with no file runs as before.
 * ``params`` - values for the tests' parameters, by ``"<ref>:<name>"`` (``"CTT-01:sd_limit"``).
   A value set here replaces the default in that test's SQL. :func:`parameter_catalog` lists
   every parameter, grouped by type of analytics for the settings screen.
+* ``product_tags`` - what each business vertical of the client's portfolio file is for the
+  fee: ``{"RLMS": "MFI"}`` (:data:`PRODUCTS`). The catalog fills a blank product type from
+  it, so a change applies at once, with nothing to reload.
 * ``review`` - the review period (blank = the financial year).
 * ``team`` - the engagement team shown on the working papers and offered on sign-offs.
 
@@ -47,10 +50,14 @@ ENGAGEMENT: dict[str, Any] = {
     "holidays": [],
 }
 
+#: The fee's products: MFI and BMS (F1), BSS (F3), OTHER (F7, other loan products).
+PRODUCTS = ("MFI", "BMS", "BSS", "OTHER")
+
 DEFAULTS: dict[str, Any] = {
     **ENGAGEMENT,
     "review": {"period_start": None, "period_end": None},
     "params": {},
+    "product_tags": {},
     "team": {"firm": "", "frn": "", "partner": "", "preparer": "", "reviewer": ""},
     # The analytics workbook: the sheet password (cells other than the team's inputs are
     # locked; Excel's sheet protection stops edits, it is not encryption), how many
@@ -79,7 +86,11 @@ def settings_path(e: Engagement | str | Path) -> Path:
 def _merge(base: dict, over: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in (over or {}).items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict) and k != "params":
+        if (
+            isinstance(v, dict)
+            and isinstance(out.get(k), dict)
+            and k not in ("params", "product_tags")
+        ):
             out[k] = _merge(out[k], v)
         else:
             out[k] = copy.deepcopy(v)
@@ -146,6 +157,10 @@ def _validate(s: dict[str, Any]) -> dict[str, Any]:
         wb["tolerable_deviation_pct"] = float(wb.get("tolerable_deviation_pct") or 0)
     except (TypeError, ValueError) as exc:
         raise ValueError("the tolerable deviation must be a percentage") from exc
+    tags = {" ".join(str(k).upper().split()): v for k, v in (s.get("product_tags") or {}).items()}
+    s["product_tags"] = {k: str(v).upper() for k, v in tags.items() if v not in ("", None)}
+    if bad := sorted({v for v in s["product_tags"].values() if v not in PRODUCTS}):
+        raise ValueError(f"a product must be one of {', '.join(PRODUCTS)}, not {', '.join(bad)}")
     s["params"] = {k: v for k, v in (s.get("params") or {}).items() if v not in ("", None)}
     return s
 

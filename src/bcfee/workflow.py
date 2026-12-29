@@ -310,9 +310,11 @@ def confirm_mappings(
     report_slug: str,
     updates: dict[str, str | None],
     pii_key: bytes | None = None,
+    on_progress: Callable[[int, str, float, str], None] | None = None,
 ) -> list[LoadRecord]:
     """Add ``header -> standard name`` (``None`` = ignore) to the report's confirmed
-    mappings and rebuild Silver for every current load of that report."""
+    mappings and rebuild Silver for every current load of that report. No updates: only
+    rebuild (the dictionary gained columns). ``on_progress`` as in :func:`ingest_paths`."""
     spec = load_dictionary().report(report_slug)
     for h, std in updates.items():
         if std is not None and not spec.has_column(std):
@@ -338,7 +340,20 @@ def confirm_mappings(
     )
     loads = [r for r in Manifest.read(e).current_loads() if r.report == report_slug]
     try:
-        return [restandardise(e, r.load_id, pii_key=pii_key, refresh=False) for r in loads]
+        sizes = [max(r.rows_bronze, 1) for r in loads]
+
+        def follow(i: int) -> Callable[[float, str], None] | None:
+            if on_progress is None:
+                return None
+            before, name = sum(sizes[:i]), loads[i].source_name
+            return lambda f, stage: on_progress(
+                i, name, (before + f * sizes[i]) / sum(sizes), stage
+            )
+
+        return [
+            restandardise(e, r.load_id, pii_key=pii_key, refresh=False, on_progress=follow(i))
+            for i, r in enumerate(loads)
+        ]
     finally:
         refresh_catalog(e)
 

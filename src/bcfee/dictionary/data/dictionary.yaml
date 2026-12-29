@@ -177,6 +177,10 @@ reports:
     - UCIC
     - UCIC No
     - URN
+    hints:
+    - UCID
+    - UCID No
+    - Unique Customer ID
     procedure_refs:
     - CRC-01
     - DBR-01
@@ -276,7 +280,6 @@ reports:
     - Product Code
     - Scheme
     - Loan Product
-    - Product Name
     - Product Type Code
     - Loan Type
     - Scheme Code
@@ -334,14 +337,12 @@ reports:
     - Disbursed Amount
     - Disbursal Amount
     - Loan Amount
-    - Sanction Amount
     - Disbursement Amt
     - Disb Amount
     - Disb Amt
     - Loan Amt
     - Amount Disbursed
     - Disbursed Amt
-    - Sanctioned Amount
     - Principal Amount
     - Loan Size
     - Ticket Size
@@ -358,6 +359,7 @@ reports:
     aliases:
     - CLOSING_POS
     - POS
+    - Total POS
     - Principal Outstanding
     - Closing Principal
     - Outstanding Principal
@@ -468,8 +470,6 @@ reports:
     - Loan Classification
     - IRAC Status
     - Asset Quality
-    - Stage
-    - ECL Stage
     procedure_refs:
     - DCI-03
     - FSB-03
@@ -498,6 +498,541 @@ reports:
     - ATC-01
     - RFR-03
     description: Loan written off?
+  - name: scheme_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - SCHEME_ID
+    - Scheme Identifier
+    procedure_refs: []
+    description: Scheme code.
+    origin: client
+  - name: scheme_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - SCHEME_NAME
+    - Scheme Description
+    procedure_refs: []
+    description: Scheme name.
+    origin: client
+  - name: business_vertical
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - BUSINESS_VERTICAL
+    - Bussiness Vertical
+    - Vertical
+    - Business Segment
+    procedure_refs: []
+    description: Business vertical of the loan.
+    origin: client
+  - name: village
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - VILLAGE
+    - Village Name
+    procedure_refs: []
+    description: Village of the borrower.
+    origin: client
+  - name: village_district
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - VILLAGE_DISTRICT
+    - Village/District
+    - Village or District
+    procedure_refs: []
+    description: Village / district, as one field.
+    origin: client
+  - name: district
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - DISTRICT
+    - District Name
+    procedure_refs: []
+    description: District.
+    origin: client
+  - name: rural_urban
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - RURAL_URBAN
+    - Rural/Urban
+    - Rural Urban Flag
+    - Area Type
+    - Location Type
+    procedure_refs: []
+    description: Rural or urban.
+    origin: client
+  - name: product_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - PRODUCT_ID
+    - Product Identifier
+    - Prod ID
+    procedure_refs: []
+    description: Product code in the Bank's system.
+    origin: client
+  - name: product_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - PRODUCT_NAME
+    - Prod Name
+    - Product Description
+    procedure_refs: []
+    description: Product name in the Bank's system.
+    origin: client
+  - name: product_category_new
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - PRODUCT_CATEGORY_NEW
+    - Type New
+    - New Type
+    procedure_refs: []
+    description: Product category (Type_New in the Bank's file).
+    origin: client
+  - name: loan_status
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - LOAN_STATUS
+    - Loan Account Status
+    - Account Status
+    procedure_refs: []
+    description: Loan status as reported, such as Normal or Arrear.
+    origin: client
+  - name: customer_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: true
+    format: Text
+    aliases:
+    - CUSTOMER_NAME
+    - Name of Customer
+    - Borrower Name
+    - Member Name
+    - Client Name
+    procedure_refs: []
+    description: Name of the borrower (kept as a token).
+    origin: client
+  - name: future_pos
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - FUTURE_POS
+    - Future Principal Outstanding
+    - Future Principal
+    procedure_refs: []
+    description: Principal not yet due (FuturePOS), as reported.
+    origin: client
+  - name: drs_pos
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - DRS_POS
+    - Drs Principal
+    - Debtors POS
+    procedure_refs: []
+    description: DrsPOS, as reported.
+    origin: client
+  - name: drs_int
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - DRS_INT
+    - Drs Interest
+    - Debtors Interest
+    procedure_refs: []
+    description: DrsInt, as reported.
+    origin: client
+  - name: principal_paid
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - PRINCIPAL_PAID
+    - Principal Repaid
+    procedure_refs: []
+    description: Principal paid, as reported.
+    origin: client
+  - name: interest_paid
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - INTEREST_PAID
+    - Interest Repaid
+    procedure_refs: []
+    description: Interest paid, as reported.
+    origin: client
+  - name: principal_advance
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - PRINCIPAL_ADVANCE
+    - Advance Principal
+    procedure_refs: []
+    description: Principal received in advance.
+    origin: client
+  - name: interest_advance
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - INTEREST_ADVANCE
+    - Advance Interest
+    procedure_refs: []
+    description: Interest received in advance.
+    origin: client
+  - name: emi_advance
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - EMI_ADVANCE
+    - Advance EMI
+    procedure_refs: []
+    description: Instalment received in advance.
+    origin: client
+  - name: gross_loans_and_advances
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - GROSS_LOANS_AND_ADVANCES
+    - Gross Loans & Advances
+    - Gross Advances
+    procedure_refs: []
+    description: Gross loans and advances, as reported.
+    origin: client
+  - name: ead
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - EAD
+    - Exposure At Default
+    procedure_refs: []
+    description: Exposure at default.
+    origin: client
+  - name: zero_90_int_final
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - ZERO_90_INT_FINAL
+    - zero 90 int
+    procedure_refs: []
+    description: Interest on loans 0 to 90 days past due, as reported.
+    origin: client
+  - name: morethan_zero_90_int_final
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - MORETHAN_ZERO_90_INT_FINAL
+    - More than zero 90 int Final
+    procedure_refs: []
+    description: Interest on loans more than 90 days past due, as reported.
+    origin: client
+  - name: seasoning_dpd
+    data_type: Integer
+    physical_type: INTEGER
+    required: N
+    scope: None
+    pii: false
+    format: Whole number
+    aliases:
+    - SEASONING_DPD
+    - Seasoned DPD
+    procedure_refs: []
+    description: Seasoning DPD, as reported.
+    origin: client
+  - name: max_dpd
+    data_type: Integer
+    physical_type: INTEGER
+    required: N
+    scope: None
+    pii: false
+    format: Whole number
+    aliases:
+    - MAX_DPD
+    - Maximum DPD
+    - Peak DPD
+    procedure_refs: []
+    description: Highest days past due.
+    origin: client
+  - name: stage
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - STAGE
+    - ECL Stage
+    - Stage Name
+    procedure_refs: []
+    description: Stage or ageing bucket, as reported.
+    origin: client
+  - name: dpd_bucketing
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - DPD_BUCKETING
+    - DPD Bucket
+    - DPD Bucket Name
+    procedure_refs: []
+    description: DPD bucket, as reported.
+    origin: client
+  - name: npa_category
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - NPA_CATEGORY
+    - NPA Category Code
+    procedure_refs: []
+    description: NPA category as reported, such as SUB, DB1 or LOS.
+    origin: client
+  - name: npa_tagging_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: None
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - NPA_TAGGING_DATE
+    - NPA Date
+    - NPA Tag Date
+    procedure_refs: []
+    description: Date the loan was tagged NPA.
+    origin: client
+  - name: npa_flag_removal_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: None
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - NPA_FLAG_REMOVAL_DATE
+    - NPA Removal Date
+    procedure_refs: []
+    description: Date the NPA flag was removed.
+    origin: client
+  - name: mob
+    data_type: Integer
+    physical_type: INTEGER
+    required: N
+    scope: None
+    pii: false
+    format: Whole number
+    aliases:
+    - MOB
+    - Months On Book
+    procedure_refs: []
+    description: Months on book.
+    origin: client
+  - name: accounting_irr
+    data_type: Rate
+    physical_type: DECIMAL(9,4)
+    required: N
+    scope: None
+    pii: false
+    format: Rate (percent)
+    aliases:
+    - ACCOUNTING_IRR
+    - Accounting IRR Pct
+    - IRR
+    procedure_refs: []
+    description: Accounting IRR, percent.
+    origin: client
+  - name: sanction_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - SANCTION_AMOUNT
+    - Sanctioned Amount
+    - Sanctioned Amt
+    - Sanction Amt
+    procedure_refs: []
+    description: Amount sanctioned.
+    origin: client
+  - name: sanctioned_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: None
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - SANCTIONED_DATE
+    - Sanction Date
+    - Date of Sanction
+    procedure_refs: []
+    description: Date of sanction.
+    origin: client
+  - name: maturity_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: None
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - MATURITY_DATE
+    - Loan Maturity Date
+    - Loan End Date
+    procedure_refs: []
+    description: Date the last instalment is due.
+    origin: client
+  - name: emi_frequency
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - EMI_FREQUENCY
+    - Repayment Frequency
+    - Instalment Frequency
+    procedure_refs: []
+    description: Repayment frequency, such as M (monthly) or W (weekly).
+    origin: client
+  - name: balance_tenure
+    data_type: Integer
+    physical_type: INTEGER
+    required: N
+    scope: None
+    pii: false
+    format: Whole number
+    aliases:
+    - BALANCE_TENURE
+    - Remaining Tenure
+    procedure_refs: []
+    description: Instalments or periods left.
+    origin: client
+  - name: original_tenure
+    data_type: Integer
+    physical_type: INTEGER
+    required: N
+    scope: None
+    pii: false
+    format: Whole number
+    aliases:
+    - ORIGINAL_TENURE
+    - Loan Tenure
+    - Tenure
+    procedure_refs: []
+    description: Tenure at sanction.
+    origin: client
 - name: Customer Master
   number: '2'
   slug: customer_master
@@ -565,6 +1100,10 @@ reports:
     - UCIC
     - UCIC No
     - URN
+    hints:
+    - UCID
+    - UCID No
+    - Unique Customer ID
     procedure_refs:
     - ATC-11
     - CRC-01
@@ -879,6 +1418,10 @@ reports:
     - UCIC
     - UCIC No
     - URN
+    hints:
+    - UCID
+    - UCID No
+    - Unique Customer ID
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -1957,6 +2500,10 @@ reports:
     - UCIC
     - UCIC No
     - URN
+    hints:
+    - UCID
+    - UCID No
+    - Unique Customer ID
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -2434,6 +2981,10 @@ reports:
     - UCIC
     - UCIC No
     - URN
+    hints:
+    - UCID
+    - UCID No
+    - Unique Customer ID
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -2570,6 +3121,10 @@ reports:
     - UCIC
     - UCIC No
     - URN
+    hints:
+    - UCID
+    - UCID No
+    - Unique Customer ID
     procedure_refs:
     - CRC-01
     - DBR-03
@@ -2806,6 +3361,10 @@ reports:
     - UCIC
     - UCIC No
     - URN
+    hints:
+    - UCID
+    - UCID No
+    - Unique Customer ID
     procedure_refs:
     - CRC-01
     - CRC-03
