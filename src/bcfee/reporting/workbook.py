@@ -50,17 +50,21 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape
 
 import duckdb
 import pandas as pd
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.cell.cell import ERROR_CODES, ILLEGAL_CHARACTERS_RE
 from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.chart.axis import ChartLines
 from openpyxl.chart.shapes import GraphicalProperties
+from openpyxl.compat import safe_string
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.datetime import to_excel
+from openpyxl.xml.constants import SHEET_MAIN_NS
 
 from bcfee.dictionary import load_dictionary
 from bcfee.reporting import insights, summary
@@ -150,9 +154,12 @@ class Ctx:
 # --- cells ---------------------------------------------------------------------------------
 
 
+_PLAIN = frozenset((int, bool, Decimal, date, datetime))
+
+
 def _clean(v: Any) -> Any:
-    if v is None:
-        return None
+    if v is None or type(v) in _PLAIN:
+        return v
     if type(v).__module__.startswith(("numpy", "pandas")):
         if pd.isna(v):
             return None
@@ -213,7 +220,8 @@ def _sheet_ref(title: str, cell: str = "A1") -> str:
     return "'" + title.replace("'", "''") + "'!" + cell
 
 
-def _value_cell(ws, col: Col, v: Any, fill=None):
+def _value_parts(col: Col, v: Any, fill=None) -> tuple[Any, Any, str | None]:
+    """The value, fill and number format of a table cell."""
     if col.kind in ("amount", "num", "pct") and isinstance(v, str):
         try:
             v = Decimal(v)
@@ -232,7 +240,56 @@ def _value_cell(ws, col: Col, v: Any, fill=None):
         fill = _FILL_STATUS.get(v)
     if col.key == "risk_rating" and fill is None:
         fill = _FILL_SEV.get(v)
+    return v, fill, fmt
+
+
+def _value_cell(ws, col: Col, v: Any, fill=None):
+    v, fill, fmt = _value_parts(col, v, fill)
     return _cell(ws, v, fill=fill, fmt=fmt, align=_TOP, border=_BORDER)
+
+
+def _cell_xml(at: str, style: int, v: Any, formula: bool = False) -> str:
+    """The XML openpyxl writes for this cell, made directly: a full book's tables have
+    millions of cells, and building an object for each takes minutes."""
+    if v is None or v == "":
+        return f'<c r="{at}" s="{style}" />'
+    if isinstance(v, str):
+        if formula:
+            return f'<c r="{at}" s="{style}"><f>{escape(v[1:])}</f><v /></c>'
+        v = v[:32767]  # Excel's limit for a cell
+        if v in ERROR_CODES:
+            return f'<c r="{at}" s="{style}" t="e"><v>{v}</v></c>'
+        keep = ' xml:space="preserve"' if v != v.strip() or "\n" in v else ""
+        return f'<c r="{at}" s="{style}" t="inlineStr"><is><t{keep}>{escape(v)}</t></is></c>'
+    if isinstance(v, bool):
+        return f'<c r="{at}" s="{style}" t="b"><v>{int(v)}</v></c>'
+    if isinstance(v, date):
+        v = to_excel(v)
+    return f'<c r="{at}" s="{style}" t="n"><v>{safe_string(v)}</v></c>'
+
+
+def _row_stream(ws, sheet: Sheet):
+    """Takes the sheet's rows as they are appended: a list of cells, or a row's cells as
+    ready XML (a string)."""
+    xf = ws._writer.xf.send(True)
+    with xf.element("sheetData"):
+        n = 1
+        try:
+            while True:
+                sheet.at = n
+                row = yield
+                if not isinstance(row, str):
+                    ws._writer.write_row(xf, ws._values_to_row(row, n), n)
+                elif callable(raw := getattr(xf, "_file", None)):
+                    raw(f'<row r="{n}">{row}</row>')
+                else:  # lxml is installed and openpyxl writes with it: it takes elements only
+                    from lxml import etree
+
+                    xf.write(etree.fromstring(f'<row xmlns="{SHEET_MAIN_NS}" r="{n}">{row}</row>'))
+                n += 1
+        except GeneratorExit:
+            pass
+    ws._writer.xf.send(None)
 
 
 # --- sheets --------------------------------------------------------------------------------
@@ -270,6 +327,11 @@ class Sheet:
         for i, w in enumerate(ws_widths):
             ws.column_dimensions[get_column_letter(i + 1)].width = w
         ws.freeze_panes = f"{freeze_col}{HEADER_ROWS + 2}" if self.cols else None
+        self.at = 1  # the row the next append writes
+        self._sids: dict[tuple, int] = {}
+        ws._get_writer()
+        ws._rows = _row_stream(ws, self)
+        next(ws._rows)
         n = max(len(ws_widths), 4)
         ws.append(
             [_cell(ws, title, _F_TITLE, _FILL_HEAD)]
@@ -318,9 +380,24 @@ class Sheet:
         self.row += 1
 
     def record(self, rec: dict, fills: dict | None = None) -> None:
-        self.append(
-            [_value_cell(self.ws, c, rec.get(c.key), (fills or {}).get(c.key)) for c in self.cols]
-        )
+        self.values([rec.get(c.key) for c in self.cols], fills)
+
+    def values(self, vals: list, fills: dict | None = None, formulas: dict | None = None) -> None:
+        """Append a table row: a value per column, or its formula from ``formulas``."""
+        n, sids, out = str(self.at), self._sids, []
+        for i, (c, v) in enumerate(zip(self.cols, vals, strict=True), 1):
+            f = formulas.get(c.key) if formulas else None
+            if f:
+                v, fill, fmt = f.format(r=n), None, _FMT[c.kind]
+            else:
+                v, fill, fmt = _value_parts(c, _clean(v), fills.get(c.key) if fills else None)
+            sid = sids.get((id(fill), fmt))
+            if sid is None:
+                like = _cell(self.ws, None, fill=fill, fmt=fmt, align=_TOP, border=_BORDER)
+                sid = sids[(id(fill), fmt)] = like.style_id
+            out.append(_cell_xml(get_column_letter(i) + n, sid, v, bool(f)))
+        self.ws._rows.send("".join(out))
+        self.row += 1
 
     def note(self, text: str) -> None:
         self.append([_cell(self.ws, text, _F_NOTE)])
@@ -698,6 +775,8 @@ def _catalog(e: Engagement) -> duckdb.DuckDBPyConnection:
 
         return connect(e)
     except Exception:  # noqa: BLE001
+        if any(r.status == "silver" for r in Manifest.read(e).current_loads()):
+            raise  # data is loaded: a workbook without its figures would mislead
         return duckdb.connect()
 
 
@@ -1201,7 +1280,7 @@ def _summary(wb, title, ctx: Ctx, con, run: RunData, fees) -> None:
                        count(*), count(*) FILTER (WHERE severity='High'),
                        sum(x.amount_at_risk)
                 FROM _x x LEFT JOIN _profile p ON p.lan = x.lan_key
-                GROUP BY 1 ORDER BY 3 DESC LIMIT 15"""
+                GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 15"""
         ).fetchall():
             s.append(
                 [_cell(ws, v[0], border=_BORDER)]
@@ -1508,7 +1587,7 @@ def _charts(wb, title, ctx: Ctx, con, fee_ok: bool) -> None:
             f"""SELECT {expr} AS k, count(*), count(*) FILTER (WHERE severity='High'),
                        count(DISTINCT x.lan_key)
                 FROM _x x LEFT JOIN _profile p ON p.lan = x.lan_key
-                WHERE k IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 15"""
+                WHERE k IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15"""
         ).fetchall()
         block(
             f"{i}. Exceptions by {label}",
@@ -1939,7 +2018,6 @@ def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None) -> None:
         ctx,
         freeze_col="E",
     )
-    ws = s.ws
     from bcfee.reporting.portfolio import fee_by_tranche
 
     df = fee_by_tranche(con) if _has(con, "v_fee_tranche") else None
@@ -1962,22 +2040,12 @@ def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None) -> None:
         )
     out = _CsvOut(ctx.csv_dir / "bc_fee_computation.csv", cols)
     try:
-        for rec in df.to_dict("records"):
-            out.write({k: _clean(v) for k, v in rec.items()})
-            if out.rows > ctx.cap:
-                continue
-            r = s.row + 1
-            cells = []
-            for c in cols:
-                f = _TRANCHE_FORMULAS.get(c.key)
-                if f:
-                    cells.append(
-                        _cell(ws, f.format(r=r), fmt=_FMT[c.kind], align=_TOP, border=_BORDER,
-                              formula=True)
-                    )  # fmt: skip
-                else:
-                    cells.append(_value_cell(ws, c, rec.get(c.key)))
-            s.append(cells)
+        for i in range(0, total, 20_000):  # in parts: a full book has lakhs of tranches
+            for rec in df.iloc[i : i + 20_000].to_dict("records"):
+                rec = {k: _clean(v) for k, v in rec.items()}
+                out.write(rec)
+                if out.rows <= ctx.cap:
+                    s.values([rec.get(c.key) for c in cols], formulas=_TRANCHE_FORMULAS)
     finally:
         out.close()
     s.filter()

@@ -149,6 +149,15 @@ CREATE OR REPLACE TEMP VIEW v_disb AS
          last_day(coalesce(reg.disbursement_date, pf.disbursement_date)) AS tranche,
          reg._row_no, reg._load_id
   FROM reg FULL OUTER JOIN pf ON pf.lan = reg.lan;
+CREATE OR REPLACE TEMP VIEW v_profile AS
+  SELECT coalesce(d.lan, l.lan) AS lan,
+         coalesce(d.customer_id, l.customer_id) AS customer_id,
+         coalesce(d.branch_code, l.branch_code) AS branch_code,
+         coalesce(d.product_type, l.product_type) AS product_type,
+         coalesce(d.disbursement_date, l.disbursement_date) AS disbursement_date,
+         coalesce(d.disbursement_amount, l.disbursement_amount) AS disbursement_amount,
+         l.closing_pos, l.dpd, l.asset_class, coalesce(l.dpd, 0) > 90 AS npa_flag
+  FROM v_disb d FULL OUTER JOIN v_loan l ON l.lan = d.lan;
 CREATE OR REPLACE TEMP VIEW v_coll AS
   SELECT *, last_day(receipt_date) AS month, coalesce(reversal_flag, FALSE) AS is_reversed
   FROM silver_collections;
@@ -294,7 +303,7 @@ CREATE OR REPLACE TEMP VIEW v_fee_compare AS
 
 #: Helper views that read every loan of every month, in the order they build on each other.
 #: On a large book each is worked out once and kept (see :func:`_keep`).
-KEPT = ("v_disb", "v_std_aum", "v_tranche")
+KEPT = ("v_disb", "v_profile", "v_std_aum", "v_tranche")
 #: Portfolio rows from which they are kept: below it, working them out again takes no time.
 KEEP_ROWS = 500_000
 

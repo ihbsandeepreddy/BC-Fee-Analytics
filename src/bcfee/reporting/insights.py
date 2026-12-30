@@ -114,18 +114,13 @@ def install_profiles(con: duckdb.DuckDBPyConnection) -> None:
     """Create ``_profile`` (one row per LAN, :data:`PROFILE_COLUMNS`) on ``con``: the
     disbursement register's terms, with POS, DPD and asset class from the latest month."""
     try:
-        con.execute(
-            """CREATE OR REPLACE TEMP TABLE _profile AS
-            SELECT coalesce(d.lan, l.lan) AS lan,
-                   coalesce(d.customer_id, l.customer_id) AS customer_id,
-                   coalesce(d.branch_code, l.branch_code) AS branch_code,
-                   coalesce(d.product_type, l.product_type) AS product_type,
-                   coalesce(d.disbursement_date, l.disbursement_date) AS disbursement_date,
-                   coalesce(d.disbursement_amount, l.disbursement_amount) AS disbursement_amount,
-                   l.closing_pos, l.dpd, l.asset_class,
-                   coalesce(l.dpd, 0) > 90 AS npa_flag
-            FROM v_disb d FULL OUTER JOIN v_loan l ON l.lan = d.lan"""
-        ).fetchall()
+        # A large book's is already in its cache folder: read from there, not held in memory.
+        kept = con.execute(
+            "SELECT count(*) FROM duckdb_views() WHERE view_name = 'v_profile' "
+            "AND sql LIKE '%read_parquet%'"
+        ).fetchall()[0][0]
+        kind = "VIEW" if kept else "TABLE"
+        con.execute(f"CREATE OR REPLACE TEMP {kind} _profile AS SELECT * FROM v_profile").fetchall()
     except duckdb.Error:  # no portfolio or register loaded
         con.execute(
             """CREATE OR REPLACE TEMP TABLE _profile (lan VARCHAR, customer_id VARCHAR,
@@ -356,8 +351,9 @@ def customer_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None)
                  coalesce(sum(amount_at_risk), 0) AS amount_at_risk
           FROM e WHERE customer_id IS NOT NULL GROUP BY customer_id),
         l AS (
-          SELECT customer_id, count(*) AS loans, mode(branch_code) AS branch_code,
-                 string_agg(DISTINCT product_type, ', ') AS products,
+          SELECT customer_id, count(*) AS loans,
+                 mode(branch_code ORDER BY branch_code) AS branch_code,
+                 string_agg(DISTINCT product_type, ', ' ORDER BY product_type) AS products,
                  sum(closing_pos) AS closing_pos, max(dpd) AS dpd,
                  bool_or(coalesce(npa_flag, FALSE)) AS npa_flag
           FROM _profile GROUP BY customer_id)

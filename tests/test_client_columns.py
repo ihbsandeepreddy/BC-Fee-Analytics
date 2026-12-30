@@ -295,3 +295,41 @@ def test_fee_tranches_are_sent_in_part_with_full_totals(tmp_path):
     assert [r["product_type"] for r in bss["rows"]] == ["BSS"] and bss["count"] == 2
     none = svc.fee_tranches("eng", {"q": "zzz"})
     assert none["rows"] == [] and none["totals"] == every["totals"]
+
+
+def test_table_rows_are_written_as_openpyxl_would(tmp_path):
+    """The workbook's fast rows read back as the same cells as openpyxl's own writer."""
+    from decimal import Decimal
+
+    from openpyxl import Workbook, load_workbook
+
+    from bcfee.reporting import workbook as w
+
+    ctx = w.Ctx("C", "P", "F", "", "r" * 8, "now", None, tmp_path, "csv", 100)
+    kinds = ("text", "amount", "int", "date", "severity")
+    cols = [w.Col(k, k, "code" if k == "severity" else k) for k in kinds]
+    rows = [
+        [" a <b> & 'c'\n ", Decimal("12.50"), 3, date(2026, 11, 30), "High"],
+        ["=1+1", "1234567.89", Decimal("4"), None, "Low"],
+        ["#N/A", float("nan"), None, date(2024, 2, 29), "x\x01y"],
+        [None, None, 0, date(1999, 1, 1), None],
+    ]
+    wb = Workbook(write_only=True)
+    w._STYLES.clear()
+    fast = w.Sheet(wb, "fast", "R", "o", cols, ctx)
+    slow = w.Sheet(wb, "slow", "R", "o", cols, ctx)
+    for r in rows:
+        fast.values(r)
+        slow.append([w._value_cell(slow.ws, c, v) for c, v in zip(cols, r, strict=True)])
+    fast.values(["n", 1, 2, None, None], formulas={"amount": "=C{r}*2"})
+    wb.save(tmp_path / "a.xlsx")
+    got = load_workbook(tmp_path / "a.xlsx")
+
+    def look(c):
+        return c.value, c.data_type, c.number_format, c.fill.fgColor.rgb, c.border.left.style
+
+    n = len(rows)
+    a, b = ([[look(c) for c in r] for r in got[s].iter_rows(min_row=11, max_row=10 + n)]
+            for s in ("fast", "slow"))  # fmt: skip
+    assert a == b and a[1][0][:2] == ("=1+1", "s")
+    assert got["fast"].cell(11 + n, 2).value == f"=C{11 + n}*2"
