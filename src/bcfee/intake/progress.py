@@ -19,22 +19,19 @@ STAGES: tuple[tuple[str, float, str], ...] = (
     ("count", 5, "Counting rows"),
     ("land", 7, "Keeping a copy of the original"),
     ("read", 33, "Reading rows"),
-    ("type", 30, "Converting dates and amounts"),
-    ("write", 15, "Saving the checked data"),
-    ("total", 5, "Totals and duplicate checks"),
+    ("type", 43, "Converting dates and amounts"),
+    ("total", 7, "Totals and duplicate checks"),
 )
 #: The stages left when a file must be read again, row by row (irregular rows).
 _AGAIN: tuple[tuple[str, float, str], ...] = (
     ("again", 55, "Reading row by row (some rows are irregular)"),
-    ("type", 28, "Converting dates and amounts"),
-    ("write", 13, "Saving the checked data"),
-    ("total", 4, "Totals and duplicate checks"),
+    ("type", 39, "Converting dates and amounts"),
+    ("total", 6, "Totals and duplicate checks"),
 )
 #: A load rebuilt from the data already kept, after its column mapping changed.
 REBUILD: tuple[tuple[str, float, str], ...] = (
-    ("type", 60, "Converting dates and amounts"),
-    ("write", 30, "Saving the checked data"),
-    ("total", 10, "Totals and duplicate checks"),
+    ("type", 93, "Converting dates and amounts"),
+    ("total", 7, "Totals and duplicate checks"),
 )
 _POLL_SECONDS = 0.5
 
@@ -73,7 +70,7 @@ class LoadProgress:
         self._best = max(self._best, self._base + self._share * min(max(fraction, 0.0), 1.0))
         self._report(self._best, self._label)
 
-    @contextmanager
+    contextmanager
     def watch(self, con: duckdb.DuckDBPyConnection) -> Iterator[None]:
         """Follow the DuckDB statement that runs inside the block."""
         if self._report is None:

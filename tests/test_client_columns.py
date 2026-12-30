@@ -600,3 +600,13 @@ def test_more_portfolio_tests(tmp_path):
     with files[0].open(encoding="utf-8-sig") as fh:
         seen = [r for r in csv.DictReader(fh) if r["Analytics Code"] == "DBR-07"]
     assert seen and all(r["LAN"] and r["Customer ID"] for r in seen)
+
+
+def test_a_rebuild_that_changes_nothing_is_skipped(e, tmp_path):
+    ingest_file(e, _file(tmp_path / "A1.txt", {}), date(2026, 11, 30), report="portfolio")
+    before = Manifest.read(e).current_loads("portfolio")[0]
+    (same,) = confirm_mappings(e, "portfolio", {})
+    assert same.silver_path == before.silver_path
+    # With the key the names, left blank until now, are filled: that is a change.
+    (filled,) = confirm_mappings(e, "portfolio", {}, pii_key=b"k")
+    assert filled.silver_path != before.silver_path and "customer_name" not in filled.blank_columns

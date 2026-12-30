@@ -24,7 +24,7 @@ const acceptable = (headers) => {
 const settled = (h) => ["confirmed", "ignored"].includes(h.method);
 const current = (h) => (["exact", "confirmed", "fuzzy"].includes(h.method) && h.standard ? h.standard : h.method === "ignored" ? IGNORE : "");
 
-export default function Mapping({ go, engagement, overview, refresh }) {
+export default function Mapping({ go, engagement, overview, refresh, piiKey }) {
   const [reports, setReports] = useState(null);
   const [slug, setSlug] = useState("");
   const [pick, setPick] = useState({});
@@ -50,9 +50,11 @@ export default function Mapping({ go, engagement, overview, refresh }) {
   const about = Object.fromEntries(rep.columns.map((c) => [c.name, c.about]));
   const waiting = rep.headers.filter((h) => h.method === "exact" && !(h.header in pick));
   const toggle = (h) => { const { [h.header]: was, ...rest } = pick; setPick(was === undefined ? { ...pick, [h.header]: h.standard } : rest); };
+  // A rebuild takes minutes on a full file: offered only where it changes the data.
+  const fills = rep.no_key.length > 0 && !!piiKey;
   const save = async () => {
     const updates = Object.fromEntries(changes.filter(([, v]) => v !== "").map(([h, v]) => [h, v === IGNORE ? null : v]));
-    if (!Object.keys(updates).length && !rep.rebuild && !rep.no_key.length) return setMsg(["info", "No changes to save."]);
+    if (!Object.keys(updates).length && !rep.rebuild && !fills) return setMsg(["info", "No changes to save."]);
     setBusy(true);
     try {
       const done = await waitJob(await api.saveMapping(engagement, slug, updates), setJob);
@@ -67,7 +69,7 @@ export default function Mapping({ go, engagement, overview, refresh }) {
   return (
     <>
       <Header eyebrow="Step 3" title="Column mapping" step="mapping" go={go}>
-        <Btn disabled={busy || (changes.length === 0 && !rep.rebuild && !rep.no_key.length)} onClick={save}>{busy ? `Rebuilding… ${job?.percent ?? 0}%` : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
+        <Btn disabled={busy || (changes.length === 0 && !rep.rebuild && !fills)} onClick={save}>{busy ? `Rebuilding… ${job?.percent ?? 0}%` : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
       </Header>
       <Card>
         <div className="between">

@@ -339,8 +339,10 @@ def confirm_mappings(
     on_progress: Callable[[int, str, float, str], None] | None = None,
 ) -> list[LoadRecord]:
     """Add ``header -> standard name`` (``None`` = ignore) to the report's confirmed
-    mappings and rebuild Silver for every current load of that report. No updates: only
-    rebuild (the dictionary gained columns). ``on_progress`` as in :func:`ingest_paths`."""
+    mappings and rebuild Silver for every current load of that report whose data they change
+    (a full file takes minutes): the others are only marked confirmed. No updates: only
+    rebuild, where the dictionary gained columns or a PII key now fills blank ones.
+    ``on_progress`` as in :func:`ingest_paths`."""
     spec = load_dictionary().report(report_slug)
     for h, std in updates.items():
         if std is not None and not spec.has_column(std):
@@ -378,7 +380,7 @@ def confirm_mappings(
 
         return [
             _confirm_only(e, r, spec, confirmed)
-            if updates and _same_columns(r, spec, confirmed, pii_key)
+            if _same_columns(r, spec, confirmed, pii_key)
             else restandardise(e, r.load_id, pii_key=pii_key, refresh=False, on_progress=follow(i))
             for i, r in enumerate(loads)
         ]

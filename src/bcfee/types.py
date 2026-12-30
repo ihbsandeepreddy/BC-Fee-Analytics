@@ -201,7 +201,9 @@ def cast_sql(
         )
         # A Cr suffix or brackets mark a credit: always negative, never double-negated.
         credit = f"(regexp_matches({s0}, 'CR\\.?$') OR {s1} LIKE '(%)')"
-        return f"(CASE WHEN {credit} THEN -abs({val}) ELSE {val} END)"
+        # Most cells are plain numbers: only the others go through the text clean-up.
+        plain = f"TRY_CAST({raw} AS DECIMAL(18,2))"
+        return f"COALESCE({plain}, CASE WHEN {credit} THEN -abs({val}) ELSE {val} END)"
     if dt is DataType.RATE:
         num = f"replace(replace(regexp_replace({v}, '\\s+', '', 'g'), '%', ''), ',', '')"
         return f"TRY_CAST({num} AS DECIMAL(9,4))"
@@ -209,7 +211,8 @@ def cast_sql(
         num = f"replace(regexp_replace({v}, '\\s+', '', 'g'), ',', '')"
         whole = f"regexp_replace({num}, '\\.0*$', '')"
         return (
-            f"(CASE WHEN regexp_full_match({num}, '[+-]?[0-9]+(\\.0*)?') "
+            f"(CASE WHEN regexp_full_match({raw}, '[0-9]{{1,9}}') THEN CAST({raw} AS {phys}) "
+            f"WHEN regexp_full_match({num}, '[+-]?[0-9]+(\\.0*)?') "
             f"THEN TRY_CAST({whole} AS {phys}) END)"
         )
     if dt is DataType.DATE:
