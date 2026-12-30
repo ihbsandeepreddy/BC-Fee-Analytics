@@ -9,10 +9,10 @@ fee_tests:
 - F3 BSS AUM fee
 risk: 'Loans due for write-off held back without approval (Fraud Risk Assessment: Avoiding Write-off).'
 title: Old overdue loans not written off
-procedure: '1. List live loans above 360 DPD.
+procedure: '1. List live loans above 540 DPD.
 
 
-  2. 360 is a starting point: set it to the Bank''s write-off point in Analytics settings, then
+  2. 540 is a starting point (the Nov 2026 book has almost no live loan above it): set it to the Bank''s write-off point in Analytics settings, then
   ask for the approval to hold each loan.
 
 
