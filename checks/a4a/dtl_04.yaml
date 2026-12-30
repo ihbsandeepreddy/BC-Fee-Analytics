@@ -21,10 +21,10 @@ procedure: '1. Compute the days from SANCTIONED_DATE to MATURITY_DATE and turn t
   3. Name loans whose tenure is in weeks although the frequency is monthly.
 
 
-  Flag if: the computed and original tenure differ by more than 31 days (can be changed in the
-  settings), or the tenure is blank or zero.'
-flag_if: the computed and original tenure differ by more than 31 days (can be changed in the settings),
-  or the tenure is blank or zero.
+  Flag if: the tenure from sanction to maturity and the original tenure differ by more than 31
+  days (can be changed in the settings), or the tenure is blank or zero.'
+flag_if: the tenure from sanction to maturity and the original tenure differ by more than 31 days
+  (can be changed in the settings), or the tenure is blank or zero.
 reports:
 - number: '1'
   name: Portfolio file

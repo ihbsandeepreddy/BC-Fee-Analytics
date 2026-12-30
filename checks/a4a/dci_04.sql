@@ -29,7 +29,7 @@ WITH x AS (
 SELECT CASE WHEN kind = 'lan' THEN code ELSE kind || '|' || code || '|' || what END AS entity_id,
        CASE WHEN kind = 'lan' THEN 'lan' ELSE 'code' END AS entity_type,
        CASE WHEN kind = 'lan' THEN code END AS lan, CASE WHEN kind = 'branch_code' THEN code END AS branch_code,
-       1 AS expected, n AS actual, found, row_count, pos AS amount_at_risk,
+       1 AS expected, n AS actual, found, row_count, pos AS closing_pos_of_the_code,
        CASE WHEN kind = 'lan' THEN 'loan number used for more than one customer or disbursement date'
             ELSE replace(kind, '_', ' ') || ' with more than one ' || replace(what, '_', ' ') END AS reason,
        CASE WHEN kind = 'lan' THEN 'High' ELSE 'Medium' END AS severity

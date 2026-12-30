@@ -17,8 +17,9 @@ procedure: '1. Take the loans disbursed in the financial year.
   3. Work out the share by branch.
 
 
-  Flag if: a branch with more than 5% of its loans (and at least 5 loans) disbursed on such days.'
-flag_if: a branch with more than 5% of its loans (and at least 5 loans) disbursed on such days.
+  Flag if: a loan disbursed on such a day. Medium when they are more than 5% of the branch''s
+  loans.'
+flag_if: a loan disbursed on such a day. Medium when they are more than 5% of the branch's loans.
 reports:
 - number: '1'
   name: Portfolio file
