@@ -408,9 +408,10 @@ is open.
   (portfolio months), receipts}`; `GET /api/e/<e>/schedules?run=` - `{run_id, period_start,
   period_end, threshold, by_fee (F1 to F9 with tests and recomputed / booked /
   difference), by_type}` over the review period (default the financial year);
-  `GET /api/e/<e>/review` also gives the `threshold`; `GET /api/e/<e>/fee-tranches?month=` -
-  `{months, month (default latest), rows (bcfee.reporting.portfolio.TRANCHE_COLUMNS),
-  totals, columns: [{key, label}]}`, the BC fee computation by tranche.
+  `GET /api/e/<e>/review` also gives the `threshold`; `GET /api/e/<e>/fee-tranches?month=&q=&limit=500` -
+  `{months, month (default latest), rows (bcfee.reporting.portfolio.TRANCHE_COLUMNS; the first
+  `limit` matching `q` on product, branch or month), count, matching, totals (all tranches),
+  columns: [{key, label}]}`, the BC fee computation by tranche.
 
 ## 6. Synthetic data
 

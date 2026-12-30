@@ -131,29 +131,35 @@ function FeeComputation({ engagement, stamp }) {
   const [t, setT] = useState(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
-  useEffect(() => { setT(null); setErr(""); api.feeTranches(engagement, month).then(setT).catch((e) => setErr(e.message)); }, [engagement, month, stamp]);
+  useEffect(() => { setT(null); }, [engagement, month, stamp]);
+  useEffect(() => {
+    let live = true;
+    const id = setTimeout(() => {
+      setErr("");
+      api.feeTranches(engagement, month, q.trim()).then((r) => live && setT(r)).catch((e) => live && setErr(e.message));
+    }, q ? 400 : 0);
+    return () => { live = false; clearTimeout(id); };
+  }, [engagement, month, stamp, q]);
   if (err) return <Msg tone="err">{err}</Msg>;
   if (!t) return <div className="skeleton" style={{ height: 240 }} />;
-  if (!t.rows.length) return <Card><b>No tranches for this month.</b><span className="muted">The computation needs report 1 (Portfolio file) and report 2 (Disbursements).</span></Card>;
+  if (!t.count) return <Card><b>No tranches for this month.</b><span className="muted">The computation needs report 1 (Portfolio file) and report 2 (Disbursements).</span></Card>;
   const cols = t.columns;
   const tot = t.totals || {};
-  const needle = q.trim().toLowerCase();
-  const rows = needle ? t.rows.filter((r) => [r.product_type, r.branch_code, r.disb_month].some((v) => String(v ?? "").toLowerCase().includes(needle))) : t.rows;
   const cell = (k, v) => (v === null || v === undefined ? "-" : MONEY_KEYS.has(k) ? money(v) : PCT_KEYS.has(k) ? pct(v, 2) : k === "disb_month" ? mon(String(v).slice(0, 7)) : k === "loans" || k === "days" ? count(v) : v);
-  const shown = rows.slice(0, 500);
+  const shown = t.rows;
   return (
     <div className="grid2" key="tranche">
       <div className="grid3 span2" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))" }}>
         <Stat tone="violet" label="Average Standard AUM" value={inr(tot.avg_std)} sub="(previous + this month's Standard POS) / 2" />
         <Stat label="Base fee" value={inr(tot.base_fee)} sub="Avg Std AUM x base rate x days / 365" />
         <Stat label="Performance fee" value={inr(tot.perf_fee)} sub="Table I slab on each tranche's 90+ DPD %" />
-        <Stat tone="lime" label="Total BC fee" value={inr(tot.total_fee)} sub={`${count(t.rows.length)} tranches · ${mon(String(t.month).slice(0, 7))}`} />
+        <Stat tone="lime" label="Total BC fee" value={inr(tot.total_fee)} sub={`${count(t.count)} tranches · ${mon(String(t.month).slice(0, 7))}`} />
       </div>
       <ChartCard className="span2" title="BC fee computation by tranche" sub="Tranche = one branch's loans disbursed in one month. Only Standard POS earns the fee (NPA and written-off excluded); 90+ DPD % = (GNPA POS + written-off POS) / total loan amount.">
         <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           <label className="muted small">Month <select value={t.month ? String(t.month).slice(0, 10) : ""} onChange={(e) => setMonth(e.target.value)}>{t.months.map((m) => <option key={m} value={String(m).slice(0, 10)}>{mon(String(m).slice(0, 7))}</option>)}</select></label>
           <input placeholder="Filter by product, branch or month" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 240 }} />
-          <span className="muted small">{rows.length > shown.length ? `First ${count(shown.length)} of ${count(rows.length)} tranches; the workbook has all of them.` : `${count(rows.length)} tranches`}</span>
+          <span className="muted small">{t.matching > shown.length ? `First ${count(shown.length)} of ${count(t.matching)} tranches; the workbook has all of them.` : `${count(t.matching)} tranches`}</span>
         </div>
         <div className="table-wrap">
           <table>

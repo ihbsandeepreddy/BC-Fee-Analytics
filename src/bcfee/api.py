@@ -782,7 +782,8 @@ class Service:
 
     def fee_tranches(self, name: str, q: dict[str, str] | None = None) -> dict[str, Any]:
         """The BC fee computation by tranche (branch x disbursement month) for one month
-        (default: the latest), with the month's totals."""
+        (default: the latest): the month's totals, and the first ``limit`` tranches whose
+        product, branch or month contains ``q`` (a full book has lakhs of tranches)."""
         from bcfee.reporting import portfolio as pf
 
         e = self.eng(name)
@@ -800,11 +801,21 @@ class Service:
                 return {"months": [], "month": None, "rows": [], "totals": {}}
             month = (q or {}).get("month") or (str(months[-1]) if months else None)
             df = pf.fee_by_tranche(con, month) if month else None
-            rows = records(df) if df is not None else []
+            if df is None:
+                return {"months": [], "month": None, "rows": [], "totals": {}}
             keys = ("loans", "disbursed", "opening_std", "closing_std", "avg_std", "gnpa_pos",
                     "wo_pos", "pos_90", "base_fee", "perf_fee", "total_fee")  # fmt: skip
-            totals = {k: sum(float(r.get(k) or 0) for r in rows) for k in keys}
+            totals = {k: float(df[k].sum()) for k in keys}
+            count, text = len(df), ((q or {}).get("q") or "").strip()
+            if text:
+                hit = [
+                    df[k].astype(str).str.contains(text, case=False, regex=False)
+                    for k in ("product_type", "branch_code", "disb_month")
+                ]
+                df = df[hit[0] | hit[1] | hit[2]]
+            rows = records(df.head(int((q or {}).get("limit") or 500)))
             return {"months": jsonable(months), "month": month, "rows": rows, "totals": totals,
+                    "count": count, "matching": len(df),
                     "columns": [{"key": k, "label": v} for k, v in pf.TRANCHE_COLUMNS]}  # fmt: skip
         finally:
             con.close()

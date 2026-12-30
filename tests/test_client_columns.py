@@ -278,3 +278,20 @@ def test_a_large_books_tranches_are_kept_and_follow_the_data(e, tmp_path, monkey
     assert len(second) == len(sqlkit.KEPT) and not first & second
     monkeypatch.setattr(sqlkit, "KEEP_ROWS", 10**9)
     assert fees() == tagged
+
+
+def test_fee_tranches_are_sent_in_part_with_full_totals(tmp_path):
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2", "BussinessVertical": "SMPT"})
+    ingest_file(svc.eng("eng"), src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    maps = {"portfolio.product_type": {"RLMS": "MFI", "SMPT": "BSS"}}
+    svc.save_categories("eng", {"maps": maps})
+    every = svc.fee_tranches("eng")
+    assert every["count"] == every["matching"] == len(every["rows"]) == 2
+    one = svc.fee_tranches("eng", {"limit": "1"})
+    assert len(one["rows"]) == 1 and one["matching"] == 2 and one["totals"] == every["totals"]
+    bss = svc.fee_tranches("eng", {"q": "bss"})
+    assert [r["product_type"] for r in bss["rows"]] == ["BSS"] and bss["count"] == 2
+    none = svc.fee_tranches("eng", {"q": "zzz"})
+    assert none["rows"] == [] and none["totals"] == every["totals"]
