@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: CTT-08
+source_sheet: A4A
+source_row: 61.58
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: DPD managed in one branch to protect the fee or an incentive.
+title: Branches whose overdue loans improve far more than others
+procedure: '1. For each branch take the loans overdue last month and the share whose DPD bucket
+  improved.
+
+
+  2. Compare with all branches.
+
+
+  Flag if: the share is more than 3 standard deviations above the average, in a branch with 20
+  overdue loans or more.'
+flag_if: the share is more than 3 standard deviations above the average, in a branch with 20 overdue
+  loans or more.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - dpd
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_08.sql
+  status: implemented

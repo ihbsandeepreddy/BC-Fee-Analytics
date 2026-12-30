@@ -2,7 +2,7 @@
 
 BC Fee Analytics audits the fees a bank pays its business correspondent (BC). You load the
 11 reports of the data request, the fee ledger and the Bank's control totals; it recomputes
-the BC fee under the fee grid (F1 to F9), runs the Basic Analytics program (68 tests) and
+the BC fee under the fee grid (F1 to F9), runs the Basic Analytics program (103 tests) and
 the Fraud Risk Analytics program (34 tests), you review and dispose of the exceptions, and it writes the
 Excel working papers and a PDF summary.
 
@@ -45,7 +45,7 @@ The left menu lists the steps in order; **Overview** shows which are done.
 
 1. **Start.** Create an engagement: one per client per year. To try the app first, press
    **Create demo engagement**: it builds a synthetic BC book with 99 planted cases, loads
-   it and runs all 102 tests (a few minutes).
+   it and runs all 137 tests (a few minutes).
 2. **PII key.** Type the engagement's secret before loading reports with names, PAN, phone
    or account numbers. These values are replaced by keyed tokens; the key is never saved.
    Use the same key for every load of the engagement and keep it somewhere safe.
@@ -91,7 +91,7 @@ The left menu lists the steps in order; **Overview** shows which are done.
     results by type of analytics. **Audit trail** shows every run, export, settings change,
     disposition, sign-off and note; it is an append-only file in `<engagement>\review\`.
 12. **Outputs.** Export the analytics workbook, laid out as in Loans Analytics: How to use,
-    Summary, MIS and Charts, Basic Analytics, Fraud Risk Analytics, Exception register,
+    Summary, MIS and Charts, Month on month, Basic Analytics, Fraud Risk Analytics, Exception register,
     BC fee schedule, BC fee computation (per tranche, with formulas; every row
     counted, with a description, count and amount where rows are repeated exactly), BC fee -
     each loan once (the same without the extra copies), Input reports (your

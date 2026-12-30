@@ -1,0 +1,37 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: CTT-10
+source_sheet: A4A
+source_row: 61.62
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Loans that enter or leave a branch's book outside the normal movements.
+title: Loan count roll-forward by branch
+procedure: '1. Opening loans + new loans - closed, written off or sold = closing loans.
+
+
+  2. The difference is old loans that appear and loans that go missing (RFR-05 and RFR-06 list
+  them).
+
+
+  Flag if: five loans or more in a branch are not explained.'
+flag_if: five loans or more in a branch are not explained.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - lan
+  - disbursement_date
+data_source_raw: Portfolio file
+assertions:
+- Completeness
+- Existence
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_10.sql
+  status: implemented

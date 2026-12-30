@@ -46,6 +46,12 @@ engagement folder, see :mod:`bcfee.settings`): ``threshold`` (rupees), ``fy_star
 * ``v_std_aum``    month x product: opening, closing and average Standard AUM
 * ``v_tranche``    month x tranche: 90+DPD POS, disbursed amount, 90+DPD %, slab, average
   Standard AUM
+* ``v_mom``        one row per loan and pair of months that differ in a way a test looks at (left or
+  joined the file, status, balance, amounts paid, dates, rate, DPD, NPA): this month's values
+  and last month's as ``p_...``; empty until two months are loaded
+* ``v_moves``      month x branch x product x tranche x DPD bucket moved from and to: loans, POS
+  before and after, principal paid in the month
+* ``v_fee_moves``  month x product: the change in the BC fee split into AUM, mix, slab and days
 * ``v_fee_recomputed``  month x fee code (F1 to F9): our recomputed fee from the reports
 * ``v_fee_booked``      month x fee code: booked fee (ledger, excluding ESTIMATE lines)
 * ``v_fee_compare``     the two side by side with the difference (booked - recomputed)
@@ -258,6 +264,93 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
   JOIN v_months m ON m.month = t.month
   LEFT JOIN t p ON p.month = m.prev_month AND p.product_type = t.product_type
     AND p.branch_code = t.branch_code AND p.tranche = t.tranche;
+CREATE OR REPLACE TEMP VIEW v_first AS
+  WITH k AS (
+    SELECT lan, month FROM v_portfolio WHERE lan IS NOT NULL GROUP BY ALL HAVING count(*) > 1),
+  r AS (
+    SELECT _load_id, _row_no FROM v_portfolio SEMI JOIN k USING (lan, month)
+    QUALIFY row_number() OVER (PARTITION BY lan, month ORDER BY _load_id, _row_no) > 1)
+  SELECT *, CASE WHEN NOT is_live THEN CASE coalesce(book_status, 'WRITTEN_OFF')
+                   WHEN 'SOLD' THEN 'Sold' WHEN 'CLOSED' THEN 'Closed' ELSE 'Written off' END
+                 WHEN coalesce(dpd, 0) <= 0 THEN 'DPD 0' WHEN dpd <= 30 THEN 'DPD 1-30'
+                 WHEN dpd <= 60 THEN 'DPD 31-60' WHEN dpd <= 90 THEN 'DPD 61-90'
+                 ELSE 'DPD above 90' END AS bucket
+  FROM v_portfolio ANTI JOIN r USING (_load_id, _row_no) WHERE lan IS NOT NULL;
+CREATE OR REPLACE TEMP VIEW v_pair AS
+  WITH c AS (
+    SELECT f.*, m.prev_month FROM v_first f JOIN v_months m ON m.month = f.month
+    WHERE m.prev_month IS NOT NULL),
+  p AS (
+    SELECT f.*, m.month AS next_month FROM v_first f JOIN v_months m ON m.prev_month = f.month)
+  SELECT coalesce(c.lan, p.lan) AS lan, coalesce(c.month, p.next_month) AS month,
+         coalesce(c.prev_month, p.month) AS prev_month,
+         c.lan IS NOT NULL AS is_here, p.lan IS NOT NULL AS was_here,
+         coalesce(c.customer_id, p.customer_id) AS customer_id, p.customer_id AS p_customer_id,
+         coalesce(c.branch_code, p.branch_code) AS branch_code, p.branch_code AS p_branch_code,
+         coalesce(c.branch_name, p.branch_name) AS branch_name, p.branch_name AS p_branch_name,
+         coalesce(c.state, p.state) AS state, p.state AS p_state,
+         coalesce(c.product_type, p.product_type) AS product_type, p.product_type AS p_product_type,
+         coalesce(c.product_id, p.product_id) AS product_id, p.product_id AS p_product_id,
+         coalesce(c.business_vertical, p.business_vertical) AS business_vertical,
+         p.business_vertical AS p_business_vertical,
+         coalesce(c.disbursement_date, p.disbursement_date) AS disbursement_date,
+         p.disbursement_date AS p_disbursement_date,
+         coalesce(c.disbursement_amount, p.disbursement_amount) AS disbursement_amount,
+         p.disbursement_amount AS p_disbursement_amount,
+         c.sanction_amount, p.sanction_amount AS p_sanction_amount,
+         c.sanctioned_date, p.sanctioned_date AS p_sanctioned_date,
+         c.maturity_date, p.maturity_date AS p_maturity_date,
+         c.original_tenure, p.original_tenure AS p_original_tenure,
+         c.balance_tenure, p.balance_tenure AS p_balance_tenure,
+         c.emi_frequency, p.emi_frequency AS p_emi_frequency,
+         c.accounting_irr, p.accounting_irr AS p_accounting_irr,
+         c.principal_paid, p.principal_paid AS p_principal_paid,
+         c.interest_paid, p.interest_paid AS p_interest_paid,
+         c.drs_pos, p.drs_pos AS p_drs_pos,
+         c.drs_int, p.drs_int AS p_drs_int,
+         c.dpd, p.dpd AS p_dpd,
+         c.max_dpd, p.max_dpd AS p_max_dpd,
+         c.npa_tagging_date, p.npa_tagging_date AS p_npa_tagging_date,
+         c.asset_class, p.asset_class AS p_asset_class,
+         c.product_category_new, p.product_category_new AS p_product_category_new,
+         c.is_live, p.is_live AS p_is_live,
+         c.closing_pos, p.closing_pos AS p_closing_pos,
+         c.bucket, p.bucket AS p_bucket,
+         coalesce(c._load_id, p._load_id) AS _load_id, coalesce(c._row_no, p._row_no) AS _row_no
+  FROM c FULL OUTER JOIN p ON p.lan = c.lan AND p.next_month = c.month;
+CREATE OR REPLACE TEMP VIEW v_mom AS
+  SELECT *, date_diff('day', prev_month, month) AS gap_days,
+         principal_paid - p_principal_paid AS principal_moved,
+         interest_paid - p_interest_paid AS interest_moved
+  FROM v_pair
+  WHERE NOT (is_here AND was_here) OR is_live <> p_is_live OR closing_pos > p_closing_pos
+     OR abs((p_closing_pos - closing_pos) - (principal_paid - p_principal_paid)) > 1
+     OR principal_paid < p_principal_paid OR interest_paid < p_interest_paid
+     OR customer_id <> p_customer_id OR branch_code <> p_branch_code OR product_id <> p_product_id
+     OR business_vertical <> p_business_vertical OR sanction_amount <> p_sanction_amount
+     OR disbursement_amount <> p_disbursement_amount OR disbursement_date <> p_disbursement_date
+     OR sanctioned_date <> p_sanctioned_date OR maturity_date <> p_maturity_date
+     OR original_tenure <> p_original_tenure OR emi_frequency <> p_emi_frequency
+     OR abs(accounting_irr - p_accounting_irr) > 0.001 OR dpd < p_dpd OR max_dpd < p_max_dpd
+     OR (p_npa_tagging_date IS NOT NULL AND npa_tagging_date IS DISTINCT FROM p_npa_tagging_date)
+     OR (asset_class <> p_asset_class) OR balance_tenure >= p_balance_tenure
+     OR (p_dpd > 0 AND closing_pos <= 0 AND p_closing_pos > 0)
+     OR (NOT is_live AND closing_pos <> p_closing_pos)
+     OR interest_paid - p_interest_paid > p_closing_pos * accounting_irr / 100 / 12;
+CREATE OR REPLACE TEMP VIEW v_moves AS
+  SELECT month, prev_month, coalesce(branch_code, '(blank)') AS branch_code,
+         coalesce(product_type, 'NOT MAPPED') AS product_type,
+         last_day(disbursement_date) AS tranche,
+         CASE WHEN was_here THEN p_bucket WHEN disbursement_date > prev_month THEN 'New loan'
+              ELSE 'Not in the file' END AS moved_from,
+         CASE WHEN is_here THEN bucket ELSE 'Not in the file' END AS moved_to,
+         any_value(state) AS state, count(*) AS loans,
+         coalesce(sum(p_closing_pos), 0) AS pos_before, coalesce(sum(closing_pos), 0) AS pos_after,
+         coalesce(sum(principal_paid - p_principal_paid), 0) AS principal_moved,
+         coalesce(sum(disbursement_amount)
+                  FILTER (WHERE NOT was_here AND disbursement_date > prev_month), 0)
+           AS disbursed
+  FROM v_pair GROUP BY ALL;
 CREATE OR REPLACE TEMP VIEW v_fee_tranche AS
   SELECT *, avg_std * base_pct / 100 * days / 365 AS base_fee,
          CASE WHEN product_type IN ('MFI', 'BMS', 'BSS')
@@ -269,6 +362,33 @@ CREATE OR REPLACE TEMP VIEW v_fee_tranche AS
          CASE WHEN product_type IN ('MFI', 'BMS', 'BSS')
               THEN avg_std_once * perf_pct_once / 100 * days / 365 ELSE 0 END AS perf_fee_once
   FROM v_tranche;
+CREATE OR REPLACE TEMP VIEW v_fee_moves AS
+  WITH t AS (
+      SELECT product_type, branch_code, tranche, month, avg_std, days,
+             base_pct
+               + CASE WHEN product_type IN ('MFI', 'BMS', 'BSS') THEN perf_pct ELSE 0 END AS rate
+      FROM v_fee_tranche),
+  x AS (
+    SELECT coalesce(c.product_type, p.product_type) AS product_type, m.month, m.prev_month,
+           day(m.month) AS d1, day(m.prev_month) AS d0,
+           coalesce(c.avg_std, 0) AS a1, coalesce(p.avg_std, 0) AS a0,
+           coalesce(c.rate, p.rate) AS r1, coalesce(p.rate, c.rate) AS r0
+    FROM (SELECT t.*, m.prev_month FROM t JOIN v_months m USING (month)
+          WHERE m.prev_month IS NOT NULL) c
+    FULL OUTER JOIN (
+      SELECT t.*, m.month AS next_month FROM t JOIN v_months m ON m.prev_month = t.month) p
+      ON p.next_month = c.month AND p.product_type = c.product_type
+      AND p.branch_code = c.branch_code AND p.tranche = c.tranche
+    JOIN v_months m ON m.month = coalesce(c.month, p.next_month)),
+  s AS (
+    SELECT product_type, month, prev_month, sum(a0 * r0 * d0) / 36500 AS fee_before,
+           sum(a1 * r1 * d1) / 36500 AS fee,
+           sum(a0 * r0 * (d1 - d0)) / 36500 AS due_to_days,
+           sum(a1 * (r1 - r0) * d1) / 36500 AS due_to_slab,
+           (sum(a1) - sum(a0)) * coalesce(sum(a0 * r0) / nullif(sum(a0), 0), 0)
+             * any_value(d1) / 36500 AS due_to_aum
+    FROM x GROUP BY ALL)
+  SELECT *, fee - fee_before - due_to_aum - due_to_slab - due_to_days AS due_to_mix FROM s;
 CREATE OR REPLACE TEMP VIEW v_complaint_rate AS
   WITH c AS (
     SELECT quarter, count(DISTINCT coalesce(customer_id, '') || '|' || coalesce(lan, '') || '|'
@@ -367,7 +487,9 @@ CREATE OR REPLACE TEMP VIEW v_fee_compare AS
 
 #: Helper views that read every loan of every month, in the order they build on each other.
 #: On a large book each is worked out once and kept (see :func:`_keep`).
-KEPT = ("v_extra", "v_disb", "v_profile", "v_std_aum", "v_tranche")
+KEPT = ("v_extra", "v_disb", "v_profile", "v_std_aum", "v_tranche", "v_mom", "v_moves")
+#: Those that compare two months: empty, and not worked out, with one.
+MONTHLY = ("v_mom", "v_moves")
 #: Portfolio rows from which they are kept: below it, working them out again takes no time.
 KEEP_ROWS = 500_000
 
@@ -457,7 +579,11 @@ def prepare(e: Engagement) -> dict[str, Path]:
 
 def _keep(con: duckdb.DuckDBPyConnection, name: str, path: Path) -> None:
     tmp = path.with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
-    copy = f"COPY (SELECT * FROM {name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
+    rows = f"SELECT * FROM {name}"
+    if name in MONTHLY:
+        n = con.execute("SELECT count(*) FROM v_months").fetchall()[0][0]
+        rows += "" if n > 1 else " LIMIT 0"
+    copy = f"COPY ({rows}) TO {sql_str(str(tmp))} (FORMAT parquet)"
     try:
         try:
             con.execute(copy).fetchall()

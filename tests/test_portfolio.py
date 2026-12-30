@@ -15,7 +15,7 @@ from bcfee.reporting import portfolio as pf
 
 @pytest.fixture(scope="module")
 def book(tmp_path_factory):
-    """The demo engagement: a synthetic BC book of 1,000 loans run through all 102 tests."""
+    """The demo engagement: a synthetic BC book of 1,000 loans run through all 137 tests."""
     from bcfee import workflow
 
     e, s = workflow.run_demo(tmp_path_factory.mktemp("ws"), "demo", loans=1000, seed=12)
@@ -64,15 +64,16 @@ def test_workbook_on_the_demo_book(book):
     e, s = book
     out = write_working_papers(e, s.run_id)
     wb = openpyxl.load_workbook(out)
-    assert wb.sheetnames[:5] == [
-        "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Fraud Risk Analytics",
+    assert wb.sheetnames[:6] == [
+        "How to use", "Summary", "MIS and Charts", "Month on month", "Basic Analytics",
+        "Fraud Risk Analytics",
     ]  # fmt: skip
     assert len(wb["MIS and Charts"]._charts) >= 14
     assert len(wb["Summary"]._charts) == 2
     a4a = [r for r in wb["Basic Analytics"].iter_rows(values_only=True) if r and r[0]]
     a4b = [r for r in wb["Fraud Risk Analytics"].iter_rows(values_only=True) if r and r[0]]
     codes = [r[0] for r in a4a + a4b if "-" in str(r[0]) and str(r[0])[:3].isalpha()]
-    assert len(codes) == 102
+    assert len(codes) == 137
     csv_dir = out.with_name(out.stem + "_csv")
     with (csv_dir / "exception_register.csv").open(encoding="utf-8-sig") as fh:
         rows = list(csv.DictReader(fh))

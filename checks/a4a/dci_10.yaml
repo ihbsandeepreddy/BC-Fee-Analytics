@@ -1,0 +1,37 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DCI-10
+source_sheet: A4A
+source_row: 11.56
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'The same loan product paid at two fee rates; loans may be labelled MFI that are not (Fraud
+  Risk Assessment: Loans Not Meeting MFI Category).'
+title: One product under more than one fee product
+procedure: '1. For each PRODUCT_ID list the fee products (MFI, BMS, BSS, Other) its live loans
+  are mapped to.
+
+
+  Flag if: more than one fee product.'
+flag_if: more than one fee product.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - product_id
+  - product_name
+  - business_vertical
+  - product_type
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_10.sql
+  status: implemented

@@ -33,7 +33,7 @@ _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 DEFAULT_CHECKS_DIR = Path(__file__).resolve().parents[3] / "checks"
 
 _DIRECTIVE = re.compile(
-    r"^--\s*(?:(requires|population|needs|partial)\s*:|(param|severity)\s)\s*(.*?)\s*$", re.I
+    r"^--\s*(?:(requires|population|needs|partial|months)\s*:|(param|severity)\s)\s*(.*?)\s*$", re.I
 )
 
 
@@ -53,6 +53,7 @@ class Implementation:
     # Reports only a part of the test reads: without them that part is skipped and said so.
     partial: list[str] = field(default_factory=list)
     needs: list[str] = field(default_factory=list)  # "report.column": not run without it
+    months: int = 1  # monthly portfolio files the test compares: not run with fewer
     population: str | None = None  # SQL returning one count
     params: dict[str, Any] = field(default_factory=dict)  # implementation defaults
     severity: dict[str, str] = field(default_factory=dict)  # level -> SQL condition
@@ -146,6 +147,8 @@ def parse_sql(path: Path) -> Implementation:
         key, val = (m.group(1) or m.group(2)).lower(), m.group(3)
         if key == "needs":
             impl.needs = [s.strip() for s in val.split(",") if s.strip()]
+        elif key == "months":
+            impl.months = int(val)
         elif key == "partial":
             impl.partial = [s.strip() for s in val.split(",") if s.strip()]
         elif key == "requires":

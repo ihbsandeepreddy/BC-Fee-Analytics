@@ -1,0 +1,45 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-12
+source_sheet: A4A
+source_row: 56.56
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'A customer whose loan was written off gets a new loan before the cooling period ends (Fraud
+  Risk Assessment: Write Off Cooling Period).'
+title: New loan to a customer with a written-off or sold loan
+procedure: '1. Find customers with a written-off or sold loan; its month comes from PRODUCT_CATEGORY_NEW
+  (Writeoff_Sep25).
+
+
+  2. List their live loans disbursed in the financial year after that month.
+
+
+  3. The 12 months is a starting point: set it to the Bank''s Board-approved policy in Analytics
+  settings.
+
+
+  Flag if: a new loan inside the cooling period (High), or later (Low).'
+flag_if: a new loan inside the cooling period (High), or later (Low).
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - customer_id
+  - lan
+  - product_category_new
+  - book_status
+  - disbursement_date
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Existence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_12.sql
+  status: implemented

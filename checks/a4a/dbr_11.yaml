@@ -1,0 +1,35 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-11
+source_sheet: A4A
+source_row: 56.54
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'Loan stacking: more debt than the customer can repay, or loans taken in the customer''s
+  name.'
+title: Several new loans to one customer
+procedure: '1. Count the live loans of each customer that were disbursed since last month''s file.
+
+
+  Flag if: two or more new loans in the month.'
+flag_if: two or more new loans in the month.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - customer_id
+  - lan
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Existence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_11.sql
+  status: implemented

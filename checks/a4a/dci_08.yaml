@@ -1,0 +1,39 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DCI-08
+source_sheet: A4A
+source_row: 11.52
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan moved to another customer, branch, product or amount changes its tranche or fee rate,
+  or hides a bad loan under a new customer number.
+title: Fixed details changed
+procedure: '1. Compare CUSTOMER_ID, BRANCH_CODE, PRODUCT_ID, business vertical, SANCTION_AMOUNT
+  and DISBURSEMENT_AMOUNT with last month.
+
+
+  Flag if: any value differs from last month (blanks are left out).'
+flag_if: any value differs from last month (blanks are left out).
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  - branch_code
+  - product_id
+  - business_vertical
+  - sanction_amount
+  - disbursement_amount
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_08.sql
+  status: implemented

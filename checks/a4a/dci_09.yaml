@@ -1,0 +1,33 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DCI-09
+source_sheet: A4A
+source_row: 11.54
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Loans grouped under the wrong branch or state.
+title: Branch details changed
+procedure: '1. For each branch compare its usual name and state with last month.
+
+
+  Flag if: a branch has another name or state than last month.'
+flag_if: a branch has another name or state than last month.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - branch_name
+  - state
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_09.sql
+  status: implemented

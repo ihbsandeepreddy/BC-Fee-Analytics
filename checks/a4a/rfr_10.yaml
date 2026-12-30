@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: RFR-10
+source_sheet: A4A
+source_row: 35.62
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F2 90+DPD collection fee
+risk: 'Money recovered on a written-off loan may be kept by staff, because no one follows the
+  balance (Fraud Risk Assessment: Cash Embezzlement).'
+title: Recoveries on written-off and sold loans
+procedure: '1. For loans written off or sold in both months compare CLOSING_POS and PRINCIPAL_PAID.
+
+
+  2. Trace each fall in balance to a receipt.
+
+
+  Flag if: the balance fell. High where the amount paid did not go up by as much.'
+flag_if: the balance fell. High where the amount paid did not go up by as much.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - closing_pos
+  - principal_paid
+  - interest_paid
+  - product_category_new
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_10.sql
+  status: implemented

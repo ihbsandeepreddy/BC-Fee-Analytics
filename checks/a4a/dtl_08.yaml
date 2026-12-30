@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DTL-08
+source_sheet: A4A
+source_row: 18.52
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'Rescheduling that was not reported, or a loan moved to a better tranche (Fraud Risk Assessment:
+  DPD Manipulation).'
+title: Dates or tenure changed
+procedure: '1. Compare DISBURSEMENT_DATE, SANCTIONED_DATE, MATURITY_DATE, ORIGINAL_TENURE and
+  EMI_FREQUENCY with last month.
+
+
+  Flag if: any value differs from last month (blanks are left out).'
+flag_if: any value differs from last month (blanks are left out).
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - disbursement_date
+  - sanctioned_date
+  - maturity_date
+  - original_tenure
+  - emi_frequency
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_08.sql
+  status: implemented

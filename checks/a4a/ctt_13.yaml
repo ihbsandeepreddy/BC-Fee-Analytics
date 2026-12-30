@@ -1,0 +1,36 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: CTT-13
+source_sheet: A4A
+source_row: 61.68
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: An old pool that grows takes in loans after its date; a balance that rises is wrong.
+title: Written-off and sold pools
+procedure: '1. Total the loans and CLOSING_POS of each written-off, sold and closed label of PRODUCT_CATEGORY_NEW
+  by month.
+
+
+  Flag if: a pool dated in an earlier month has more loans than last month, or a pool''s balance
+  rose with no new loans.'
+flag_if: a pool dated in an earlier month has more loans than last month, or a pool's balance
+  rose with no new loans.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - product_category_new
+  - closing_pos
+  - lan
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_13.sql
+  status: implemented

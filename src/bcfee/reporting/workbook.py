@@ -838,6 +838,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
             ("howto", "How to use"),
             ("summary", "Summary"),
             ("charts", "MIS and Charts"),
+            ("moves", "Month on month"),
             *((s.lower(), program_name(s)) for s in sheets),
             ("register", "Exception register"),
             ("xfiles", "Exception files"),
@@ -882,6 +883,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     _howto(wb, titles, sheets, rep_title, report_name, ctx, st, reports_with_exc, run)
     _summary(wb, titles["summary"], ctx, con, run, fees)
     _charts(wb, titles["charts"], ctx, con, fee_ok)
+    _month_on_month(wb, titles["moves"], ctx, con)
     for sh in sheets:
         part = [r for r in rows if r["sheet"].upper() == sh]
         _program(wb, titles[sh.lower()], sh, ctx, part, con, rep_title, titles["register"], so)
@@ -1054,6 +1056,7 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
         ("exception_register.csv", "Every exception (the Exception register, uncapped)"),
         ("lan_wise_exceptions.csv", "One row per LAN flagged"),
         ("bc_fee_computation.csv", "The BC fee computation by tranche, every row counted"),
+        ("month_on_month_branches.csv", "Movement of every branch from month to month"),
         ("bc_fee_each_loan_once.csv", "The BC fee computation with each loan counted once"),
     ]
     csvs.append(
@@ -1623,6 +1626,62 @@ def _charts(wb, title, ctx: Ctx, con, fee_ok: bool) -> None:
             kind="bar", fmts={1: "#,##0", 2: "#,##0", 3: "#,##0"}, only=(2, 3),
             colors=["1F3864", "E04F5F"],
         )  # fmt: skip
+
+
+# --- 3b. Month on month ---------------------------------------------------------------------
+
+
+def _month_on_month(wb, title, ctx: Ctx, con) -> None:
+    from bcfee.reporting import month_on_month as mom
+
+    s = Sheet(
+        wb,
+        title,
+        "AW-01D",
+        "How the portfolio and the BC fee moved from one monthly Portfolio file to the next.",
+        [],
+        ctx,
+        widths=[24, 20] + [17] * 10,
+    )
+    if not _has(con, "v_moves"):
+        s.note("No portfolio file loaded.")
+        return
+    months = mom.months(con)
+    if len(months) < 2:
+        s.note(
+            "Only one month is loaded, so there is nothing to compare yet. Load the Portfolio "
+            "file of at least one more month."
+        )
+    else:
+        s.note("Movement of every branch: " + f"{ctx.csv_rel}/month_on_month_branches.csv.")
+    formats = {"int": "#,##0", "amount": "#,##0", "num": "#,##0.00"}
+    ws = s.ws
+    for t in mom.tables(con):
+        s.section(t.title.upper(), len(t.cols))
+        s.note(t.note)
+        s.append([_cell(ws, h, _F_BOLD, _FILL_LABEL, align=_WRAP, border=_BORDER)
+                  for h, _ in t.cols])  # fmt: skip
+        for row in t.rows:
+            s.append(
+                [
+                    _cell(
+                        ws,
+                        f"{v:%b %Y}" if kind == "month" and v else _clean(v),
+                        fmt=formats.get(kind),
+                        border=_BORDER,
+                    )
+                    for (_, kind), v in zip(t.cols, row, strict=True)
+                ]
+            )
+        s.append([])
+    if len(months) > 1:
+        cols = [Col(h, str(i), "text") for i, (h, _) in enumerate(mom.BRANCH_COLS)]
+        out = _CsvOut(ctx.csv_dir / "month_on_month_branches.csv", cols)
+        try:
+            for row in mom.branches(con):
+                out.write({str(i): _clean(v) for i, v in enumerate(row)})
+        finally:
+            out.close()
 
 
 # --- 4. Basic Analytics / Fraud Risk Analytics program sheets ---------------------------

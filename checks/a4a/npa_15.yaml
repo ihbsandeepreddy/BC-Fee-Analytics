@@ -1,0 +1,34 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-15
+source_sheet: A4A
+source_row: 44.56
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: The age of the NPA was restarted, or the loan was made Standard by hand.
+title: NPA date or category changed
+procedure: '1. Compare NPA_TAGGING_DATE and the asset class with last month.
+
+
+  Flag if: the date moved or was removed, or the class improved, while the loan is still overdue.'
+flag_if: the date moved or was removed, or the class improved, while the loan is still overdue.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - npa_tagging_date
+  - asset_class
+  - dpd
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_15.sql
+  status: implemented

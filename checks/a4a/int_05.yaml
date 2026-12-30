@@ -1,0 +1,41 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: INT-05
+source_sheet: A4A
+source_row: 38.52
+group: 6. Interest Income
+group_code: INT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Terms changed after disbursement, or more interest taken than the rate allows.
+title: Interest rate changed
+procedure: '1. Compare ACCOUNTING_IRR with last month.
+
+
+  2. Compare the interest paid in the month with last month''s balance x rate x days / 365 plus
+  the interest in arrears.
+
+
+  Flag if: the rate differs by more than 0.01, or the interest is over the allowed amount by 25%
+  and Rs 100.'
+flag_if: the rate differs by more than 0.01, or the interest is over the allowed amount by 25%
+  and Rs 100.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - accounting_irr
+  - interest_paid
+  - drs_int
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/int_05.sql
+  status: implemented

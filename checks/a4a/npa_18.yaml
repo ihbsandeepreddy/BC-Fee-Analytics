@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-18
+source_sheet: A4A
+source_row: 44.62
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'Loans due for write-off held back without approval (Fraud Risk Assessment: Avoiding Write-off).'
+title: Old overdue loans not written off
+procedure: '1. List live loans above 360 DPD.
+
+
+  2. 360 is a starting point: set it to the Bank''s write-off point in Analytics settings, then
+  ask for the approval to hold each loan.
+
+
+  Flag if: still live above the limit.'
+flag_if: still live above the limit.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - dpd
+  - closing_pos
+  - product_category_new
+data_source_raw: Portfolio file
+assertions:
+- Valuation
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_18.sql
+  status: implemented

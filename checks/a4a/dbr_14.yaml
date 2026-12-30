@@ -1,0 +1,36 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-14
+source_sheet: A4A
+source_row: 56.6
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'A borrower served by two branches may be a second identity, or a way around the lending
+  limit (Fraud Risk Assessment: Improper UCID).'
+title: One customer with loans in several branches
+procedure: '1. Count the branches of each customer''s live loans.
+
+
+  Flag if: live loans in more than one branch.'
+flag_if: live loans in more than one branch.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - customer_id
+  - branch_code
+  - state
+  - lan
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Existence
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_14.sql
+  status: implemented

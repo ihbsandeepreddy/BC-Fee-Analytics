@@ -1,0 +1,34 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: CTT-05
+source_sheet: A4A
+source_row: 61.52
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: The Standard AUM drives the fee; a sharp move in a branch needs an explanation.
+title: Movement in Standard AUM
+procedure: '1. Roll the Standard AUM of each branch from last month: new loans, repayments, moved
+  to NPA, back from NPA, written off or sold, other.
+
+
+  Flag if: the branch''s Standard AUM moved by more than 25% and Rs 10 lakh.'
+flag_if: the branch's Standard AUM moved by more than 25% and Rs 10 lakh.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - closing_pos
+  - dpd
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_05.sql
+  status: implemented

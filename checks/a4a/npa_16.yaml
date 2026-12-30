@@ -1,0 +1,37 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-16
+source_sheet: A4A
+source_row: 44.58
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'Window dressing of the quarter end (Fraud Risk Assessment: Curing of NPA).'
+title: DPD falls at the quarter end, then returns
+procedure: '1. For each quarter end take loans whose DPD fell by more than 15 days from the month
+  before.
+
+
+  2. Check the month after.
+
+
+  Flag if: the DPD is back to the earlier level or higher in the month after.'
+flag_if: the DPD is back to the earlier level or higher in the month after.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - dpd
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_16.sql
+  status: implemented

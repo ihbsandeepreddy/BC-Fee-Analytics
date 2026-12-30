@@ -1,0 +1,35 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: RFR-07
+source_sheet: A4A
+source_row: 35.56
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan missing at one month end was left out of that month's 90+DPD %.
+title: Loans that left and came back
+procedure: '1. List loans in this month''s file that were missing last month but in an earlier
+  file.
+
+
+  Flag if: missing for one month or more, then back.'
+flag_if: missing for one month or more, then back.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - report_month
+  - closing_pos
+  - dpd
+data_source_raw: Portfolio file
+assertions:
+- Completeness
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_07.sql
+  status: implemented

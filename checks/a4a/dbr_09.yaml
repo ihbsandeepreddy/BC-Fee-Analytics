@@ -15,9 +15,9 @@ procedure: '1. For each loan disbursed in the financial year find the customer''
   2. Work out their DPD on the disbursement date: DPD now less the days since then.
 
 
-  Flag if: another loan of the customer was more than 30 days overdue, or already written off,
+  Flag if: another loan of the customer was more than 30 days overdue (DBR-12 covers written-off and sold loans)
   on the day of the new loan.'
-flag_if: another loan of the customer was more than 30 days overdue, or already written off, on
+flag_if: another loan of the customer was more than 30 days overdue (DBR-12 covers written-off and sold loans) on
   the day of the new loan.
 reports:
 - number: '1'

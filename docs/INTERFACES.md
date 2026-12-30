@@ -76,7 +76,7 @@ heading resembles is left blank too; one that a heading may be waits for confirm
 (`needs_mapping`). Test directives: `-- requires: a, b|c` (reports needed; `|` = any of),
 `-- partial: d` (reports only a part of the test reads: it runs without them and its message says
 so) and `-- needs: portfolio.asset_class` (without the column, or when it has no value, the test is *Not run* rather than
-clean). Confirming headings that are already matched is recorded without a rebuild.
+clean). `-- months: 2`: not run until that many monthly Portfolio files are loaded. Confirming headings that are already matched is recorded without a rebuild.
 
 **Categories** (`bcfee.categories`). The client's values of a Code column are mapped to the
 standard ones by the auditor (`categories: {"cash_transactions.transaction_status": {"TXN OK":
@@ -406,6 +406,8 @@ is open.
   `POST /api/e/<e>/config/export|import`, `GET /api/e/<e>/sources`, `POST /api/e/<e>/find`,
   `GET|POST /api/e/<e>/sql`, `GET /api/system`, `POST /api/system/limits|clear`,
   `GET /api/ping`, `GET /api/e/<e>/review?run=`, `POST /api/e/<e>/review/sign|notes`.
+* `GET /api/e/<e>/moves` - the Month on month tab and sheet: `{months, tables: [{key, title, note,
+  cols: [[heading, kind]], rows}]}` (kind: text, month, int, amount, num).
 * BC pages: `GET /api/e/<e>/portfolio` - `{months, latest_month, kpis: {recomputed, booked,
   difference, difference_pct, pos, std_aum, loans, npa_pct}, fees (by stream), fee_months
   (by month and stream), aum, products, dpd (latest month), dpd_all, npa, coll90,

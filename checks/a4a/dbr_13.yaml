@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-13
+source_sheet: A4A
+source_row: 56.58
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'Many loans in one day may be loans given without consent or to people who do not exist
+  (Fraud Risk Assessment: Fraudulent Loans).'
+title: Unusual lending day in a branch
+procedure: '1. Count the loans disbursed by each branch on each day of the financial year.
+
+
+  2. Compare with the branch''s median lending day.
+
+
+  Flag if: 20 loans or more, and over 5 times the branch''s median day.'
+flag_if: 20 loans or more, and over 5 times the branch's median day.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - disbursement_date
+  - lan
+  - disbursement_amount
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Existence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_13.sql
+  status: implemented

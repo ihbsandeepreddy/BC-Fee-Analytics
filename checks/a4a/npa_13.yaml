@@ -1,0 +1,39 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-13
+source_sheet: A4A
+source_row: 44.52
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'Overdue loans made to look Standard (Fraud Risk Assessment: Manual Suppression of NPA).'
+title: DPD fell with no payment
+procedure: '1. Find live loans whose DPD is lower than last month.
+
+
+  2. Compare with the principal and interest paid in the month and the arrears at last month.
+
+
+  Flag if: nothing was paid, or the payment is less than half of what the fall in DPD needs.'
+flag_if: nothing was paid, or the payment is less than half of what the fall in DPD needs.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - dpd
+  - principal_paid
+  - interest_paid
+  - drs_pos
+  - drs_int
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_13.sql
+  status: implemented

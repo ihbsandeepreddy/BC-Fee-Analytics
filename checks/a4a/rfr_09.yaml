@@ -1,0 +1,42 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: RFR-09
+source_sheet: A4A
+source_row: 35.6
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Selling overdue loans, or dropping them from the file, in the month of the fee lifts the
+  performance fee by timing alone.
+title: Sales just before a better slab
+procedure: '1. Find tranches whose performance slab is better than last month.
+
+
+  2. Total the 90+DPD principal that was sold, closed or left the file in the month.
+
+
+  Flag if: a tranche reached a better slab in the month its overdue loans were sold, closed or
+  left the file.'
+flag_if: a tranche reached a better slab in the month its overdue loans were sold, closed or left
+  the file.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - branch_code
+  - disbursement_date
+  - dpd
+  - closing_pos
+  - product_category_new
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_09.sql
+  status: implemented

@@ -9,11 +9,11 @@ WITH n AS (
   FROM v_portfolio
   WHERE is_live AND customer_id IS NOT NULL AND disbursement_date BETWEEN {{fy_start}} AND {{fy_end}} AND month = (SELECT max(month) FROM v_portfolio)),
 o AS (
-  SELECT customer_id, lan, dpd, is_live, disbursement_date, closing_pos
+  SELECT customer_id, lan, dpd, disbursement_date, closing_pos
   FROM v_portfolio
-  WHERE customer_id IS NOT NULL AND dpd > {{min_dpd}} AND closing_pos > 0 AND month = (SELECT max(month) FROM v_portfolio))
+  WHERE is_live AND customer_id IS NOT NULL AND dpd > {{min_dpd}} AND closing_pos > 0 AND month = (SELECT max(month) FROM v_portfolio))
 SELECT n.lan AS entity_id, 'lan' AS entity_type, n.lan, n.customer_id, n.branch_code, n.product_type, n.month AS as_on_date, n.disbursement_date,
-       n.disbursement_amount, o.lan AS other_loan, o.closing_pos AS other_loan_pos, CASE WHEN o.is_live THEN 'LIVE' ELSE 'WRITTEN OFF OR SOLD' END AS other_loan_status,
+       n.disbursement_amount, o.lan AS other_loan, o.closing_pos AS other_loan_pos,
        {{min_dpd}} AS expected, o.dpd - days(n.disbursement_date, n.month) AS actual, n.closing_pos AS amount_at_risk,
        'new loan while another loan of the customer was overdue' AS reason,
        CASE WHEN o.dpd - days(n.disbursement_date, n.month) > 90 THEN 'High' ELSE 'Medium' END AS severity,

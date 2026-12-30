@@ -601,6 +601,8 @@ def client_columns(book: Book) -> None:
     """The additional columns of the client's Portfolio file (terms, parts of the balance, DPD
     bucket, NPA tag), consistent with the rest of the row; a plant's own value is kept."""
     top: dict[str, int] = {}
+    paid: dict[str, tuple] = {}  # loan -> (last month, its balance, interest paid to date)
+    tagged: dict[str, date] = {}
     for r in sorted(book.rows["portfolio"], key=lambda r: (r["lan"], r["report_month"])):
         dd, m, dpd = r["disbursement_date"], r["report_month"], r["dpd"]
         amt, pos = r["disbursement_amount"], r["closing_pos"]
@@ -613,6 +615,13 @@ def client_columns(book: Book) -> None:
         bucket = "Current1" if not dpd else next(
             (f"[{lo} To {lo + 29}]" for lo in (1, 31, 61) if dpd < lo + 30), "[>90]"
         )  # fmt: skip
+        since, before, interest_paid = paid.get(r["lan"], (dd, amt, d2(0)))
+        interest_paid += d2((before + pos) / 2 * rate / 100 * (m - since).days / 365)
+        paid[r["lan"]] = (m, pos, interest_paid)
+        if dpd > 90:
+            tagged.setdefault(r["lan"], m - timedelta(days=dpd - 91))
+        else:
+            tagged.pop(r["lan"], None)
         npa = None if written_off else "STANDARD" if dpd <= 90 else "SUB" if dpd <= 455 else "DB1"
         for k, v in {
             "sanctioned_date": dd - timedelta(days=1),
@@ -626,7 +635,7 @@ def client_columns(book: Book) -> None:
             "product_name": f"{r['product_type']} LOAN",
             "accounting_irr": rate,
             "principal_paid": amt - pos,
-            "interest_paid": d2((amt + pos) / 2 * rate / 100 * (m - dd).days / 365),
+            "interest_paid": interest_paid,
             "future_pos": pos - overdue,
             "drs_pos": overdue,
             "drs_int": interest,
@@ -637,7 +646,7 @@ def client_columns(book: Book) -> None:
             "stage": bucket,
             "max_dpd": top[r["lan"]],
             "npa_category": npa,
-            "npa_tagging_date": m - timedelta(days=dpd - 91) if dpd > 90 else None,
+            "npa_tagging_date": tagged.get(r["lan"]),
             "product_category_new": "Written off Loans" if written_off else "Advances",
             "book_status": "WRITTEN_OFF" if written_off else "LIVE",
         }.items():

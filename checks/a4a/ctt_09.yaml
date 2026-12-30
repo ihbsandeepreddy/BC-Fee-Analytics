@@ -1,0 +1,37 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: CTT-09
+source_sheet: A4A
+source_row: 61.6
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A branch that collects far more or less than usual may have false or missing receipts.
+title: Principal collected against opening principal
+procedure: '1. Divide the principal paid in the month by the opening principal of the live book,
+  by branch.
+
+
+  2. Compare with the branch''s own average of the earlier months.
+
+
+  Flag if: the rate is more than 50% away from the branch''s own average.'
+flag_if: the rate is more than 50% away from the branch's own average.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - principal_paid
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_09.sql
+  status: implemented

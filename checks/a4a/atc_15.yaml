@@ -1,0 +1,32 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: ATC-15
+source_sheet: A4A
+source_row: 30.52
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A balance that rises without a new loan raises the AUM and the fee.
+title: Principal outstanding went up
+procedure: '1. Compare CLOSING_POS of each live loan with last month.
+
+
+  Flag if: higher than last month by more than Rs 100.'
+flag_if: higher than last month by more than Rs 100.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_15.sql
+  status: implemented

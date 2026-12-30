@@ -103,7 +103,8 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     assert out.name.startswith("Analytics_Workbook_")
     wb = openpyxl.load_workbook(out, read_only=True)
     assert wb.sheetnames == [
-        "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Exception register",
+        "How to use", "Summary", "MIS and Charts", "Month on month", "Basic Analytics",
+            "Exception register",
             "Exception files",
         "BC fee schedule", "BC fee computation", "BC fee - each loan once",
         "Input reports", "High-risk samples",

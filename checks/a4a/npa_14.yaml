@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-14
+source_sheet: A4A
+source_row: 44.54
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: An NPA may be upgraded only when all arrears of principal and interest are paid.
+title: NPA back to Standard with arrears
+procedure: '1. Find loans above 90 DPD last month that are at 90 DPD or less now.
+
+
+  2. Check DPD, DRS_POS and DRS_INT this month.
+
+
+  Flag if: arrears remain after the upgrade.'
+flag_if: arrears remain after the upgrade.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - dpd
+  - drs_pos
+  - drs_int
+  - npa_tagging_date
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_14.sql
+  status: implemented

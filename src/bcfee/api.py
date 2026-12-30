@@ -840,6 +840,25 @@ class Service:
         finally:
             con.close()
 
+    def moves(self, name: str) -> dict[str, Any]:
+        """The Month on month tab: ``{months, tables: [{key, title, note, cols, rows}]}``, the
+        tables of the workbook's Month on month sheet."""
+        from bcfee.reporting import month_on_month as mom
+        from bcfee.reporting import portfolio as pf
+
+        e = self.eng(name)
+        prepare(e)
+        with self._locked():
+            con = pf.connect(e, refresh=False)
+        try:
+            try:
+                months = mom.months(con)
+            except duckdb.Error:  # no portfolio file loaded
+                return {"months": [], "tables": []}
+            return jsonable({"months": months, "tables": [vars(t) for t in mom.tables(con)]})
+        finally:
+            con.close()
+
     def portfolio(self, name: str) -> dict[str, Any]:
         """The MIS and Charts page: fee recomputed vs booked by stream and month, the
         Standard AUM behind F1 / F3 / F7, DPD mix, 90+ % (performance slabs), receipts over
@@ -1623,6 +1642,7 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/e/(?P<name>[^/]+)/categories", "save_categories"),
         ("GET", r"/e/(?P<name>[^/]+)/readiness", "readiness"),
         ("GET", r"/e/(?P<name>[^/]+)/portfolio", "portfolio"),
+        ("GET", r"/e/(?P<name>[^/]+)/moves", "moves"),
         ("GET", r"/e/(?P<name>[^/]+)/fee-tranches", "fee_tranches"),
         ("GET", r"/e/(?P<name>[^/]+)/lan/(?P<lan>[^/]+)", "lan"),
         ("GET", r"/e/(?P<name>[^/]+)/runs", "runs"),

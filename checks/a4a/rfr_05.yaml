@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: RFR-05
+source_sheet: A4A
+source_row: 35.52
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Bad loans dropped from the file improve the 90+DPD % and the fee slab.
+title: Loans that left the file
+procedure: '1. List loans that were live with principal due last month and are missing this month.
+
+
+  2. Leave out loans at DPD 0 whose last instalment was due by this month.
+
+
+  Flag if: principal was due last month and the loan is missing this month.'
+flag_if: principal was due last month and the loan is missing this month.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - closing_pos
+  - dpd
+  - maturity_date
+  - disbursement_date
+data_source_raw: Portfolio file
+assertions:
+- Completeness
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_05.sql
+  status: implemented

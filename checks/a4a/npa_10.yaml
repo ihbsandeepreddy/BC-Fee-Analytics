@@ -9,13 +9,13 @@ fee_tests:
 - F3 BSS AUM fee
 risk: Many loans stopping just short of 91 DPD in a branch points to managed DPD to protect the
   fee.
-title: Loans bunched just below 90 DPD
-procedure: '1. For each branch count live loans at 84 to 90 DPD and at 91 to 97 DPD.
+title: Loans bunched just below 30, 60 or 90 DPD
+procedure: '1. For each branch count live loans in the week up to 30, 60 and 90 DPD and in the week after.
 
 
-  Flag if: a branch has at least 10 loans in the last week before 91 DPD and more than twice as
+  Flag if: a branch has at least 10 loans in the week up to a limit and more than twice as
   many as in the week after.'
-flag_if: a branch has at least 10 loans in the last week before 91 DPD and more than twice as
+flag_if: a branch has at least 10 loans in the week up to a limit and more than twice as
   many as in the week after.
 reports:
 - number: '1'

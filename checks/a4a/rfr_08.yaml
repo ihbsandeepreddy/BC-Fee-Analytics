@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: RFR-08
+source_sheet: A4A
+source_row: 35.58
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A written-off loan moved back to the live book joins the fee base; a loan written off or
+  sold before 90 DPD may be hidden from the slab.
+title: Written-off or sold loans live again, or moved out early
+procedure: '1. Compare the book status (from PRODUCT_CATEGORY_NEW) of each loan with last month.
+
+
+  Flag if: a written off, sold or closed loan is live again, or a loan at 90 DPD or less last
+  month and this month was written off or sold.'
+flag_if: a written off, sold or closed loan is live again, or a loan at 90 DPD or less last month
+  and this month was written off or sold.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - product_category_new
+  - book_status
+  - dpd
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_08.sql
+  status: implemented

@@ -1,0 +1,36 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: RFR-06
+source_sheet: A4A
+source_row: 35.54
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Loans added late raise the AUM the fee is paid on.
+title: Old loans that appear for the first time
+procedure: '1. List live loans that are in this month''s file and in no earlier one.
+
+
+  2. Compare DISBURSEMENT_DATE with last month''s date.
+
+
+  Flag if: disbursed in an earlier month but not in any earlier file.'
+flag_if: disbursed in an earlier month but not in any earlier file.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - disbursement_date
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Existence
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_06.sql
+  status: implemented

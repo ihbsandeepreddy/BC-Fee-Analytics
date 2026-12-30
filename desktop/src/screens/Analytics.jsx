@@ -3,7 +3,7 @@ import { Header, Card, Btn, Stat, Msg, NeedEngagement, CategoryGap } from "../ui
 import { api, count, money, pct } from "../api.js";
 import { Columns, Lines, HBars, Legend, ChartCard, PALETTE, short } from "../charts.jsx";
 
-const TABS = [["fee", "BC fee"], ["tranche", "Fee computation"], ["portfolio", "Portfolio"], ["risk", "Audit risk"]];
+const TABS = [["fee", "BC fee"], ["tranche", "Fee computation"], ["portfolio", "Portfolio"], ["moves", "Month on month"], ["risk", "Audit risk"]];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const mon = (m) => { const [y, mm] = String(m).split("-"); return MONTHS[Number(mm) - 1] + " " + y.slice(2); };
 const n = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -97,6 +97,8 @@ export default function Analytics({ go, engagement, overview }) {
 
       {tab === "tranche" && <FeeComputation engagement={engagement} stamp={overview?.loads} />}
 
+      {tab === "moves" && <MonthOnMonth engagement={engagement} stamp={overview?.loads} go={go} />}
+
       {tab === "portfolio" && (
         <div className="grid2" key="portfolio">
           <ChartCard title="Average Standard AUM by product" sub="The base for F1, F3 and F7 (0-90 DPD, not written off)"><Columns labels={ml} series={aumBy} stacked title="Standard AUM" fmt={inr} /><Legend items={aumBy.map((s) => s.name)} /></ChartCard>
@@ -121,6 +123,47 @@ export default function Analytics({ go, engagement, overview }) {
         ) : <Card><b>No exceptions to chart yet.</b><span className="muted">Run the tests to see where the risk sits.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
       )}
     </>
+  );
+}
+
+const CELL = {
+  month: (v) => (v ? mon(v) : ""), text: (v) => v ?? "", int: (v) => count(v), amount: (v) => money(v),
+  num: (v) => (v === null || v === undefined ? "" : Number(v).toFixed(2)),
+};
+
+// The tables of the workbook's Month on month sheet, with a trend where a table has months.
+function MonthOnMonth({ engagement, stamp, go }) {
+  const [t, setT] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { let live = true; setT(null); setErr(""); api.moves(engagement).then((r) => live && setT(r)).catch((e) => live && setErr(e.message)); return () => { live = false; }; }, [engagement, stamp]);
+  if (err) return <Msg tone="err">{err}</Msg>;
+  if (!t) return <><Slow /><div className="skeleton" style={{ height: 240 }} /></>;
+  const at = Object.fromEntries(t.tables.map((x) => [x.key, x]));
+  const trend = (key, value) => {
+    const rows = at[key]?.rows || [];
+    const ms = [...new Set(rows.map((r) => r[0]))].sort();
+    const names = [...new Set(rows.map((r) => r[1]))].slice(0, 6);
+    return { labels: ms.map(mon), series: names.map((name) => ({ name, values: ms.map((m) => n(rows.find((r) => r[0] === m && r[1] === name)?.[value])) })) };
+  };
+  const aum = trend("aum", 8), npa = trend("npa_product", 5);
+  return (
+    <div className="stack" key="moves">
+      {t.months.length < 2 && <Card><b>Only one month is loaded.</b><span className="muted">Load the Portfolio file of at least one more month to compare. The disbursement trend below reads the dates in one file.</span><div><Btn onClick={() => go("load")}>Load data</Btn></div></Card>}
+      {aum.labels.length > 1 && <div className="grid2">
+        <ChartCard title="Closing Standard AUM by product" sub="From the second month loaded"><Lines labels={aum.labels} series={aum.series} fmt={inr} title="Standard AUM" /><Legend items={aum.series.map((s) => s.name)} /></ChartCard>
+        <ChartCard title="90+ DPD % by product" sub="Share of the live book"><Lines labels={npa.labels} series={npa.series} fmt={(v) => pct(v, 2)} yfmt={(v) => v.toFixed(1) + "%"} title="90+ DPD %" /><Legend items={npa.series.map((s) => s.name)} /></ChartCard>
+      </div>}
+      {t.tables.map((x) => (
+        <ChartCard key={x.key} title={x.title} sub={x.note}>
+          <div className="table-wrap" style={{ maxHeight: 420 }}>
+            <table>
+              <thead><tr>{x.cols.map(([h, k]) => <th key={h} className={k === "text" || k === "month" ? "" : "r"}>{h}</th>)}</tr></thead>
+              <tbody>{x.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={["text", "month"].includes(x.cols[j][1]) ? "" : "r"}>{CELL[x.cols[j][1]](v)}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+        </ChartCard>
+      ))}
+    </div>
   );
 }
 

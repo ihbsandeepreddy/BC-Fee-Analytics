@@ -64,6 +64,7 @@ export const api = {
   categories: (name) => call("GET", e(name) + "/categories"),
   saveCategories: (name, maps) => call("POST", e(name) + "/categories", { body: { maps } }),
   readiness: (name) => call("GET", e(name) + "/readiness"),
+  moves: (name) => call("GET", e(name) + "/moves"),
   portfolio: (name) => call("GET", e(name) + "/portfolio"),
   feeTranches: (name, month, q, version) => call("GET", e(name) + "/fee-tranches", { query: { ...(month && { month }), ...(q && { q }), ...(version && { version }) } }),
   lan: (name, lan) => call("GET", e(name) + "/lan/" + encodeURIComponent(lan)),

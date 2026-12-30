@@ -5,7 +5,7 @@ Built for the statutory audit of Bharat Financial Inclusion Limited (IndusInd Ba
 subsidiary), FY 2026-27, on the engine of Lekhāparīkṣā loans analytics.
 
 It loads the 11 reports of the data request, the fee ledger and the Bank's control totals,
-recomputes the BC fee under the fee grid (F1 to F9), runs the **Basic Analytics program (56
+recomputes the BC fee under the fee grid (F1 to F9), runs the **Basic Analytics program (103
 tests)** and the **Fraud Risk Analytics program (34 tests)**, and writes working papers in the
 programs' own columns. Everything stays on the auditor's computer.
 
@@ -13,10 +13,10 @@ programs' own columns. Everything stays on the auditor's computer.
 |---|---|
 | Data | 11 reports (portfolio, customer master, disbursements, collections, write-offs, charges, accounts, cash transactions, insurance, schemes, complaints) + fee ledger + control totals |
 | Fee grid | F1 MFI & BMS AUM fee · F2 90+DPD collection fee · F3 BSS AUM fee · F4 share of LPF & charges · F5 liabilities · F6 insurance · F7 other loan products · F8 government schemes · F9 complaint clawback |
-| Basic Analytics (56) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
+| Basic Analytics (103) | DCI data integrity · CRC cross-report · DTL dates · ATC amounts & terms · RFR roll-forward · INT interest · NPA · COL collections · DBR borrower red flags · CTT cut-off & trend |
 | Fraud Risk Analytics (34) | FBF BC fee fraud (13) · FSB BC fraud to support the Bank (11) · FEF employee fraud (10) |
 | Engine | DuckDB over Parquet (zstd), Landing → Bronze → Silver, files written once; every number traces to a client file and its SHA-256 |
-| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, MIS and Charts, Basic Analytics / Fraud Risk Analytics in the 15-column format, Exception register, BC fee schedule, BC fee computation, Input reports, High-risk samples, High-risk customers, Control totals, Data profile, Review and sign-off, Configuration) with every exception list in full as CSV files beside it, and a PDF summary |
+| Outputs | The analytics workbook, as in Loans Analytics (How to use, Summary, MIS and Charts, Month on month, Basic Analytics / Fraud Risk Analytics in the 15-column format, Exception register, BC fee schedule, BC fee computation, Input reports, High-risk samples, High-risk customers, Control totals, Data profile, Review and sign-off, Configuration) with every exception list in full as CSV files beside it, and a PDF summary |
 
 ## Start
 
@@ -40,7 +40,7 @@ The launcher builds the screens the first time (`npm install && npm run build` i
 can run at once). `python -m bcfee desktop --window` opens it in its own window;
 `cd desktop && npm start` opens it in Electron. To see everything working without client
 data, choose **Start → Create demo engagement**: it builds a made-up BC book with 99 planted
-cases, loads it and runs all 102 tests.
+cases, loads it and runs all 137 tests.
 
 ### The workflow
 

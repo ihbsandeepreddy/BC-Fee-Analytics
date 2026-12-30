@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: CTT-06
+source_sheet: A4A
+source_row: 61.54
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A jump in a branch's lending may be loans pushed for targets; a sudden stop may be a closed
+  or troubled branch.
+title: Movement in disbursements
+procedure: '1. Total the disbursed amount by branch and month from DISBURSEMENT_DATE. One file
+  is enough: it holds the loans of earlier months.
+
+
+  2. Compare each month of the financial year with the month before.
+
+
+  Flag if: the amount moved by more than 25% and Rs 10 lakh, or stopped.'
+flag_if: the amount moved by more than 25% and Rs 10 lakh, or stopped.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Completeness
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_06.sql
+  status: implemented

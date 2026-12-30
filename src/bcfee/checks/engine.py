@@ -602,6 +602,20 @@ def run_checks(
                     "column not in the files, or empty: " + ", ".join(short),
                 )
                 continue
+            if impl.months > 1:
+                n = con.execute("SELECT count(*) FROM v_months").fetchall()[0][0]
+                if n < impl.months:
+                    results[ref] = CheckResult(
+                        ref,
+                        CheckStatus.NOT_RUN,
+                        None,
+                        None,
+                        {},
+                        now,
+                        0.0,
+                        f"needs the Portfolio file of {impl.months} months; {n} loaded",
+                    )
+                    continue
             src = need[0] if need else None
             skipped = [s for s in impl.partial if s not in received]
             results[ref] = run_check(ctx, spec, impl, run_id, src, (params or {}).get(ref))

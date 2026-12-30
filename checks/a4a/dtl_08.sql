@@ -1,0 +1,9 @@
+-- DTL-08 Dates or tenure changed.
+-- requires: portfolio
+-- months: 2
+-- population: SELECT coalesce(sum(loans), 0) FROM v_moves WHERE moved_from <> 'New loan' AND moved_from <> 'Not in the file'
+SELECT lan AS entity_id, 'lan' AS entity_type, lan, customer_id, branch_code, product_type, month AS as_on_date, prev_month AS compared_with, dpd,
+       concat_ws(', ', CASE WHEN disbursement_date <> p_disbursement_date THEN 'disbursed ' || p_disbursement_date END, CASE WHEN sanctioned_date <> p_sanctioned_date THEN 'sanctioned ' || p_sanctioned_date END, CASE WHEN maturity_date <> p_maturity_date THEN 'matures ' || p_maturity_date END, CASE WHEN original_tenure <> p_original_tenure THEN 'tenure ' || p_original_tenure END, CASE WHEN emi_frequency <> p_emi_frequency THEN 'frequency ' || p_emi_frequency END) AS expected, concat_ws(', ', CASE WHEN disbursement_date <> p_disbursement_date THEN 'disbursed ' || disbursement_date END, CASE WHEN sanctioned_date <> p_sanctioned_date THEN 'sanctioned ' || sanctioned_date END, CASE WHEN maturity_date <> p_maturity_date THEN 'matures ' || maturity_date END, CASE WHEN original_tenure <> p_original_tenure THEN 'tenure ' || original_tenure END, CASE WHEN emi_frequency <> p_emi_frequency THEN 'frequency ' || emi_frequency END) AS actual, coalesce(closing_pos, p_closing_pos) AS amount_at_risk,
+       CASE WHEN disbursement_date <> p_disbursement_date THEN 'disbursement date changed'
+            WHEN maturity_date > p_maturity_date THEN 'maturity date moved later' ELSE 'terms changed' END AS reason, CASE WHEN disbursement_date <> p_disbursement_date OR maturity_date > p_maturity_date THEN 'High' ELSE 'Medium' END AS severity, _load_id AS source_load_id, _row_no AS source_row_no
+FROM v_mom WHERE is_here AND was_here AND (disbursement_date <> p_disbursement_date OR sanctioned_date <> p_sanctioned_date OR maturity_date <> p_maturity_date OR original_tenure <> p_original_tenure OR emi_frequency <> p_emi_frequency)

@@ -1,0 +1,41 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: CTT-12
+source_sheet: A4A
+source_row: 61.66
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: The performance fee goes up without money coming in.
+title: Tranches moved to a better slab without collections
+procedure: '1. Find tranches whose performance slab is better than last month, where no overdue
+  loan was sold or left the file (RFR-09 covers those).
+
+
+  2. Compare the fall in 90+DPD principal with the principal paid on those loans.
+
+
+  Flag if: principal paid is less than half of the fall, and Rs 500 or more of monthly fee depends
+  on it.'
+flag_if: principal paid is less than half of the fall, and Rs 500 or more of monthly fee depends
+  on it.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - branch_code
+  - disbursement_date
+  - dpd
+  - closing_pos
+  - principal_paid
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_12.sql
+  status: implemented

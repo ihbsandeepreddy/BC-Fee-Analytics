@@ -1,0 +1,34 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: ATC-16
+source_sheet: A4A
+source_row: 30.54
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A balance reduced without a receipt, or a receipt that did not reduce the balance.
+title: Fall in balance against principal paid
+procedure: '1. For each live loan compare the fall in CLOSING_POS with the rise in PRINCIPAL_PAID
+  in the month. ATC-15 covers balances that rose.
+
+
+  Flag if: the two differ by more than Rs 100.'
+flag_if: the two differ by more than Rs 100.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - closing_pos
+  - principal_paid
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_16.sql
+  status: implemented

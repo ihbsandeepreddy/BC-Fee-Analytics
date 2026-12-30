@@ -1,0 +1,38 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-10
+source_sheet: A4A
+source_row: 56.52
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'A new loan used to repay an overdue one (Fraud Risk Assessment: Evergreening).'
+title: Old overdue loan closed as a new loan is given
+procedure: '1. Find loans overdue last month that are closed, paid off or gone this month.
+
+
+  2. Look for a new loan to the same customer disbursed in the month.
+
+
+  Flag if: the same customer has both in the month.'
+flag_if: the same customer has both in the month.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - customer_id
+  - lan
+  - dpd
+  - disbursement_date
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_10.sql
+  status: implemented

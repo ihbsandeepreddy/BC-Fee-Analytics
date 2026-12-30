@@ -1,0 +1,32 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-17
+source_sheet: A4A
+source_row: 44.6
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: The loan's past overdue record was erased.
+title: Highest DPD went down
+procedure: '1. Compare MAX_DPD with last month: it can only stay or rise.
+
+
+  Flag if: lower than last month.'
+flag_if: lower than last month.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - max_dpd
+  - dpd
+data_source_raw: Portfolio file
+assertions:
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_17.sql
+  status: implemented
