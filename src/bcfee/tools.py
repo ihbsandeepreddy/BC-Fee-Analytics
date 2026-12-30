@@ -29,7 +29,7 @@ import duckdb
 
 from bcfee import limits
 from bcfee.checks import sql as sqlkit
-from bcfee.storage import Engagement
+from bcfee.storage import Engagement, Manifest
 from bcfee.storage.catalog import refresh_catalog
 from bcfee.types import quote_ident, sql_str
 
@@ -74,38 +74,37 @@ def _jsonable(v: Any) -> Any:
 def sources(e: Engagement) -> dict[str, Any]:
     """The loaded tables and their columns: ``{"tables": [{name, report, layer, rows,
     columns: [{name, type}]}]}``. Lineage columns (``_load_id`` ...) are left out."""
+    import pyarrow.parquet as pq
+
     from bcfee.dictionary import load_dictionary
 
-    names = {r.slug: r.name for r in load_dictionary().reports}
-    con = _connect(e, refresh=True)
-    try:
-        views = [
-            r[0]
-            for r in con.execute(
-                "SELECT view_name FROM duckdb_views() WHERE NOT internal AND "
-                "(view_name LIKE 'silver_%' OR view_name LIKE 'bronze_%') ORDER BY 1"
-            ).fetchall()
-        ]
-        out = []
-        for v in views:
-            layer, slug = v.split("_", 1)
-            cols = [
-                {"name": c[0], "type": c[1]}
-                for c in con.execute(f"DESCRIBE {quote_ident(v)}").fetchall()
-                if not c[0].startswith("_")
-            ]
+    # From the dictionary and the files' headers, not the catalog: a test run or a large
+    # book's fee tables hold that for minutes, and this only names tables and columns.
+    d = load_dictionary()
+    loads = Manifest.read(e).current_loads()
+    out = []
+    for r in sorted(d.reports, key=lambda r: r.slug):
+        heads: dict[str, None] = {}
+        for x in loads:
+            if x.report == r.slug:
+                heads |= dict.fromkeys(pq.read_schema(e.absolute(x.bronze_path)).names)
+        for layer, prefix, cols in (
+            ("as received", "bronze", [(h, "VARCHAR") for h in heads]),
+            ("typed", "silver", [(c.name, c.physical_type) for c in r.columns]),
+        ):
+            if not cols:
+                continue
             out.append(
                 {
-                    "name": v,
-                    "report": names.get(slug, slug),
-                    "slug": slug,
-                    "layer": "typed" if layer == "silver" else "as received",
-                    "columns": cols,
+                    "name": f"{prefix}_{r.slug}",
+                    "report": r.name,
+                    "slug": r.slug,
+                    "layer": layer,
+                    "columns": [{"name": n, "type": t} for n, t in cols if not n.startswith("_")],
                 }
             )
-        return {"tables": out, "ops": list(OPS)}
-    finally:
-        con.close()
+    out.sort(key=lambda t: t["name"])
+    return {"tables": out, "ops": list(OPS)}
 
 
 def _where(col: str, ctype: str, op: str, value: str) -> str:

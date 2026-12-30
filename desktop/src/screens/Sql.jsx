@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Header, Card, Btn, Badge, Msg, NeedEngagement } from "../ui.jsx";
+import { Waiting, Header, Card, Btn, Badge, Msg, NeedEngagement } from "../ui.jsx";
 import { api, count } from "../api.js";
 
 const ORDER = ["helper", "silver", "bronze", "rejects", "loads"];
@@ -49,7 +49,7 @@ export default function Sql({ go, engagement }) {
         <Card className="grow1" style={{ maxWidth: 320 }}>
           <h2>Tables</h2>
           <input type="search" placeholder="Filter tables" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          {!schema && !err && <div className="skeleton" style={{ height: 200 }} />}
+          {!schema && !err && <Waiting height={200} />}
           <div className="schema">
             {Object.entries(groups).sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0])).map(([kind, ts]) => (
               <div key={kind}>

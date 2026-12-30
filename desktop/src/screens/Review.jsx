@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Header, Card, Btn, Badge, Field, Msg, Stat, NeedEngagement, NeedRun, plural } from "../ui.jsx";
+import { Waiting, Header, Card, Btn, Badge, Field, Msg, Stat, NeedEngagement, NeedRun, plural } from "../ui.jsx";
 import { api, count, money, ist } from "../api.js";
 import { short } from "../charts.jsx";
 
@@ -136,7 +136,7 @@ export default function Review({ go, engagement, runId }) {
           </section>
         </div>
       )}
-      {(tab === "fees" || tab === "types") && (!sched ? <div className="skeleton" style={{ height: 240 }} /> : tab === "fees" ? <FeeSchedule d={sched} /> : <TypeSummary d={sched} />)}
+      {(tab === "fees" || tab === "types") && (!sched ? <Waiting height={240} /> : tab === "fees" ? <FeeSchedule d={sched} /> : <TypeSummary d={sched} />)}
       {tab === "trail" && (
         <Card>
           <p className="muted small">A permanent record of runs, exports, settings, dispositions, sign-offs and review notes. Showing the latest {count((data?.trail || []).length)} of {count(data?.trail_total || 0)}.</p>

@@ -50,6 +50,20 @@ export const NeedEngagement = ({ go }) => (
 export const NeedRun = ({ go }) => (
   <Card><b>No test run yet.</b><span className="muted">Load data, then run the Basic Analytics and Fraud Risk Analytics tests.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
 );
+// The box shown while a screen's data is on its way; after a few seconds it says why.
+export function Waiting({ height }) {
+  const [busy, setBusy] = useState(undefined);
+  useEffect(() => {
+    let gone = false, timer;
+    const look = () => api.state().then((s) => { if (!gone) { setBusy(s.busy || null); timer = setTimeout(look, 3000); } }).catch(() => {});
+    timer = setTimeout(look, 4000);
+    return () => { gone = true; clearTimeout(timer); };
+  }, []);
+  return <>
+    {busy !== undefined && <p className="muted" style={{ margin: 0 }}>{busy ? `Still loading: the engine is busy (${busy.kind}${busy.percent != null ? `, ${busy.percent}%` : ""}). This opens by itself.` : "Still loading: the engine is reading your files. This opens by itself."}</p>}
+    <div className="skeleton" style={{ height }} />
+  </>;
+}
 export const plural = (n, one, many) => `${Number(n).toLocaleString("en-IN")} ${n === 1 ? one : many || one + "s"}`;
 
 // Loans whose category is not mapped have no fee, and a run made before a change of

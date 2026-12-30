@@ -44,7 +44,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import duckdb
 
-from bcfee import review, workflow
+from bcfee import limits, review, workflow
 from bcfee.categories import norm as categories_norm
 from bcfee.checks.sql import prepare
 from bcfee.dictionary import load_dictionary
@@ -249,6 +249,7 @@ class Service:
         self.loads_due: list[Job] = []  # loads waiting or running, in the order asked for
         self._turn = threading.Condition()
         self._run_cache: dict[tuple, Any] = {}
+        self._labels: tuple[str, list] = ("", [])  # the last category listing, and its key
         self.last_seen = time.monotonic()  # last API call: an app window is still open
 
     def ping(self) -> dict[str, Any]:
@@ -817,8 +818,13 @@ class Service:
         from bcfee import categories
 
         e = self.eng(name)
-        with duckdb.connect() as con:
-            return jsonable(categories.listing(e, con))
+        # Counting the labels of a full book takes seconds, and several screens ask.
+        made_from = [r.silver_path for r in Manifest.read(e).current_loads()]
+        key = json.dumps([str(e.root), made_from, categories.saved(e)], sort_keys=True)
+        if self._labels[0] != key:
+            with duckdb.connect(config=limits.config()) as con:
+                self._labels = (key, jsonable(categories.listing(e, con)))
+        return self._labels[1]
 
     def save_categories(self, name: str, body: dict) -> list[dict[str, Any]]:
         """``{maps: {"portfolio.asset_class": {"SUB": "NPA", "DB1": ""}}}`` ("" = not mapped)."""
@@ -1231,19 +1237,9 @@ class Service:
         for p in params:
             if p["section"] not in sections:
                 sections.append(p["section"])
-        months: list = []
-        if e.catalog_path.exists():
-            from bcfee import tools
-
-            con = tools._connect(e)
-            try:
-                months = [
-                    r[0] for r in con.execute("SELECT month FROM v_months ORDER BY 1").fetchall()
-                ]
-            except Exception:  # noqa: BLE001 - no portfolio loaded
-                months = []
-            finally:
-                con.close()
+        # From the load records: the catalog may be busy for minutes with a run.
+        loads = [r for r in Manifest.read(e).current_loads("portfolio") if r.silver_path]
+        months = sorted({m for r in loads for m in files.months(e, r)})
         return jsonable(
             {
                 "settings": st,

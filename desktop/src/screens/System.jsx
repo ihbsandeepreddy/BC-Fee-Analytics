@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Header, Card, Btn, Field, Msg, Stat } from "../ui.jsx";
+import { Waiting, Header, Card, Btn, Field, Msg, Stat } from "../ui.jsx";
 import { api, bytes } from "../api.js";
 import { Gauge, Spark } from "../charts.jsx";
 
@@ -53,7 +53,7 @@ export default function System() {
         <Btn kind="ghost" onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</Btn>
       </Header>
       <Msg tone={msg[0]}>{msg[1]}</Msg>
-      {!s ? <div className="skeleton" style={{ height: 220 }} /> : (
+      {!s ? <Waiting height={220} /> : (
         <>
           <div className="grid3">
             <Card><Gauge value={s.cpu_pct} label="Processor (whole computer)" sub={`${s.cpus} logical processors`} /><Spark values={hist.cpu} /></Card>

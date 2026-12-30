@@ -146,3 +146,17 @@ def test_old_versions_go_and_replaced_files_only_when_asked(svc, tmp_path):
     assert all(e.absolute(p).exists() for p in (b.landing_path, b.bronze_path, b.silver_path))
     assert files.unused(e) == []
     assert _months(svc, e) == [(SEP,)]
+
+
+def test_settings_and_find_open_while_the_catalog_is_busy(svc, tmp_path, monkeypatch):
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path, 1, "PORTFOLIO_SEP.csv"), SEP, report="portfolio")
+
+    def busy(*a, **k):
+        raise AssertionError("must not wait for the catalog")
+
+    monkeypatch.setattr("bcfee.storage.catalog.connect_file", busy)
+    assert svc.settings("eng")["months"] == [str(SEP)]
+    tables = {t["name"]: t["columns"] for t in svc.sources("eng")["tables"]}
+    assert "AgreementNo" in {c["name"] for c in tables["bronze_portfolio"]}
+    assert {"name": "lan", "type": "VARCHAR"} in tables["silver_portfolio"]

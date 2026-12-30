@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Header, Card, Btn, Badge, Field, Msg, NeedEngagement } from "../ui.jsx";
+import { Waiting, Header, Card, Btn, Badge, Field, Msg, NeedEngagement } from "../ui.jsx";
 import { api, count } from "../api.js";
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -42,7 +42,7 @@ export default function Settings({ go, engagement, refresh }) {
     })).filter((g) => g.params.length);
   }, [data, q, only, text]);
   if (!engagement) return <><Header eyebrow="Step 6" title="Analytics settings" /><NeedEngagement go={go} /></>;
-  if (!data || !s) return <><Header eyebrow="Step 6" title="Analytics settings" />{msg[1] ? <Msg tone="err">{msg[1]}</Msg> : <div className="skeleton" style={{ height: 300 }} />}</>;
+  if (!data || !s) return <><Header eyebrow="Step 6" title="Analytics settings" />{msg[1] ? <Msg tone="err">{msg[1]}</Msg> : <Waiting height={300} />}</>;
 
   const set = (path, v) => setS((old) => { const o = clone(old); let cur = o; path.slice(0, -1).forEach((k) => (cur = cur[k])); cur[path[path.length - 1]] = v; return o; });
   const changed = Object.values(text).filter((v) => v !== "").length;

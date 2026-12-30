@@ -20,7 +20,28 @@ export const TOKEN = readToken();
 let piiKey = "";
 export const setPiiKey = (k) => { piiKey = k || ""; };
 
-async function call(method, path, { body, raw, query } = {}) {
+// The window sends at most six requests at a time. Screens that read the whole book can take
+// minutes the first time, so they share two of the six and never hold up the others; asking
+// again for one that is still on its way waits for that one.
+const SLOW = /\/(fee-tranches|portfolio|moves|schedules|categories|sql|find|lan)\b/;
+const waiting = [], underway = new Map();
+let slots = 2;
+async function slow(run) {
+  if (slots > 0) slots -= 1; else await new Promise((go) => waiting.push(go));
+  try { return await run(); } finally { const next = waiting.shift(); if (next) next(); else slots += 1; }
+}
+function call(method, path, opts = {}) {
+  const get = method === "GET", key = path + JSON.stringify(opts.query || {}) + piiKey;
+  if (get && underway.has(key)) return underway.get(key);
+  const p = SLOW.test(path) ? slow(() => send(method, path, opts)) : send(method, path, opts);
+  if (!get) return p;
+  underway.set(key, p);
+  const done = () => underway.delete(key);
+  p.then(done, done);
+  return p;
+}
+
+async function send(method, path, { body, raw, query } = {}) {
   const qs = query ? "?" + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== "")) : "";
   const headers = { "X-Bcfee-Token": TOKEN };
   if (piiKey) headers["X-Bcfee-Key"] = piiKey;

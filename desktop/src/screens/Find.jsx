@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Header, Card, Btn, Badge, Field, Msg, NeedEngagement } from "../ui.jsx";
+import { Waiting, Header, Card, Btn, Badge, Field, Msg, NeedEngagement } from "../ui.jsx";
 import { api, count } from "../api.js";
 
 const csvCell = (v) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -45,7 +45,7 @@ export default function Find({ go, engagement }) {
       <Header eyebrow="Step 5" title="Find records" step="find" go={go} />
       <Card>
         <p className="sub" style={{ margin: 0 }}>Search any value, such as a LAN or customer ID, across all loaded reports or one. Each match shows its file and row number.</p>
-        {!src && !err && <div className="skeleton" style={{ height: 48 }} />}
+        {!src && !err && <Waiting height={48} />}
         {src && (
           <form className="grid4" onSubmit={search}>
             <Field id="ly" label="Data">
