@@ -117,6 +117,16 @@ CREATE OR REPLACE TEMP VIEW v_portfolio AS
   SELECT *, last_day(coalesce(report_month, _tape_date)) AS month,
          (coalesce(dpd, 0) BETWEEN 0 AND 90 AND NOT coalesce(write_off_flag, FALSE)) AS is_standard
   FROM silver_portfolio;
+CREATE OR REPLACE TEMP VIEW v_extra AS
+  WITH k AS (
+    SELECT lan, month FROM v_portfolio WHERE lan IS NOT NULL GROUP BY ALL HAVING count(*) > 1),
+  c AS (
+    SELECT _load_id, _row_no, lan, month, closing_pos,
+           hash(*COLUMNS(lambda c: NOT starts_with(c, '_'))) AS _same
+    FROM v_portfolio SEMI JOIN k USING (lan, month))
+  SELECT * EXCLUDE (_same, _copy) FROM (
+    SELECT *, row_number() OVER (PARTITION BY lan, month, _same ORDER BY _load_id, _row_no) AS _copy
+    FROM c) WHERE _copy > 1;
 CREATE OR REPLACE TEMP VIEW v_months AS
   SELECT month, lag(month) OVER (ORDER BY month) AS prev_month
   FROM (SELECT DISTINCT month FROM v_portfolio);
@@ -167,14 +177,22 @@ CREATE OR REPLACE TEMP VIEW v_complaints AS
   SELECT *, date_trunc('quarter', complaint_date)::DATE AS quarter FROM silver_complaints;
 CREATE OR REPLACE TEMP VIEW v_std_aum AS
   WITH c AS (
-    SELECT month, coalesce(product_type, 'OTHER') AS product_type,
-           sum(CASE WHEN is_standard THEN closing_pos ELSE 0 END) AS closing_std,
-           sum(closing_pos) AS closing_total, count(*) AS loans
-    FROM v_portfolio GROUP BY ALL)
+    SELECT p.month, coalesce(p.product_type, 'OTHER') AS product_type,
+           sum(CASE WHEN p.is_standard THEN p.closing_pos ELSE 0 END) AS closing_std,
+           sum(CASE WHEN p.is_standard AND x.lan IS NULL THEN p.closing_pos ELSE 0 END)
+             AS closing_std_once,
+           sum(p.closing_pos) AS closing_total, count(*) AS loans, count(x.lan) AS dup_rows,
+           count(DISTINCT x.lan) AS dup_loans,
+           sum(CASE WHEN x.lan IS NOT NULL THEN p.closing_pos ELSE 0 END) AS dup_pos
+    FROM v_portfolio p LEFT JOIN v_extra x ON x._load_id = p._load_id AND x._row_no = p._row_no
+    GROUP BY ALL)
   SELECT c.month, c.product_type, c.loans, c.closing_total,
          coalesce(p.closing_std, c.closing_std) AS opening_std, c.closing_std,
          (coalesce(p.closing_std, c.closing_std) + c.closing_std) / 2 AS avg_std,
-         day(c.month) AS days
+         day(c.month) AS days,
+         (coalesce(p.closing_std_once, c.closing_std_once) + c.closing_std_once) / 2
+           AS avg_std_once,
+         c.dup_loans, c.dup_rows, c.dup_pos
   FROM c JOIN v_months m ON m.month = c.month
   LEFT JOIN c p ON p.month = m.prev_month AND p.product_type = c.product_type;
 CREATE OR REPLACE TEMP VIEW v_tranche AS
@@ -185,8 +203,17 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
                     THEN p.closing_pos ELSE 0 END) AS gnpa_pos,
            sum(CASE WHEN coalesce(p.write_off_flag, FALSE) THEN p.closing_pos ELSE 0 END)
              AS wo_pos,
-           sum(CASE WHEN p.is_standard THEN p.closing_pos ELSE 0 END) AS closing_std
+           sum(CASE WHEN p.is_standard THEN p.closing_pos ELSE 0 END) AS closing_std,
+           sum(CASE WHEN p.dpd > 90 AND NOT coalesce(p.write_off_flag, FALSE) AND x.lan IS NULL
+                    THEN p.closing_pos ELSE 0 END) AS gnpa_once,
+           sum(CASE WHEN coalesce(p.write_off_flag, FALSE) AND x.lan IS NULL
+                    THEN p.closing_pos ELSE 0 END) AS wo_once,
+           sum(CASE WHEN p.is_standard AND x.lan IS NULL THEN p.closing_pos ELSE 0 END)
+             AS closing_std_once,
+           count(DISTINCT x.lan) AS dup_loans, count(x.lan) AS dup_rows,
+           sum(CASE WHEN x.lan IS NOT NULL THEN p.closing_pos ELSE 0 END) AS dup_pos
     FROM v_portfolio p JOIN v_disb d ON d.lan = p.lan
+    LEFT JOIN v_extra x ON x._load_id = p._load_id AND x._row_no = p._row_no
     WHERE d.tranche IS NOT NULL GROUP BY ALL),
   amt AS (
     SELECT coalesce(product_type, 'OTHER') AS product_type,
@@ -204,7 +231,17 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
            AS opening_std, t.closing_std,
          (CASE WHEN m.prev_month IS NULL THEN t.closing_std ELSE coalesce(p.closing_std, 0) END
           + t.closing_std) / 2 AS avg_std,
-         day(t.month) AS days
+         day(t.month) AS days,
+         t.gnpa_once, t.wo_once,
+         round(100.0 * (t.gnpa_once + t.wo_once) / nullif(amt.disbursed, 0), 4) AS dpd90_once,
+         perf_fee_pct(100.0 * (t.gnpa_once + t.wo_once) / nullif(amt.disbursed, 0))
+           AS perf_pct_once,
+         CASE WHEN m.prev_month IS NULL THEN t.closing_std_once
+              ELSE coalesce(p.closing_std_once, 0) END AS opening_std_once,
+         t.closing_std_once,
+         (CASE WHEN m.prev_month IS NULL THEN t.closing_std_once
+               ELSE coalesce(p.closing_std_once, 0) END + t.closing_std_once) / 2 AS avg_std_once,
+         t.dup_loans, t.dup_rows, t.dup_pos
   FROM t JOIN amt USING (product_type, branch_code, tranche)
   JOIN v_months m ON m.month = t.month
   LEFT JOIN t p ON p.month = m.prev_month AND p.product_type = t.product_type
@@ -215,7 +252,10 @@ CREATE OR REPLACE TEMP VIEW v_fee_tranche AS
               THEN avg_std * perf_pct / 100 * days / 365 ELSE 0 END AS perf_fee,
          avg_std * base_pct / 100 * days / 365
            + CASE WHEN product_type IN ('MFI', 'BMS', 'BSS')
-                  THEN avg_std * perf_pct / 100 * days / 365 ELSE 0 END AS total_fee
+                  THEN avg_std * perf_pct / 100 * days / 365 ELSE 0 END AS total_fee,
+         avg_std_once * base_pct / 100 * days / 365 AS base_fee_once,
+         CASE WHEN product_type IN ('MFI', 'BMS', 'BSS')
+              THEN avg_std_once * perf_pct_once / 100 * days / 365 ELSE 0 END AS perf_fee_once
   FROM v_tranche;
 CREATE OR REPLACE TEMP VIEW v_complaint_rate AS
   WITH c AS (
@@ -235,12 +275,15 @@ CREATE OR REPLACE TEMP VIEW v_fee_recomputed AS
     SELECT month AS fee_month,
            CASE WHEN product_type IN ('MFI', 'BMS') THEN 'F1' WHEN product_type = 'BSS' THEN 'F3'
                 ELSE 'F7' END AS fee_code,
-           sum(avg_std * base_rate_pct(product_type) / 100 * days / 365) AS fee
+           sum(avg_std * base_rate_pct(product_type) / 100 * days / 365) AS fee,
+           sum(avg_std_once * base_rate_pct(product_type) / 100 * days / 365) AS fee_once,
+           sum(dup_loans) AS dup_loans, sum(dup_rows) AS dup_rows, sum(dup_pos) AS dup_pos
     FROM v_std_aum GROUP BY ALL),
   perf AS (
     SELECT month AS fee_month,
            CASE WHEN product_type IN ('MFI', 'BMS') THEN 'F1' ELSE 'F3' END AS fee_code,
-           sum(avg_std * perf_pct / 100 * days / 365) AS fee
+           sum(avg_std * perf_pct / 100 * days / 365) AS fee,
+           sum(avg_std_once * perf_pct_once / 100 * days / 365) AS fee_once
     FROM v_tranche WHERE product_type IN ('MFI', 'BMS', 'BSS') GROUP BY ALL),
   coll AS (
     SELECT month AS fee_month, 'F2' AS fee_code,
@@ -271,18 +314,26 @@ CREATE OR REPLACE TEMP VIEW v_fee_recomputed AS
     FROM silver_scheme_enrolments
     WHERE NOT coalesce(renewal_flag, FALSE) AND NOT coalesce(reversal_flag, FALSE)
     GROUP BY ALL),
+  rest AS (
+    SELECT * FROM coll UNION ALL SELECT * FROM chg UNION ALL SELECT * FROM liab
+    UNION ALL SELECT * FROM ins UNION ALL SELECT * FROM sch),
   pre AS (
-    SELECT * FROM base UNION ALL SELECT * FROM perf UNION ALL SELECT * FROM coll
-    UNION ALL SELECT * FROM chg UNION ALL SELECT * FROM liab UNION ALL SELECT * FROM ins
-    UNION ALL SELECT * FROM sch),
+    SELECT * FROM base UNION ALL SELECT *, 0, 0, 0 FROM perf
+    UNION ALL SELECT *, fee, 0, 0, 0 FROM rest),
   q AS (
-    SELECT date_trunc('quarter', fee_month)::DATE AS quarter, sum(fee) AS fees
+    SELECT date_trunc('quarter', fee_month)::DATE AS quarter, sum(fee) AS fees,
+           sum(fee_once) AS fees_once
     FROM pre GROUP BY ALL),
   claw AS (
     SELECT last_day(q.quarter + INTERVAL 3 MONTH) AS fee_month, 'F9' AS fee_code,
-           -1 * q.fees * clawback_pct(c.complaints_pct) / 100 AS fee
+           -1 * q.fees * clawback_pct(c.complaints_pct) / 100 AS fee,
+           -1 * q.fees_once * clawback_pct(c.complaints_pct) / 100 AS fee_once,
+           0 AS dup_loans, 0 AS dup_rows, 0 AS dup_pos
     FROM q JOIN v_complaint_rate c ON c.quarter = q.quarter)
-  SELECT fee_month, fee_code, CAST(sum(fee) AS DECIMAL(18,2)) AS recomputed_fee
+  SELECT fee_month, fee_code, CAST(sum(fee) AS DECIMAL(18,2)) AS recomputed_fee,
+         CAST(sum(fee_once) AS DECIMAL(18,2)) AS recomputed_once,
+         CAST(sum(dup_loans) AS BIGINT) AS dup_loans, CAST(sum(dup_rows) AS BIGINT) AS dup_rows,
+         CAST(sum(dup_pos) AS DECIMAL(18,2)) AS dup_pos
   FROM (SELECT * FROM pre UNION ALL SELECT * FROM claw)
   WHERE fee_month IS NOT NULL GROUP BY ALL;
 CREATE OR REPLACE TEMP VIEW v_fee_booked AS
@@ -295,7 +346,8 @@ CREATE OR REPLACE TEMP VIEW v_fee_compare AS
          coalesce(r.fee_code, b.fee_code) AS fee_code,
          r.recomputed_fee, b.booked_fee,
          CAST(coalesce(b.booked_fee, 0) - coalesce(r.recomputed_fee, 0) AS DECIMAL(18,2))
-           AS difference
+           AS difference,
+         r.recomputed_once, r.dup_loans, r.dup_rows, r.dup_pos
   FROM v_fee_recomputed r FULL OUTER JOIN v_fee_booked b
     ON b.fee_month = r.fee_month AND b.fee_code = r.fee_code;
 """
@@ -303,7 +355,7 @@ CREATE OR REPLACE TEMP VIEW v_fee_compare AS
 
 #: Helper views that read every loan of every month, in the order they build on each other.
 #: On a large book each is worked out once and kept (see :func:`_keep`).
-KEPT = ("v_disb", "v_profile", "v_std_aum", "v_tranche")
+KEPT = ("v_extra", "v_disb", "v_profile", "v_std_aum", "v_tranche")
 #: Portfolio rows from which they are kept: below it, working them out again takes no time.
 KEEP_ROWS = 500_000
 

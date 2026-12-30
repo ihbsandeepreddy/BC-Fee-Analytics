@@ -79,6 +79,53 @@ def fee_streams() -> dict[str, str]:
     return stream_names()
 
 
+def _inr(v: float) -> str:
+    """Rs with Indian digit grouping: Rs 12,34,567.89."""
+    whole, _, paise = f"{abs(v):.2f}".partition(".")
+    head, tail = whole[:-3], whole[-3:]
+    while head:
+        tail, head = f"{head[-2:]},{tail}", head[:-2]
+    return f"{'-' if v < 0 else ''}Rs {tail}.{paise}"
+
+
+def duplicate_note(loans, rows, pos, fee, fee_once) -> str | None:
+    """What the exact repeated Portfolio rows do to one row of a fee output, in words; None
+    where there are none."""
+    diff = round(float(fee or 0) - float(fee_once or 0), 2)
+    out = []
+    if rows:
+        out.append(
+            f"{int(loans):,} {'loan is' if loans == 1 else 'loans are'} repeated in the Portfolio "
+            f"file as exact copies of the whole row: {int(rows):,} extra "
+            f"{'row' if rows == 1 else 'rows'} with {_inr(float(pos or 0))} closing POS, "
+            "counted here again."
+        )
+    elif diff:
+        out.append("The previous month's Standard POS counts exact repeated rows again.")
+    if out and diff:
+        out.append(
+            f"With each loan counted once the fee is {_inr(float(fee_once or 0))} "
+            f"({_inr(abs(diff))} {'lower' if diff > 0 else 'higher'})."
+        )
+    elif out:
+        out.append("The fee is the same with each loan counted once.")
+    return " ".join(out) or None
+
+
+def _add_duplicates(df: pd.DataFrame, fee: str, once: str) -> pd.DataFrame:
+    """``dup_fee`` (the fee on the repeated rows) and ``dup_note`` on a fee table."""
+    df["dup_fee"] = (df[fee].fillna(0) - df[once].fillna(0)).round(2)
+    hit = (df.dup_rows.fillna(0) > 0) | (df.dup_fee != 0)
+    df["dup_note"] = None
+    if hit.any():
+        d = df[hit]
+        df.loc[hit, "dup_note"] = [
+            duplicate_note(*x)
+            for x in zip(d.dup_loans, d.dup_rows, d.dup_pos, d[fee], d[once], strict=True)
+        ]
+    return df
+
+
 def fee_comparison(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """Recomputed and booked fee by month and stream (F1 to F9), with the difference
     (booked minus recomputed). Months before the first booking show booked as blank."""
@@ -87,10 +134,13 @@ def fee_comparison(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
         """SELECT fee_month AS month, fee_code,
                   CAST(recomputed_fee AS DOUBLE) AS recomputed,
                   CAST(booked_fee AS DOUBLE) AS booked,
-                  CAST(difference AS DOUBLE) AS difference
+                  CAST(difference AS DOUBLE) AS difference,
+                  CAST(recomputed_once AS DOUBLE) AS recomputed_once, dup_loans, dup_rows,
+                  CAST(dup_pos AS DOUBLE) AS dup_pos
            FROM v_fee_compare ORDER BY fee_month, fee_code""",
     )
     if not df.empty:
+        _add_duplicates(df, "recomputed", "recomputed_once")
         df["stream"] = df.fee_code.map(fee_streams()).fillna(df.fee_code)
     return df
 
@@ -113,10 +163,15 @@ def fee_summary(con: duckdb.DuckDBPyConnection, start=None, end=None) -> pd.Data
         f"""SELECT fee_code, CAST(sum(recomputed_fee) AS DOUBLE) AS recomputed,
                    CAST(coalesce(sum(booked_fee), 0) AS DOUBLE) AS booked,
                    CAST(coalesce(sum(booked_fee), 0) - sum(recomputed_fee) AS DOUBLE) AS difference,
-                   count(*) FILTER (WHERE abs(difference) > 1) AS months_with_difference
+                   count(*) FILTER (WHERE abs(difference) > 1) AS months_with_difference,
+                   CAST(sum(recomputed_once) AS DOUBLE) AS recomputed_once,
+                   CAST(sum(dup_loans) AS BIGINT) AS dup_loans,
+                   CAST(sum(dup_rows) AS BIGINT) AS dup_rows,
+                   CAST(sum(dup_pos) AS DOUBLE) AS dup_pos
             FROM v_fee_compare WHERE {" AND ".join(where)} GROUP BY fee_code ORDER BY fee_code""",
     )
     if not df.empty:
+        _add_duplicates(df, "recomputed", "recomputed_once")
         if not ledger:  # nothing to compare with: a difference would only be our own figure
             df["booked"] = df["difference"] = None
             df["months_with_difference"] = 0
@@ -181,15 +236,37 @@ TRANCHE_COLUMNS = (
     ("total_fee", "Total BC fee"),
     ("days", "Days"),
 )
+#: Added when every row is counted: what the exact repeated rows put into the tranche.
+DUPLICATE_COLUMNS = (
+    ("dup_note", "Duplicate description"),
+    ("dup_loans", "Loans repeated"),
+    ("dup_rows", "Extra rows"),
+    ("dup_pos", "Closing POS of extra rows"),
+    ("dup_fee", "Fee on extra rows"),
+)
 
 
-def fee_by_tranche(con: duckdb.DuckDBPyConnection, month=None) -> pd.DataFrame:
+def fee_by_tranche(con: duckdb.DuckDBPyConnection, month=None, once: bool = False) -> pd.DataFrame:
     """The base and performance fee per tranche (one branch's loans disbursed in one month)
     for ``month`` (default: every month), on the tranche's average Standard AUM (opening and
     closing Standard POS; NPA and written-off loans excluded) x days / 365. 90+ DPD % = (GNPA
-    POS on book + written-off POS) / the tranche's disbursement."""
+    POS on book + written-off POS) / the tranche's disbursement. Every row of the Portfolio
+    file counts, with :data:`DUPLICATE_COLUMNS` for its exact repeated rows; ``once`` counts
+    each loan once instead."""
+    if once:
+        src = """(SELECT * REPLACE (
+            opening_std_once AS opening_std, closing_std_once AS closing_std,
+            avg_std_once AS avg_std, gnpa_once AS gnpa_pos, wo_once AS wo_pos,
+            gnpa_once + wo_once AS pos_90, dpd90_once AS dpd90_pct, perf_pct_once AS perf_pct,
+            base_fee_once AS base_fee, perf_fee_once AS perf_fee,
+            base_fee_once + perf_fee_once AS total_fee) FROM v_fee_tranche)"""
+        extra = ""
+    else:
+        src = "v_fee_tranche"
+        extra = """, dup_loans, dup_rows, CAST(dup_pos AS DOUBLE) AS dup_pos,
+                   CAST(base_fee_once + perf_fee_once AS DOUBLE) AS total_once"""
     where = f"WHERE month = {sql_str(str(month))}::DATE" if month else ""
-    return _df(
+    df = _df(
         con,
         f"""SELECT month, product_type, branch_code, strftime(tranche, '%Y-%m') AS disb_month,
                    loans, CAST(disbursed AS DOUBLE) AS disbursed,
@@ -202,10 +279,11 @@ def fee_by_tranche(con: duckdb.DuckDBPyConnection, month=None) -> pd.DataFrame:
                    CAST(CASE WHEN product_type IN ('MFI', 'BMS', 'BSS') THEN perf_pct ELSE 0 END
                         AS DOUBLE) AS perf_pct,
                    CAST(perf_fee AS DOUBLE) AS perf_fee, CAST(total_fee AS DOUBLE) AS total_fee,
-                   days
-            FROM v_fee_tranche {where}
+                   days{extra}
+            FROM {src} {where}
             ORDER BY month, product_type, branch_code, tranche""",
     )
+    return df if once else _add_duplicates(df, "total_fee", "total_once")
 
 
 def npa_trend(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:

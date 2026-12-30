@@ -95,6 +95,17 @@ def by_fee(run: RunData, con=None, start=None, end=None) -> list[dict[str, Any]]
                 "recomputed": m.get("recomputed"),
                 "booked": m.get("booked"),
                 "difference": m.get("difference"),
+                **{
+                    k: m.get(k)
+                    for k in (
+                        "recomputed_once",
+                        "dup_loans",
+                        "dup_rows",
+                        "dup_pos",
+                        "dup_fee",
+                        "dup_note",
+                    )
+                },
             }
         )
     return out

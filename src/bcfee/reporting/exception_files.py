@@ -369,14 +369,35 @@ def write_files(
                 "WHERE check_ref = 'DCI-02' ORDER BY 1"
             ).fetchall()
         ]
+        con.execute(
+            "CREATE OR REPLACE TEMP TABLE _dup AS SELECT 'portfolio|' || lan || '|' || "
+            "CAST(month AS VARCHAR) AS k, count(*) AS n, sum(closing_pos) AS pos FROM v_extra "
+            "GROUP BY 1"
+            if _has(con, "v_extra")
+            else "CREATE OR REPLACE TEMP TABLE _dup (k VARCHAR, n BIGINT, pos DECIMAL(18,2))"
+        ).fetchall()
         for slug in reps:
             nm = d.report(slug).name if slug in {r.slug for r in d.reports} else slug
             where = f"x.check_ref = 'DCI-02' AND split_part(x.source_report, ' ', 1) = '{slug}'"
             extra = (
                 ", CASE WHEN x.entity_id LIKE '%(near duplicate)%' THEN 'Near duplicate "
                 "(same loan/account, amount and date)' ELSE 'Same key' END "
-                'AS "Duplicate type"'
+                'AS "Duplicate type", TRY_CAST(TRY_CAST(x.actual AS DOUBLE) AS BIGINT) '
+                'AS "Times in the file"'
             )
+            if slug == "portfolio":  # what each repeat is, and what it adds to the fee base
+                n = "(SELECT n FROM _dup WHERE k = x.entity_id)"
+                extra += (
+                    f", CASE WHEN {n} = TRY_CAST(x.actual AS DOUBLE) - 1 THEN "
+                    f"'Exact copies of the whole row: ' || {n} || ' extra' "
+                    f"WHEN {n} > 0 THEN {n} || ' exact extra copies; other rows of "
+                    "the loan differ' ELSE 'Same loan and month, but the rows differ' END "
+                    f'AS "Duplicate description", coalesce({n}, 0) AS "Extra rows (exact copies)", '
+                    "coalesce((SELECT pos FROM _dup WHERE k = x.entity_id), 0) "
+                    'AS "Closing POS of extra rows", CASE WHEN EXISTS (SELECT 1 FROM v_extra e '
+                    "WHERE e._load_id = l._lid AND e._row_no = l._rno) THEN 'Extra copy' "
+                    "ELSE 'Counted once' END AS \"In 'each loan once'\""
+                )
             record_file("3 Duplicates", f"DCI-02 Duplicates - {nm}",
                         f"Every copy of the duplicates in the {nm}, High severity first.",
                         ["DCI-02"], where, slug, extra)  # fmt: skip

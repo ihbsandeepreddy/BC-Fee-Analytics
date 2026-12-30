@@ -247,7 +247,8 @@ scope ran and nothing is Open.
 `write_working_papers(e, run_id=None, out=None, max_rows=None)` writes the analytics
 workbook in the Loans Analytics layout and house style, `Analytics_Workbook_<stamp>.xlsx`,
 with the sibling folder `Analytics_Workbook_<stamp>_csv/` holding every exception list in
-full (`exception_register.csv`, `lan_wise_exceptions.csv` (CSV only, no sheet), `bc_fee_computation.csv`, one `<report slug>.csv` per client
+full (`exception_register.csv`, `lan_wise_exceptions.csv` (CSV only, no sheet), `bc_fee_computation.csv` (every Portfolio row counted, exact repeated rows described, counted and
+valued per tranche), `bc_fee_each_loan_once.csv` (their extra copies left out), one `<report slug>.csv` per client
 report with exceptions). Sheets: How to use (with the run and settings), Summary (headline
 numbers, by type and by fee, by branch and product), MIS and Charts (15 charts, each
 beside its data), Basic Analytics and Fraud Risk Analytics in the programs' 15 columns (Analytics Code ...
@@ -408,10 +409,12 @@ is open.
   (portfolio months), receipts}`; `GET /api/e/<e>/schedules?run=` - `{run_id, period_start,
   period_end, threshold, by_fee (F1 to F9 with tests and recomputed / booked /
   difference), by_type}` over the review period (default the financial year);
-  `GET /api/e/<e>/review` also gives the `threshold`; `GET /api/e/<e>/fee-tranches?month=&q=&limit=500` -
+  `GET /api/e/<e>/review` also gives the `threshold`; `GET /api/e/<e>/fee-tranches?month=&q=&limit=500&version=every|once` -
   `{months, month (default latest), rows (bcfee.reporting.portfolio.TRANCHE_COLUMNS; the first
   `limit` matching `q` on product, branch or month), count, matching, totals (all tranches),
-  columns: [{key, label}]}`, the BC fee computation by tranche.
+  columns: [{key, label}], version, fees: {every, once}, duplicates: {loans, rows, pos}}`, the BC
+  fee computation by tranche. `once` counts each loan once: the extra copies of rows repeated
+  exactly (view `v_extra`; every client column equal in the same month) are left out.
 
 ## 6. Synthetic data
 
@@ -454,7 +457,8 @@ standard column names as headers and the programs' file names
   one and whose exceptions are its records, with a `Test details` column);
   `2 By test/<code> <title>.csv` (every other test; the linked record's columns when all
   its exceptions sit in one report, else the LAN profile);
-  `3 Duplicates/DCI-02 Duplicates - <report>.csv` (with `Duplicate type`);
+  `3 Duplicates/DCI-02 Duplicates - <report>.csv` (with `Duplicate type` and `Times in the file`; the Portfolio's also with the duplicate's
+  description, its extra rows and their closing POS);
   `4 Reconciliations/CRC-01.<n> <report> <key> not in the <target>.csv`.
   Every row: the exception columns, then Account number / LAN, `Period date (<column>)`,
   Customer name (from the Customer Master as received), Customer ID, Branch, Product,

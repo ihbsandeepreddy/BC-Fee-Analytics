@@ -783,7 +783,9 @@ class Service:
     def fee_tranches(self, name: str, q: dict[str, str] | None = None) -> dict[str, Any]:
         """The BC fee computation by tranche (branch x disbursement month) for one month
         (default: the latest): the month's totals, and the first ``limit`` tranches whose
-        product, branch or month contains ``q`` (a full book has lakhs of tranches)."""
+        product, branch or month contains ``q`` (a full book has lakhs of tranches).
+        ``version=once`` counts each loan once; the default counts every row and describes
+        the exact repeated rows. ``fees`` has the month's fee both ways."""
         from bcfee.reporting import portfolio as pf
 
         e = self.eng(name)
@@ -800,12 +802,19 @@ class Service:
             except Exception:  # noqa: BLE001 - no portfolio loaded
                 return {"months": [], "month": None, "rows": [], "totals": {}}
             month = (q or {}).get("month") or (str(months[-1]) if months else None)
-            df = pf.fee_by_tranche(con, month) if month else None
+            once = (q or {}).get("version") == "once"
+            df = pf.fee_by_tranche(con, month, once=once) if month else None
             if df is None:
                 return {"months": [], "month": None, "rows": [], "totals": {}}
             keys = ("loans", "disbursed", "opening_std", "closing_std", "avg_std", "gnpa_pos",
                     "wo_pos", "pos_90", "base_fee", "perf_fee", "total_fee")  # fmt: skip
             totals = {k: float(df[k].sum()) for k in keys}
+            other = con.execute(
+                "SELECT CAST(sum(total_fee) AS DOUBLE), "
+                "CAST(sum(base_fee_once + perf_fee_once) AS DOUBLE), sum(dup_loans), "
+                "sum(dup_rows), CAST(sum(dup_pos) AS DOUBLE) FROM v_fee_tranche WHERE month = ?",
+                [month],
+            ).fetchall()[0]
             count, text = len(df), ((q or {}).get("q") or "").strip()
             if text:
                 hit = [
@@ -816,7 +825,12 @@ class Service:
             rows = records(df.head(int((q or {}).get("limit") or 500)))
             return {"months": jsonable(months), "month": month, "rows": rows, "totals": totals,
                     "count": count, "matching": len(df),
-                    "columns": [{"key": k, "label": v} for k, v in pf.TRANCHE_COLUMNS]}  # fmt: skip
+                    "columns": [{"key": k, "label": v} for k, v in
+                                pf.TRANCHE_COLUMNS + (() if once else pf.DUPLICATE_COLUMNS)],
+                    "version": "once" if once else "every",
+                    "fees": {"every": other[0], "once": other[1]},
+                    "duplicates": {"loans": int(other[2] or 0), "rows": int(other[3] or 0),
+                                   "pos": other[4]}}  # fmt: skip
         finally:
             con.close()
 
@@ -876,6 +890,8 @@ class Service:
             npa_last = [r for r in out["npa"] if r["month"] == out["latest_month"]]
             out["kpis"] = {
                 "recomputed": rec,
+                "recomputed_once": sum(float(r["recomputed_once"] or 0) for r in out["fees"]),
+                "dup_rows": sum(int(r["dup_rows"] or 0) for r in out["fees"]),
                 "booked": bok if ledger else None,
                 "difference": bok - rec if ledger else None,
                 "difference_pct": (bok - rec) / bok * 100 if bok else None,

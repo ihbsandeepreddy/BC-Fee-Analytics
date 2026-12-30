@@ -55,7 +55,7 @@ export default function Analytics({ go, engagement, overview }) {
         <span className="muted">Latest month {mon(d.latest_month)} · {months.length} months</span>
       </Header>
       <div className="grid3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
-        <Stat tone="violet" label="BC fee recomputed" value={inr(k.recomputed)} sub={k.booked === null ? "Every month loaded, F1 to F9" : "Months with a booking, F1 to F9"} />
+        <Stat tone="violet" label="BC fee recomputed" value={inr(k.recomputed)} sub={n(k.dup_rows) ? `Every row counted. Each loan once: ${inr(k.recomputed_once)}` : k.booked === null ? "Every month loaded, F1 to F9" : "Months with a booking, F1 to F9"} />
         <Stat tone="lime" label="BC fee booked" value={k.booked === null ? "Not loaded" : inr(k.booked)} sub="Fee ledger (report GL)" />
         <Stat tone={Math.abs(n(k.difference) || 0) > 0 ? "dark" : "white"} label="Booked minus recomputed" value={k.difference === null ? "-" : inr(k.difference)} sub={k.difference_pct === null || k.difference_pct === undefined ? "No booking loaded" : `${pct(k.difference_pct, 2)} of booked`} />
         <Stat label="Standard AUM (average)" value={inr(k.std_aum)} sub={`${count(k.loans)} loans · POS ${inr(k.pos)}`} />
@@ -68,10 +68,10 @@ export default function Analytics({ go, engagement, overview }) {
           <ChartCard className="span2" title="Fee recomputed vs booked by stream" sub="Over the months with a booking. Orange: the difference is above 1% of booked.">
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Fee</th><th>Stream</th><th className="r">Recomputed</th><th className="r">Booked</th><th className="r">Difference</th><th className="r">% of booked</th><th className="r">Months off</th></tr></thead>
+                <thead><tr><th>Fee</th><th>Stream</th><th className="r">Recomputed</th><th className="r">Each loan once</th><th className="r">Booked</th><th className="r">Difference</th><th className="r">% of booked</th><th className="r">Months off</th></tr></thead>
                 <tbody>{d.fees.map((f) => (
                   <tr key={f.fee_code} className={"click" + (fee === f.fee_code ? " on" : "")} tabIndex={0} onClick={() => setFee(fee === f.fee_code ? "" : f.fee_code)} onKeyDown={(e) => e.key === "Enter" && setFee(fee === f.fee_code ? "" : f.fee_code)}>
-                    <td><b>{f.fee_code}</b></td><td>{bare(f.stream)}</td><td className="r">{money(f.recomputed)}</td><td className="r">{money(f.booked)}</td>
+                    <td><b>{f.fee_code}</b></td><td>{bare(f.stream)}</td><td className="r">{money(f.recomputed)}</td><td className="r" title={f.dup_note || undefined}>{money(f.recomputed_once)}</td><td className="r">{money(f.booked)}</td>
                     <td className="r" style={{ color: Math.abs(n(f.difference_pct) || 0) > 1 ? "#d9480f" : undefined }}>{money(f.difference)}</td>
                     <td className="r">{pct(f.difference_pct, 2)}</td><td className="r">{count(f.months_with_difference)}</td>
                   </tr>
@@ -123,7 +123,9 @@ export default function Analytics({ go, engagement, overview }) {
   );
 }
 
-const MONEY_KEYS = new Set(["disbursed", "opening_std", "closing_std", "avg_std", "gnpa_pos", "wo_pos", "pos_90", "base_fee", "perf_fee", "total_fee"]);
+const MONEY_KEYS = new Set(["disbursed", "opening_std", "closing_std", "avg_std", "gnpa_pos", "wo_pos", "pos_90", "base_fee", "perf_fee", "total_fee", "dup_pos", "dup_fee"]);
+const COUNT_KEYS = new Set(["loans", "days", "dup_loans", "dup_rows"]);
+const VERSIONS = [["every", "Every row"], ["once", "Each loan once"]];
 const PCT_KEYS = new Set(["dpd90_pct", "base_pct", "perf_pct"]);
 
 function FeeComputation({ engagement, stamp }) {
@@ -131,24 +133,32 @@ function FeeComputation({ engagement, stamp }) {
   const [t, setT] = useState(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  const [version, setVersion] = useState("every");
   useEffect(() => { setT(null); }, [engagement, month, stamp]);
   useEffect(() => {
     let live = true;
     const id = setTimeout(() => {
       setErr("");
-      api.feeTranches(engagement, month, q.trim()).then((r) => live && setT(r)).catch((e) => live && setErr(e.message));
+      api.feeTranches(engagement, month, q.trim(), version).then((r) => live && setT(r)).catch((e) => live && setErr(e.message));
     }, q ? 400 : 0);
     return () => { live = false; clearTimeout(id); };
-  }, [engagement, month, stamp, q]);
+  }, [engagement, month, stamp, q, version]);
   if (err) return <Msg tone="err">{err}</Msg>;
   if (!t) return <div className="skeleton" style={{ height: 240 }} />;
   if (!t.count) return <Card><b>No tranches for this month.</b><span className="muted">The computation needs report 1 (Portfolio file) and report 2 (Disbursements).</span></Card>;
   const cols = t.columns;
   const tot = t.totals || {};
-  const cell = (k, v) => (v === null || v === undefined ? "-" : MONEY_KEYS.has(k) ? money(v) : PCT_KEYS.has(k) ? pct(v, 2) : k === "disb_month" ? mon(String(v).slice(0, 7)) : k === "loans" || k === "days" ? count(v) : v);
+  const cell = (k, v) => (v === null || v === undefined ? "-" : MONEY_KEYS.has(k) ? money(v) : PCT_KEYS.has(k) ? pct(v, 2) : k === "disb_month" ? mon(String(v).slice(0, 7)) : COUNT_KEYS.has(k) ? count(v) : v);
   const shown = t.rows;
+  const dup = t.duplicates || {};
   return (
     <div className="grid2" key="tranche">
+      <Card className="span2">
+        <div className="row" style={{ gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="chips" role="tablist" aria-label="Version of the fee">{VERSIONS.map(([id, label]) => <button key={id} role="tab" aria-selected={version === id} className={"chip" + (version === id ? " on" : "")} onClick={() => setVersion(id)}>{label}: {inr(t.fees?.[id])}</button>)}</div>
+          <span className="muted small">{dup.rows ? `${count(dup.loans)} loans are repeated as exact copies: ${count(dup.rows)} extra rows, ${inr(dup.pos)} closing POS. The workbook has both versions.` : "No loan is repeated as an exact copy this month, so both versions agree."}</span>
+        </div>
+      </Card>
       <div className="grid3 span2" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))" }}>
         <Stat tone="violet" label="Average Standard AUM" value={inr(tot.avg_std)} sub="(previous + this month's Standard POS) / 2" />
         <Stat label="Base fee" value={inr(tot.base_fee)} sub="Avg Std AUM x base rate x days / 365" />
@@ -163,8 +173,8 @@ function FeeComputation({ engagement, stamp }) {
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr>{cols.map((c) => <th key={c.key} className={MONEY_KEYS.has(c.key) || PCT_KEYS.has(c.key) || c.key === "loans" || c.key === "days" ? "r" : ""}>{c.label}</th>)}</tr></thead>
-            <tbody>{shown.map((r, i) => <tr key={i}>{cols.map((c) => <td key={c.key} className={MONEY_KEYS.has(c.key) || PCT_KEYS.has(c.key) || c.key === "loans" || c.key === "days" ? "r" : ""}>{cell(c.key, r[c.key])}</td>)}</tr>)}</tbody>
+            <thead><tr>{cols.map((c) => <th key={c.key} className={MONEY_KEYS.has(c.key) || PCT_KEYS.has(c.key) || COUNT_KEYS.has(c.key) ? "r" : ""}>{c.label}</th>)}</tr></thead>
+            <tbody>{shown.map((r, i) => <tr key={i}>{cols.map((c) => <td key={c.key} className={MONEY_KEYS.has(c.key) || PCT_KEYS.has(c.key) || COUNT_KEYS.has(c.key) ? "r" : ""}>{cell(c.key, r[c.key])}</td>)}</tr>)}</tbody>
             <tfoot><tr>{cols.map((c, i) => <td key={c.key} className={MONEY_KEYS.has(c.key) || c.key === "loans" ? "r" : ""}><b>{i === 0 ? "Total" : MONEY_KEYS.has(c.key) || c.key === "loans" ? cell(c.key, tot[c.key]) : ""}</b></td>)}</tr></tfoot>
           </table>
         </div>

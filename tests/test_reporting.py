@@ -105,7 +105,8 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     assert wb.sheetnames == [
         "How to use", "Summary", "MIS and Charts", "Basic Analytics", "Exception register",
             "Exception files",
-        "BC fee schedule", "BC fee computation", "Input reports", "High-risk samples",
+        "BC fee schedule", "BC fee computation", "BC fee - each loan once",
+        "Input reports", "High-risk samples",
         "High-risk customers", "Control totals",
         "Data profile",
         "Review and sign-off", "Configuration",

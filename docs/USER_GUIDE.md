@@ -92,7 +92,9 @@ The left menu lists the steps in order; **Overview** shows which are done.
     disposition, sign-off and note; it is an append-only file in `<engagement>\review\`.
 12. **Outputs.** Export the analytics workbook, laid out as in Loans Analytics: How to use,
     Summary, MIS and Charts, Basic Analytics, Fraud Risk Analytics, Exception register,
-    BC fee schedule, BC fee computation (per tranche, with formulas), Input reports (your
+    BC fee schedule, BC fee computation (per tranche, with formulas; every row
+    counted, with a description, count and amount where rows are repeated exactly), BC fee -
+    each loan once (the same without the extra copies), Input reports (your
     Master Reco layout by quarter), High-risk samples and High-risk customers (counts in
     Analytics settings), with LAN-wise exceptions as a CSV only. Every sheet is locked except
     the yellow cells, with the password in Analytics settings.

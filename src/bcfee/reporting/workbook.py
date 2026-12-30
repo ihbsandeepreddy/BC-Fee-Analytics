@@ -515,6 +515,9 @@ def _totals(wb, title, ctx: Ctx, con) -> None:
         Col("Amount (CT)", "Amount (CT)", "amount"),
         Col("Records difference", "Records difference", "int"),
         Col("Amount difference", "Amount difference", "amount"),
+        Col("Duplicate description", "dup_note", "text"),
+        Col("Extra rows", "dup_rows", "int"),
+        Col("Amount of extra rows", "dup_pos", "amount"),
         Col("Team: agreed to / explanation", "agrees", "text"),
     ]
     s = Sheet(
@@ -546,8 +549,21 @@ def _totals(wb, title, ctx: Ctx, con) -> None:
         return
     if df["Records (CT)"].isna().all():
         s.note("The control totals file (report CT) was not loaded, so the CT columns are blank.")
+    dup = {
+        month: (loans, n, pos)
+        for month, loans, n, pos in con.execute(
+            "SELECT month, count(DISTINCT lan), count(*), sum(closing_pos) FROM v_extra GROUP BY 1"
+        ).fetchall()
+    }
     for r in df.to_dict("records"):
         r["agrees"] = None
+        month = _clean(r["Month"])
+        if r["Report no"] == "1" and month in dup:
+            loans, r["dup_rows"], r["dup_pos"] = dup[month]
+            r["dup_note"] = (
+                f"{loans:,} loans are repeated as exact copies of the whole row; the extra rows "
+                "are in the records and amount (data)."
+            )
         s.record(r, {"agrees": _FILL_INPUT})
     s.filter()
 
@@ -827,6 +843,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
             ("xfiles", "Exception files"),
             ("fees", "BC fee schedule"),
             ("tranche", "BC fee computation"),
+            ("tranche_once", "BC fee - each loan once"),
             ("inputs", "Input reports"),
             ("samples", "High-risk samples"),
             ("customers", "High-risk customers"),
@@ -873,6 +890,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     _lanwise(ctx, con)
     _fee_schedule(wb, titles["fees"], ctx, con, fees, fee_ok, start, end)
     _fee_computation(wb, titles["tranche"], ctx, con, start, end)
+    _fee_computation(wb, titles["tranche_once"], ctx, con, start, end, once=True)
     wbs = st.get("workbook") or {}
     _input_reports(wb, titles["inputs"], ctx, con, st)
     _risk_list(wb, titles["samples"], ctx, con, "lan", int(wbs.get("risk_samples") or 0))
@@ -960,7 +978,14 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
             "Recompute the base and performance fee branch-wise: per tranche (a branch's "
             "loans disbursed in one month) the average Standard AUM (NPA and written-off "
             "excluded), 90+ DPD % (GNPA + written-off POS over disbursement), the slab and "
-            "the fee, with Excel formulas you can follow.",
+            "the fee, with Excel formulas you can follow. Every row of the Portfolio file is "
+            "counted; exact repeated rows are described, counted and valued beside their "
+            "tranche.",
+        ),
+        (
+            "tranche_once",
+            "The same fee computation with each loan counted once: the extra copies of rows "
+            "repeated exactly in the Portfolio file are left out.",
         ),
         (
             "inputs",
@@ -1028,7 +1053,8 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
     csvs = [
         ("exception_register.csv", "Every exception (the Exception register, uncapped)"),
         ("lan_wise_exceptions.csv", "One row per LAN flagged"),
-        ("bc_fee_computation.csv", "The BC fee computation by tranche, every month"),
+        ("bc_fee_computation.csv", "The BC fee computation by tranche, every row counted"),
+        ("bc_fee_each_loan_once.csv", "The BC fee computation with each loan counted once"),
     ]
     csvs.append(
         ("1 By report / 2 By test / 3 Duplicates / 4 Reconciliations",
@@ -1901,6 +1927,12 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
         Col("Recomputed", "recomputed", "amount"),
         Col("Booked", "booked", "amount"),
         Col("Difference (booked - recomputed)", "difference", "amount"),
+        Col("Recomputed, each loan once", "recomputed_once", "amount"),
+        Col("Fee on extra rows", "dup_fee", "amount"),
+        Col("Duplicate description", "dup_note", "text"),
+        Col("Loans repeated", "dup_loans", "int"),
+        Col("Extra rows", "dup_rows", "int"),
+        Col("Closing POS of extra rows", "dup_pos", "amount"),
         Col("Status", "status"),
         Col("Tests (Analytics Codes)", "tests_list", "text"),
         Col("Agreed to (BC invoice / GL)", "agrees", "text"),
@@ -1928,7 +1960,7 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
             + [
                 _cell(ws, f"=SUM({c}{first}:{c}{last})", _F_BOLD, _FILL_GROUP, _FMT["amount"],
                       border=_BORDER, formula=True)
-                for c in "HIJ"
+                for c in "HIJKL"
             ]
         )  # fmt: skip
     s.append([])
@@ -1943,7 +1975,10 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
         "Months of the review period only: the opening tape before it (used for the first "
         "month's average AUM) earns no fee in this period."
     )
-    head = ["Month", "Fee", "Stream", "Recomputed", "Booked", "Difference (booked - recomputed)"]
+    s.note(DUPLICATES_NOTE)
+    head = ["Month", "Fee", "Stream", "Recomputed", "Booked", "Difference (booked - recomputed)",
+            "Recomputed, each loan once", "Fee on extra rows", "Loans repeated", "Extra rows",
+            "Closing POS of extra rows", "Duplicate description"]  # fmt: skip
     s.append([_cell(ws, h, _F_HEAD, _FILL_HEAD, align=_WRAP, border=_BORDER) for h in head])
     for r in df.itertuples():
         s.append(
@@ -1954,7 +1989,12 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
             ]
             + [
                 _cell(ws, v, fmt=_FMT["amount"], border=_BORDER)
-                for v in (r.recomputed, r.booked, r.difference)
+                for v in (r.recomputed, r.booked, r.difference, r.recomputed_once, r.dup_fee)
+            ]
+            + [_cell(ws, v, fmt=_FMT["int"], border=_BORDER) for v in (r.dup_loans, r.dup_rows)]
+            + [
+                _cell(ws, r.dup_pos, fmt=_FMT["amount"], border=_BORDER),
+                _cell(ws, r.dup_note, border=_BORDER),
             ]
         )
 
@@ -1983,6 +2023,18 @@ _TRANCHE_COLS = [
     Col("Performance fee", "perf_fee", "amount"),
     Col("Total BC fee", "total_fee", "amount"),
 ]
+_DUPLICATE_COLS = [
+    Col("Duplicate description", "dup_note", "text"),
+    Col("Loans repeated", "dup_loans", "int"),
+    Col("Extra rows", "dup_rows", "int"),
+    Col("Closing POS of extra rows", "dup_pos", "amount"),
+    Col("Fee on extra rows", "dup_fee", "amount"),
+]
+DUPLICATES_NOTE = (
+    "Every row of the Portfolio file is counted. Where a loan's whole row is repeated exactly, "
+    "the description, count and amount of the extra rows are shown; 'each loan once' leaves the "
+    "extra rows out. Repeats that differ in any column count in both versions (see DCI-02)."
+)
 # Formula per key, with {r} for the row (columns as in _TRANCHE_COLS: A Month ... S Total).
 _TRANCHE_FORMULAS = {
     "avg_std": "=ROUND(AVERAGE(G{r},H{r}),2)",
@@ -2004,23 +2056,25 @@ def _in_period(df, start, end):
     return df[keep.astype(bool)]
 
 
-def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None) -> None:
+def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None, once=False) -> None:
     """The BC fee by tranche (branch x disbursement month), as in the client's fee
     computation: average Standard AUM, 90+ DPD % and slab, base and performance fee."""
-    cols = _TRANCHE_COLS
+    cols = _TRANCHE_COLS if once else _TRANCHE_COLS + _DUPLICATE_COLS
+    csv_name = "bc_fee_each_loan_once.csv" if once else "bc_fee_computation.csv"
     s = Sheet(
         wb,
         title,
-        "AW-06",
+        "AW-06.1" if once else "AW-06",
         "Base and performance fee per tranche (a branch's loans disbursed in one month) on "
-        "the average Standard AUM; NPA and written-off loans earn no fee.",
+        "the average Standard AUM; NPA and written-off loans earn no fee. "
+        + ("Each loan is counted once." if once else "Every row of the file is counted."),
         cols,
         ctx,
         freeze_col="E",
     )
     from bcfee.reporting.portfolio import fee_by_tranche
 
-    df = fee_by_tranche(con) if _has(con, "v_fee_tranche") else None
+    df = fee_by_tranche(con, once=once) if _has(con, "v_fee_tranche") else None
     if df is not None:
         df = _in_period(df, start, end)
     total = 0 if df is None else len(df)
@@ -2033,12 +2087,18 @@ def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None) -> None:
         "amount, which sets the Table I slab. Base fee = Avg Std AUM x base rate x days / "
         "365; performance fee = Avg Std AUM x slab % x days / 365 (MFI, BMS, BSS)."
     )
+    s.note(
+        "The extra copies of rows repeated exactly in the Portfolio file are left out here; "
+        "the BC fee computation sheet counts them."
+        if once
+        else DUPLICATES_NOTE
+    )
     if total > ctx.cap:
         s.note(
             f"Showing the first {ctx.cap:,} of {total:,} rows. The full list is in "
-            f"{ctx.csv_rel}/bc_fee_computation.csv."
+            f"{ctx.csv_rel}/{csv_name}."
         )
-    out = _CsvOut(ctx.csv_dir / "bc_fee_computation.csv", cols)
+    out = _CsvOut(ctx.csv_dir / csv_name, cols)
     try:
         for i in range(0, total, 20_000):  # in parts: a full book has lakhs of tranches
             for rec in df.iloc[i : i + 20_000].to_dict("records"):

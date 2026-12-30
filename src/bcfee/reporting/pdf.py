@@ -255,6 +255,12 @@ def write_summary_pdf(
                    "tests are those written for the stream.", muted))  # fmt: skip
     story.append(grid(data, [12 * mm, 70 * mm, 34 * mm, 34 * mm, 32 * mm, 16 * mm, 22 * mm,
                              18 * mm], align_right=range(2, 8), extra=extra))  # fmt: skip
+    if any(f.get("dup_note") for f in fees):
+        every, once = (sum(float(f.get(k) or 0) for f in fees)
+                       for k in ("recomputed", "recomputed_once"))  # fmt: skip
+        story.append(P(f"Every row of the Portfolio file is counted: Rs {inr(every)}. With each "
+                       f"loan counted once (exact repeated rows left out): Rs {inr(once)}. The "
+                       "workbook has both versions.", muted))  # fmt: skip
 
     # results by Type of Analytics
     data = [["Program", "Type of Analytics", "Tests", "Run", "No data", "With exc.",

@@ -333,3 +333,67 @@ def test_table_rows_are_written_as_openpyxl_would(tmp_path):
             for s in ("fast", "slow"))  # fmt: skip
     assert a == b and a[1][0][:2] == ("=1+1", "s")
     assert got["fast"].cell(11 + n, 2).value == f"=C{11 + n}*2"
+
+
+def test_the_fee_comes_both_ways_and_repeats_are_described(tmp_path):
+    """'Each loan once' on a file with exact repeats is the plain result of that file without
+    them; the every-row version says what the repeats are, how many and how much."""
+    from openpyxl import load_workbook
+
+    from bcfee.reporting import portfolio as pf
+
+    a = {"AgreementNo": "L1", "Total POS": "1000", "DPD": "0"}
+    b = {"AgreementNo": "L2", "Total POS": "500", "DPD": "120"}  # NPA: moves the slab
+    c = {"AgreementNo": "L3", "Total POS": "700", "DPD": "0", "BranchID": "B9"}
+    differs = {**c, "Total POS": "701"}  # same loan, another balance: counted both ways
+    svc = Service(tmp_path / "ws")
+    got = {}
+    for name, rows in (("dup", (a, a, a, b, b, c, differs)), ("clean", (a, b, c, differs))):
+        svc.create(name)
+        e = svc.eng(name)
+        for tape in (date(2026, 10, 31), date(2026, 11, 30)):
+            dated = [{**r, "BusinessDate": str(tape)} for r in rows]
+            src = _file(tmp_path / f"{name}{tape.month}.txt", *dated)
+            ingest_file(e, src, tape, report="portfolio", pii_key=b"k")
+        svc.save_categories(name, {"maps": {"portfolio.product_type": {"RLMS": "MFI"}}})
+        con = connect(e)
+        got[name] = {o: pf.fee_by_tranche(con, once=o) for o in (True, False)}
+        got[name]["fees"] = pf.fee_comparison(con)
+        con.close()
+    keys = [k for k, _ in pf.TRANCHE_COLUMNS]
+    once, every, clean = got["dup"][True], got["dup"][False], got["clean"][False]
+    assert once[keys].equals(clean[keys])
+    assert got["clean"][True][keys].equals(clean[keys]) and clean.dup_note.isna().all()
+    d = every[every.dup_rows > 0]
+    assert d[["dup_loans", "dup_rows", "dup_pos"]].values.tolist() == [[2, 3, 2500.0]] * 2
+    assert "2 loans are repeated" in d.dup_note.iloc[0] and "Rs 2,500.00" in d.dup_note.iloc[0]
+    assert (every.dup_fee.round(2) == (every.total_fee - once.total_fee).round(2)).all()
+    f, g = got["dup"]["fees"], got["clean"]["fees"]
+    assert f.recomputed_once.tolist() == g.recomputed.tolist() != f.recomputed.tolist()
+
+    api = svc.fee_tranches("dup"), svc.fee_tranches("dup", {"version": "once"})
+    assert api[0]["duplicates"] == {"loans": 2, "rows": 3, "pos": 2500.0} and api[0]["fees"]
+    assert api[1]["totals"]["total_fee"] == pytest.approx(api[0]["fees"]["once"])
+    run = run_checks(svc.eng("dup"), ["DCI-02"])
+    out = svc.export("dup", {"kind": "xlsx", "run_id": run.run_id})
+    from pathlib import Path
+
+    book = Path(out["folder"]) / out["file"]
+    wb = load_workbook(book, read_only=True)
+    for sheet, noted in (("BC fee computation", True), ("BC fee - each loan once", False)):
+        text = [str(v) for r in wb[sheet].iter_rows(values_only=True) for v in r if v]
+        assert any("2 loans are repeated" in t for t in text) == noted
+    csvs = book.with_name(book.stem + "_csv")
+    assert (csvs / "bc_fee_each_loan_once.csv").exists()
+    import csv
+
+    with next(csvs.rglob("DCI-02*.csv")).open(encoding="utf-8-sig") as fh:
+        rows = [r for r in csv.DictReader(fh)]
+    said = {(r["Duplicate description"], r["Extra rows (exact copies)"]) for r in rows}
+    assert said == {
+        ("Exact copies of the whole row: 2 extra", "2"),
+        ("Exact copies of the whole row: 1 extra", "1"),
+        ("Same loan and month, but the rows differ", "0"),
+    }
+    marks = [r["In 'each loan once'"] for r in rows]
+    assert marks.count("Extra copy") == 6 and marks.count("Counted once") == 8

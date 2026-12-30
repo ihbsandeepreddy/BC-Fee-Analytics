@@ -121,7 +121,7 @@ def test_workbook_on_the_demo_book(book):
     assert wb["Summary"].protection.sheet  # locked with the settings password
     comp = wb["BC fee computation"]
     head = [r for r in comp.iter_rows(values_only=True) if r and r[0] == "Month"][0]
-    assert head[8] == "Average Standard AUM (ANR)" and head[-1] == "Total BC fee"
+    assert head[8] == "Average Standard AUM (ANR)" and head[18] == "Total BC fee"
     body = [r for r in comp.iter_rows(values_only=False) if r[0].value and r[1].value in ("MFI",)]
     assert body and str(body[0][8].value).startswith("=ROUND(AVERAGE(")
     with (csv_dir / "bc_fee_computation.csv").open(encoding="utf-8-sig") as fh:
