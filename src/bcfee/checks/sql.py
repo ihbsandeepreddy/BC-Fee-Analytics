@@ -122,6 +122,9 @@ CREATE OR REPLACE TEMP MACRO days(a, b) AS date_diff('day', a, b);
 CREATE OR REPLACE TEMP MACRO mdiff(a, b) AS (year(b) - year(a)) * 12 + month(b) - month(a);
 CREATE OR REPLACE TEMP MACRO month_end(d) AS last_day(d);
 CREATE OR REPLACE TEMP MACRO q_start(d) AS date_trunc('quarter', d)::DATE;
+CREATE OR REPLACE TEMP MACRO instalment_days(f) AS
+  CASE upper(left(trim(f), 1)) WHEN 'W' THEN 7 WHEN 'F' THEN 14 WHEN 'B' THEN 14
+    WHEN 'M' THEN 30.4375 WHEN 'Q' THEN 91.3125 END;
 CREATE OR REPLACE TEMP MACRO yn(f) AS coalesce(f, FALSE);
 CREATE OR REPLACE TEMP VIEW v_portfolio AS
   SELECT *, is_live AND coalesce(dpd, 0) BETWEEN 0 AND 90 AS is_standard
@@ -341,7 +344,12 @@ CREATE OR REPLACE TEMP VIEW v_mom AS
      OR original_tenure <> p_original_tenure OR emi_frequency <> p_emi_frequency
      OR abs(accounting_irr - p_accounting_irr) > 0.001 OR dpd < p_dpd OR max_dpd < p_max_dpd
      OR (p_npa_tagging_date IS NOT NULL AND npa_tagging_date IS DISTINCT FROM p_npa_tagging_date)
-     OR (asset_class <> p_asset_class) OR balance_tenure >= p_balance_tenure
+     OR (asset_class <> p_asset_class)
+     -- instalments left did not come down with the days gone by (as in DTL-09)
+     OR (is_live AND p_is_live AND closing_pos > 0
+         AND balance_tenure > greatest(p_balance_tenure
+           - round(date_diff('day', prev_month, month) / instalment_days(emi_frequency))
+           + CASE WHEN instalment_days(emi_frequency) <= 14 THEN 1 ELSE 0 END, 0))
      OR (p_dpd > 0 AND closing_pos <= 0 AND p_closing_pos > 0)
      OR (NOT is_live AND closing_pos <> p_closing_pos)
      OR interest_paid - p_interest_paid > p_closing_pos * accounting_irr / 100 / 12;
@@ -503,7 +511,10 @@ MOVED = ("loans", "pos_before", "pos_after", "principal_moved", "disbursed")
 #: Portfolio rows from which they are kept: below it, working them out again takes no time.
 KEEP_ROWS = 500_000
 #: Rows compared at a time when two months of a large book are matched loan by loan.
-PART_ROWS = 2_000_000
+PART_ROWS = 1_000_000
+#: Threads for that work. Each holds its own share of wide rows while it writes: with one per
+#: processor (16 is common) they fill the memory limit, and the step starts over with one.
+WRITERS = 4
 
 
 def install(con: duckdb.DuckDBPyConnection, e: Engagement | None = None) -> None:
@@ -611,7 +622,8 @@ def _keep_monthly(con: duckdb.DuckDBPyConnection, files: dict[str, Path], spill:
     n = rows // PART_ROWS + 1
     folder = spill / f"months-{uuid.uuid4().hex[:8]}"
     try:
-        con.execute("SET partitioned_write_flush_threshold = 50000").fetchall()
+        con.execute(f"SET threads = {min(WRITERS, int(limits.THREADS))}").fetchall()
+        con.execute("SET partitioned_write_flush_threshold = 20000").fetchall()
         con.execute(
             f"COPY (SELECT *, hash(lan) % {n} AS _part FROM v_loan_rows) "
             f"TO {sql_str(str(folder))} (FORMAT parquet, PARTITION_BY (_part))"
@@ -644,19 +656,24 @@ def _keep_monthly(con: duckdb.DuckDBPyConnection, files: dict[str, Path], spill:
             con.execute(f"CREATE OR REPLACE TEMP VIEW _part AS {src}").fetchall()
             _keep(con, name, files[name], "_part")
     finally:
+        con.execute(f"SET threads = {int(limits.THREADS)}").fetchall()
         shutil.rmtree(folder, ignore_errors=True)
 
 
 def _keep(con: duckdb.DuckDBPyConnection, name: str, path: Path, view: str = "") -> None:
     tmp = path.with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
-    copy = f"COPY (SELECT * FROM {view or name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
+    copy = (
+        f"COPY (SELECT * FROM {view or name}) TO {sql_str(str(tmp))} "
+        "(FORMAT parquet, ROW_GROUP_SIZE 60000)"
+    )
     try:
         try:
             con.execute(copy).fetchall()
         except duckdb.OutOfMemoryException:  # each thread holds its own share: use one
+            before = con.execute("SELECT current_setting('threads')").fetchall()[0][0]
             con.execute("SET threads = 1").fetchall()
             con.execute(copy).fetchall()
-            con.execute(f"SET threads = {int(limits.THREADS)}").fetchall()
+            con.execute(f"SET threads = {int(before)}").fetchall()
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)

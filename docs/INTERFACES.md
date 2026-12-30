@@ -220,6 +220,10 @@ rec = restandardise(engagement, rec.load_id, pii_key=key)  # after editing mappi
 expected, actual, difference DECIMAL(18,2), details (JSON text), as_on_date,
 source_report, source_load_id, source_row_no, status, reviewer, comment`.
 
+A test that finds more than 10 lakh exceptions (`engine.LIST_ROWS`) lists the most severe and
+largest 10 lakh; `exception_count` and `amount_at_risk` of its run row cover all of them and
+its message says so.
+
 `bcfee.schemas.CHECK_RUNS_SCHEMA` (one row per test per run):
 `run_id, check_ref, status, population_count, exception_count, amount_at_risk, parameters
 (JSON text), started_at, runtime_seconds, code_version, message`.

@@ -58,6 +58,9 @@ def _book() -> list[list[dict]]:
     loan("REVERSED", {}, {}, {"Principal Paid": "9000", "Total POS": "41000"})
     loan("MOVED", {}, {}, {"CustomerID": "CX", "SANCTIONAMOUNT": "60000"})
     loan("RESCHED", {}, {}, {"MATURITY_DATE": "2029-05-04 00:00:00", "BALANCE_TENURE": "30"})
+    slow = {"EMI_FREQUENCY": "W"}  # one instalment less after a month of weekly ones
+    loan("SLOW", {**slow, "BALANCE_TENURE": "40"}, {**slow, "BALANCE_TENURE": "36"},
+         {**slow, "BALANCE_TENURE": "35"})  # fmt: skip
     loan("RATE", {}, {}, {"AccountingIRR": "26"})
     loan("INTEREST", {}, {}, {"Interest Paid": "9000"})
     same = {"Total POS": "38000", "Principal Paid": "12000", "Interest Paid": "3700"}
@@ -122,7 +125,7 @@ def test_each_change_is_found(loaded):
         "DCI-08": {"MOVED"},
         "DCI-09": {"B2|2026-10-31"},
         "DTL-08": {"RESCHED"},
-        "DTL-09": {"RESCHED"},
+        "DTL-09": {"RESCHED", "SLOW"},
         "INT-05": {"RATE", "INTEREST"},
         "NPA-14": {"CURED"},
         "NPA-15": {"CURED"},
@@ -150,6 +153,19 @@ def test_kept_files_give_the_same_result(loaded, monkeypatch):
     assert svc.moves("eng") == before
     for ref in plain.results:
         assert kept.flagged(ref) == plain.flagged(ref), ref
+
+
+def test_a_very_long_list_is_counted_in_full(loaded, monkeypatch):
+    from bcfee.checks import engine
+
+    _, e, _, plain = loaded
+    whole = plain.results["RFR-05"]
+    assert whole.exception_count == whole.exceptions.num_rows == 4
+    monkeypatch.setattr(engine, "LIST_ROWS", 2)
+    part = run_checks(e, ["RFR-05"], write=False).results["RFR-05"]
+    assert part.exceptions.num_rows == 2 and part.exception_count == 4
+    assert part.amount == sum(whole.exceptions.column("amount_at_risk").to_pylist())
+    assert part.message.startswith("4 exceptions found. The list keeps the 2 ")
 
 
 def test_the_tables_add_up_on_screen_and_in_the_workbook(loaded):

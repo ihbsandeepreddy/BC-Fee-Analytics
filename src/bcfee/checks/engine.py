@@ -32,7 +32,7 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from bcfee import __version__
+from bcfee import __version__, limits
 from bcfee.checks import sql as sqlkit
 from bcfee.checks.catalog import CheckSpec, Implementation, checks_dir, load_catalog
 from bcfee.checks.catalog import load_implementation as _load_impl
@@ -102,9 +102,14 @@ class CheckResult:
     started_at: datetime
     runtime: float
     message: str | None = None
+    #: Exceptions found and their amount, where the list keeps only the first of them.
+    found: int | None = None
+    amount: Decimal | None = None
 
     @property
     def exception_count(self) -> int:
+        if self.found is not None:
+            return self.found
         return 0 if self.exceptions is None else self.exceptions.num_rows
 
 
@@ -299,21 +304,29 @@ def _severity_sql(rules: dict[str, str]) -> str:
     return f"CASE {' '.join(parts)} ELSE 'Medium' END" if parts else "'Medium'"
 
 
+#: Most exceptions listed for one test (an Excel sheet holds no more). A test that finds
+#: more counts them all and lists the most severe, largest first.
+LIST_ROWS = 1_000_000
+
+
 def _normalise(
     con: duckdb.DuckDBPyConnection,
-    raw: pa.Table,
+    raw: pa.Table | None,
     run_id: str,
     spec: CheckSpec,
     impl: Implementation,
     source_report: str | None,
     as_on: date | None,
-) -> pa.Table:
-    cols = raw.column_names
-    if "entity_id" not in cols:
-        raise ValueError("check output has no entity_id column")
-    name = "_check_out"
-    con.register(name, raw)
+) -> tuple[pa.Table, int, Decimal | None]:
+    """The exceptions of a check in the results layout, how many it found and their amount.
+    Its output is ``raw``, or the temp table ``_check_sql`` (which may exceed memory)."""
+    name = "_check_sql" if raw is None else "_check_out"
+    if raw is not None:
+        con.register(name, raw)
     try:
+        cols = [r[0] for r in con.execute(f"DESCRIBE {name}").fetchall()]
+        if "entity_id" not in cols:
+            raise ValueError("check output has no entity_id column")
 
         def col(c: str, default: str = "NULL") -> str:
             return f'"{c}"' if c in cols else default
@@ -357,10 +370,20 @@ def _normalise(
                CAST(NULL AS VARCHAR) AS comment
         FROM b WHERE "entity_id" IS NOT NULL
         """
+        found = con.execute(f"SELECT count(entity_id) FROM {name}").fetchall()[0][0]
+        amount = None
+        if found > LIST_ROWS:
+            amount = con.execute(f"SELECT sum(amount_at_risk) FROM ({q})").fetchall()[0][0]
+            rank = "CASE severity WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 ELSE 3 END"
+            q = f"SELECT * FROM ({q}) ORDER BY {rank}, abs(amount_at_risk) DESC NULLS LAST"
+            q += f" LIMIT {LIST_ROWS}"
         t = con.sql(q).to_arrow_table()
     finally:
-        con.unregister(name)
-    return t.cast(EXCEPTIONS_SCHEMA)
+        if raw is None:
+            con.execute(f"DROP TABLE {name}").fetchall()
+        else:
+            con.unregister(name)
+    return t.cast(EXCEPTIONS_SCHEMA), found, amount
 
 
 def run_check(
@@ -381,18 +404,30 @@ def run_check(
     ctx.params = params
     try:
         if impl.kind == "sql":
-            raw = ctx.query(impl.sql or "")
+            raw = None
+            text = ctx.sql(impl.sql or "").strip().rstrip(";")
+            ctx.con.execute(f"CREATE OR REPLACE TEMP TABLE _check_sql AS {text}").fetchall()
         else:
             out = impl.module.run(ctx)
             raw = ctx.query(out) if isinstance(out, str) else _to_table(ctx.con, out)
-        exc = _normalise(ctx.con, raw, run_id, spec, impl, source_report, ctx.as_on_date)
+        exc, found, amount = _normalise(
+            ctx.con, raw, run_id, spec, impl, source_report, ctx.as_on_date
+        )
         pop = None
         if impl.population:
             pop = ctx.con.execute(ctx.sql(impl.population)).fetchall()[0][0]
         elif source_report:
             pop = ctx.con.execute(f"SELECT count(*) FROM silver_{source_report}").fetchall()[0][0]
         status = CheckStatus.EXCEPTIONS if exc.num_rows else CheckStatus.NO_EXCEPTIONS
-        return CheckResult(spec.ref, status, exc, pop, params, started, time.perf_counter() - t0)
+        took = time.perf_counter() - t0
+        res = CheckResult(spec.ref, status, exc, pop, params, started, took)
+        if found > exc.num_rows:
+            res.found, res.amount = found, amount
+            res.message = (
+                f"{found:,} exceptions found. The list keeps the {exc.num_rows:,} most severe "
+                "and largest; the count and amount cover all of them"
+            )
+        return res
     except DataNotAvailable as err:
         return CheckResult(
             spec.ref,
@@ -416,6 +451,21 @@ def run_check(
             time.perf_counter() - t0,
             msg[:4000],
         )
+
+
+def _run_in_memory(ctx: RunContext, *args) -> CheckResult:
+    """:func:`run_check`, again with fewer threads if it ran out of memory: each thread holds
+    its own share of the rows, and one per processor may be too many for a full book."""
+    res = run_check(ctx, *args)
+    for n in (4, 1):
+        if not (res.message or "").startswith("OutOfMemoryException") or n >= limits.THREADS:
+            continue
+        ctx.con.execute(f"SET threads = {n}").fetchall()
+        try:
+            res = run_check(ctx, *args)
+        finally:
+            ctx.con.execute(f"SET threads = {int(limits.THREADS)}").fetchall()
+    return res
 
 
 def _json_default(v: Any) -> Any:
@@ -485,7 +535,9 @@ def _write(
     rows = []
     for r in results.values():
         amt = None
-        if r.exceptions is not None and r.exceptions.num_rows:
+        if r.amount is not None:
+            amt = r.amount
+        elif r.exceptions is not None and r.exceptions.num_rows:
             vals = [v for v in r.exceptions.column("amount_at_risk").to_pylist() if v is not None]
             amt = sum(vals, Decimal("0")) if vals else None
         rows.append(
@@ -627,7 +679,7 @@ def run_checks(
                     continue
             src = need[0] if need else None
             skipped = [s for s in impl.partial if s not in received]
-            results[ref] = run_check(ctx, spec, impl, run_id, src, (params or {}).get(ref))
+            results[ref] = _run_in_memory(ctx, spec, impl, run_id, src, (params or {}).get(ref))
             if skipped and results[ref].status is not CheckStatus.FAILED:
                 r = results[ref]
                 part = "Run in part. The part that reads these reports was skipped: " + ", ".join(
