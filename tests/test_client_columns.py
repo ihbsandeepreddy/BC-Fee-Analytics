@@ -453,7 +453,7 @@ def test_screens_that_need_the_fee_tables_together_make_them_once(tmp_path, monk
     e = svc.eng("eng")
     ingest_file(e, _file(tmp_path / "A1.txt", {}), date(2026, 11, 30), report="portfolio")
     made, keep = [], sqlkit._keep
-    monkeypatch.setattr(sqlkit, "_keep", lambda c, n, p: (made.append(n), keep(c, n, p)))
+    monkeypatch.setattr(sqlkit, "_keep", lambda c, n, *a: (made.append(n), keep(c, n, *a)))
     with ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda _: sqlkit.prepare(e), range(4)))
     assert made == list(sqlkit.KEPT) and all(g == got[0] for g in got)

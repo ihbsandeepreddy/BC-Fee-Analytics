@@ -67,6 +67,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import threading
 import uuid
 from datetime import date, datetime
@@ -264,18 +265,25 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
   JOIN v_months m ON m.month = t.month
   LEFT JOIN t p ON p.month = m.prev_month AND p.product_type = t.product_type
     AND p.branch_code = t.branch_code AND p.tranche = t.tranche;
+CREATE OR REPLACE TEMP VIEW v_loan_rows AS
+  SELECT lan, month, accounting_irr, asset_class, balance_tenure, branch_code, branch_name,
+         business_vertical, closing_pos, customer_id, disbursement_amount, disbursement_date,
+         dpd, drs_int, drs_pos, emi_frequency, interest_paid, is_live, maturity_date, max_dpd,
+         npa_tagging_date, original_tenure, principal_paid, product_category_new, product_id,
+         product_type, sanction_amount, sanctioned_date, state, book_status, _load_id, _row_no
+  FROM v_portfolio WHERE lan IS NOT NULL;
 CREATE OR REPLACE TEMP VIEW v_first AS
   WITH k AS (
-    SELECT lan, month FROM v_portfolio WHERE lan IS NOT NULL GROUP BY ALL HAVING count(*) > 1),
+    SELECT lan, month FROM v_loan_rows GROUP BY ALL HAVING count(*) > 1),
   r AS (
-    SELECT _load_id, _row_no FROM v_portfolio SEMI JOIN k USING (lan, month)
+    SELECT _load_id, _row_no FROM v_loan_rows SEMI JOIN k USING (lan, month)
     QUALIFY row_number() OVER (PARTITION BY lan, month ORDER BY _load_id, _row_no) > 1)
   SELECT *, CASE WHEN NOT is_live THEN CASE coalesce(book_status, 'WRITTEN_OFF')
                    WHEN 'SOLD' THEN 'Sold' WHEN 'CLOSED' THEN 'Closed' ELSE 'Written off' END
                  WHEN coalesce(dpd, 0) <= 0 THEN 'DPD 0' WHEN dpd <= 30 THEN 'DPD 1-30'
                  WHEN dpd <= 60 THEN 'DPD 31-60' WHEN dpd <= 90 THEN 'DPD 61-90'
                  ELSE 'DPD above 90' END AS bucket
-  FROM v_portfolio ANTI JOIN r USING (_load_id, _row_no) WHERE lan IS NOT NULL;
+  FROM v_loan_rows ANTI JOIN r USING (_load_id, _row_no);
 CREATE OR REPLACE TEMP VIEW v_pair AS
   WITH c AS (
     SELECT f.*, m.prev_month FROM v_first f JOIN v_months m ON m.month = f.month
@@ -490,8 +498,12 @@ CREATE OR REPLACE TEMP VIEW v_fee_compare AS
 KEPT = ("v_extra", "v_disb", "v_profile", "v_std_aum", "v_tranche", "v_mom", "v_moves")
 #: Those that compare two months: empty, and not worked out, with one.
 MONTHLY = ("v_mom", "v_moves")
+#: The figures of v_moves, which add up over its loans.
+MOVED = ("loans", "pos_before", "pos_after", "principal_moved", "disbursed")
 #: Portfolio rows from which they are kept: below it, working them out again takes no time.
 KEEP_ROWS = 500_000
+#: Rows compared at a time when two months of a large book are matched loan by loan.
+PART_ROWS = 2_000_000
 
 
 def install(con: duckdb.DuckDBPyConnection, e: Engagement | None = None) -> None:
@@ -562,9 +574,13 @@ def prepare(e: Engagement) -> dict[str, Path]:
             refresh_catalog(e, con=con)
             install(con)
             for name, path in files.items():
-                if not path.exists():
+                if name not in MONTHLY and not path.exists():
                     _keep(con, name, path)
-                _read_kept(con, name, path)
+                    _read_kept(con, name, path)
+                elif path.exists():
+                    _read_kept(con, name, path)
+            if not all(files[name].exists() for name in MONTHLY):
+                _keep_monthly(con, files, spill)
         finally:
             con.close()
         now = {p.name for p in files.values()}
@@ -577,13 +593,63 @@ def prepare(e: Engagement) -> dict[str, Path]:
     return files
 
 
-def _keep(con: duckdb.DuckDBPyConnection, name: str, path: Path) -> None:
+def _keep_monthly(con: duckdb.DuckDBPyConnection, files: dict[str, Path], spill: Path) -> None:
+    """Make the :data:`MONTHLY` files. Matching every loan of two full months at once does
+    not fit in memory and spills for many minutes. So the loans are first split into parts,
+    each loan's months in the same part, and one part is compared at a time."""
+    months = con.execute("SELECT DISTINCT month FROM v_portfolio ORDER BY 1").fetchall()
+    if len(months) < 2:
+        for name in MONTHLY:
+            con.execute(
+                f"CREATE OR REPLACE TEMP VIEW _part AS SELECT * FROM {name} LIMIT 0"
+            ).fetchall()
+            _keep(con, name, files[name], "_part")
+        return
+    con.execute("CREATE OR REPLACE TEMP TABLE _months AS SELECT * FROM v_months").fetchall()
+    con.execute("CREATE OR REPLACE TEMP VIEW v_months AS SELECT * FROM _months").fetchall()
+    rows = con.execute("SELECT count(*) FROM v_portfolio").fetchall()[0][0]
+    n = rows // PART_ROWS + 1
+    folder = spill / f"months-{uuid.uuid4().hex[:8]}"
+    try:
+        con.execute("SET partitioned_write_flush_threshold = 50000").fetchall()
+        con.execute(
+            f"COPY (SELECT *, hash(lan) % {n} AS _part FROM v_loan_rows) "
+            f"TO {sql_str(str(folder))} (FORMAT parquet, PARTITION_BY (_part))"
+        ).fetchall()
+        made: dict[str, list[str]] = {name: [] for name in MONTHLY}
+        for part in sorted(folder.glob("_part=*")):
+            src = f"read_parquet({sql_str(str(part / '*.parquet'))}, hive_partitioning=false)"
+            con.execute(
+                f"CREATE OR REPLACE TEMP VIEW v_loan_rows AS SELECT * FROM {src}"
+            ).fetchall()
+            for name in MONTHLY:
+                out = folder / f"{name}-{part.name}.parquet"
+                _keep(con, name, out)
+                made[name].append(sql_str(str(out)))
+            for f in part.glob("*.parquet"):
+                f.unlink()
+        for name in MONTHLY:
+            src = f"SELECT * FROM read_parquet([{', '.join(made[name])}])"
+            if name == "v_moves":  # a branch's loans are in every part: add them up
+                kinds = con.execute(f"DESCRIBE {src}").fetchall()
+                what = [
+                    f"CAST(sum({c}) AS {kind}) AS {c}"
+                    if c in MOVED
+                    else f"any_value({c}) AS {c}"
+                    if c == "state"
+                    else c
+                    for c, kind, *_ in kinds
+                ]
+                src = src.replace("*", ", ".join(what), 1) + " GROUP BY ALL"
+            con.execute(f"CREATE OR REPLACE TEMP VIEW _part AS {src}").fetchall()
+            _keep(con, name, files[name], "_part")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _keep(con: duckdb.DuckDBPyConnection, name: str, path: Path, view: str = "") -> None:
     tmp = path.with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
-    rows = f"SELECT * FROM {name}"
-    if name in MONTHLY:
-        n = con.execute("SELECT count(*) FROM v_months").fetchall()[0][0]
-        rows += "" if n > 1 else " LIMIT 0"
-    copy = f"COPY ({rows}) TO {sql_str(str(tmp))} (FORMAT parquet)"
+    copy = f"COPY (SELECT * FROM {view or name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
     try:
         try:
             con.execute(copy).fetchall()

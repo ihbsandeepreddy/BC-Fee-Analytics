@@ -143,8 +143,11 @@ def test_each_change_is_found(loaded):
 def test_kept_files_give_the_same_result(loaded, monkeypatch):
     svc, e, _, plain = loaded
     monkeypatch.setattr(sqlkit, "KEEP_ROWS", 1)
+    monkeypatch.setattr(sqlkit, "PART_ROWS", 20)  # several parts, put together again
+    before = svc.moves("eng")
     kept = run_checks(e, [*LOAN_TESTS, *TRENDS], write=False)
-    assert (e.root / "cache").is_dir()
+    assert (e.root / "cache").is_dir() and not list((e.root / ".tmp").glob("months-*"))
+    assert svc.moves("eng") == before
     for ref in plain.results:
         assert kept.flagged(ref) == plain.flagged(ref), ref
 
