@@ -70,7 +70,7 @@ class LoadProgress:
         self._best = max(self._best, self._base + self._share * min(max(fraction, 0.0), 1.0))
         self._report(self._best, self._label)
 
-    contextmanager
+    @contextmanager
     def watch(self, con: duckdb.DuckDBPyConnection) -> Iterator[None]:
         """Follow the DuckDB statement that runs inside the block."""
         if self._report is None:
