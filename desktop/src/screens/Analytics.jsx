@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Header, Card, Btn, Stat, Msg, NeedEngagement } from "../ui.jsx";
+import { Header, Card, Btn, Stat, Msg, NeedEngagement, CategoryGap } from "../ui.jsx";
 import { api, count, money, pct } from "../api.js";
 import { Columns, Lines, HBars, Legend, ChartCard, PALETTE, short } from "../charts.jsx";
 
@@ -54,6 +54,7 @@ export default function Analytics({ go, engagement, overview }) {
       <Header eyebrow="Step 9" title={title} step="analytics" go={go} sub={<>The BC fee recomputed from the fee grid (F1 to F9) against the fee booked in the GL, and the portfolio that drives it. The same figures are on the <b>BC fee schedule</b>, <b>BC fee computation</b> and <b>Summary</b> sheets of the analytics workbook.</>}>
         <span className="muted">Latest month {mon(d.latest_month)} · {months.length} months</span>
       </Header>
+      <CategoryGap engagement={engagement} go={go} version={overview} />
       <div className="grid3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
         <Stat tone="violet" label="BC fee recomputed" value={inr(k.recomputed)} sub={n(k.dup_rows) ? `Every row counted. Each loan once: ${inr(k.recomputed_once)}` : k.booked === null ? "Every month loaded, F1 to F9" : "Months with a booking, F1 to F9"} />
         <Stat tone="lime" label="BC fee booked" value={k.booked === null ? "Not loaded" : inr(k.booked)} sub="Fee ledger (report GL)" />

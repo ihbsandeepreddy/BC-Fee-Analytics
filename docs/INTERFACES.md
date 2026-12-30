@@ -75,15 +75,18 @@ left blank (`LoadRecord.blank_columns`); a rebuild with the key fills them. A Ke
 heading resembles is left blank too; one that a heading may be waits for confirmation
 (`needs_mapping`). Test directives: `-- requires: a, b|c` (reports needed; `|` = any of),
 `-- partial: d` (reports only a part of the test reads: it runs without them and its message says
-so) and `-- needs: portfolio.asset_class` (without the column the test is *Not run* rather than
+so) and `-- needs: portfolio.asset_class` (without the column, or when it has no value, the test is *Not run* rather than
 clean). Confirming headings that are already matched is recorded without a rebuild.
 
 **Categories** (`bcfee.categories`). The client's values of a Code column are mapped to the
 standard ones by the auditor (`categories: {"cash_transactions.transaction_status": {"TXN OK":
 "SUCCESS"}}` in `settings.yaml`) and applied in the `silver_<report>` views. Where the Portfolio
-has no `product_type` or `asset_class`, they are read from `business_vertical` and
-`npa_category` (`SOURCES`) once mapped. Unmapped loans stay blank and the fee views count a blank
-product as `OTHER` (F7).
+has no `product_type`, `asset_class` or `book_status`, they are read from `business_vertical`,
+`npa_category` and `product_category_new` (`SOURCES`) once mapped. Unmapped loans stay blank: the
+fee views show a blank product as `NOT MAPPED` and give it no fee. Loans whose `book_status` is
+not `LIVE` are left out of the Standard AUM and the GNPA. `POST /settings` never changes the
+categories; `run.json` keeps those a run used, and `categories_changed` (overview runs, checks)
+says that they are different now.
 
 ## 2. Data types
 
@@ -304,7 +307,7 @@ rest (`impl`, `builds_on`, `params`).
   `scheme_fee(type, date)`, `clawback_pct(pct)` / `clawback_slab`, `charges_share_pct()`,
   `free_look_days()`.
 - **Helper views and macros** (installed per run, `bcfee.checks.sql`): `v_portfolio`
-  (`month`, `is_standard`), `v_months(month, prev_month)`, `v_customer` / `v_customer_m`,
+  (`month`, `is_live`, `is_standard`), `v_months(month, prev_month)`, `v_customer` / `v_customer_m`,
   `v_loan`, `v_disb` (register joined to the portfolio, `tranche`), `v_coll` (`month`,
   `is_reversed`), `v_events`, `v_complaints` (`quarter`), `v_std_aum` (average Standard AUM
   by product and month), `v_tranche` (per month and tranche = `product_type`, `branch_code`,

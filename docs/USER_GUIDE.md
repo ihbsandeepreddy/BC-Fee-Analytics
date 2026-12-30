@@ -2,7 +2,7 @@
 
 BC Fee Analytics audits the fees a bank pays its business correspondent (BC). You load the
 11 reports of the data request, the fee ledger and the Bank's control totals; it recomputes
-the BC fee under the fee grid (F1 to F9), runs the Basic Analytics program (44 tests) and
+the BC fee under the fee grid (F1 to F9), runs the Basic Analytics program (56 tests) and
 the Fraud Risk Analytics program (34 tests), you review and dispose of the exceptions, and it writes the
 Excel working papers and a PDF summary.
 
@@ -45,7 +45,7 @@ The left menu lists the steps in order; **Overview** shows which are done.
 
 1. **Start.** Create an engagement: one per client per year. To try the app first, press
    **Create demo engagement**: it builds a synthetic BC book with 99 planted cases, loads
-   it and runs all 78 tests (a few minutes).
+   it and runs all 90 tests (a few minutes).
 2. **PII key.** Type the engagement's secret before loading reports with names, PAN, phone
    or account numbers. These values are replaced by keyed tokens; the key is never saved.
    Use the same key for every load of the engagement and keep it somewhere safe.

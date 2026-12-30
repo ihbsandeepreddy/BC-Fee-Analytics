@@ -1,0 +1,43 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-08
+source_sheet: A4A
+source_row: 44.3
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'RBI classifies by borrower: when one loan is NPA, all loans of that borrower are. The others
+  stay in the Standard AUM and earn a fee.'
+title: Borrower with one NPA loan and one Standard loan
+procedure: '1. For each CUSTOMER_ID and month find a live loan above 90 DPD.
+
+
+  2. List the customer''s other live loans at DPD 0 to 90 with principal outstanding.
+
+
+  3. Value the base fee on them.
+
+
+  Flag if: a Standard loan of a customer who has another loan above 90 DPD.'
+flag_if: a Standard loan of a customer who has another loan above 90 DPD.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - customer_id
+  - closing_pos
+  - dpd
+  - asset_class
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_08.sql
+  status: implemented

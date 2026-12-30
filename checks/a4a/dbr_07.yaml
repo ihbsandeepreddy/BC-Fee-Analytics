@@ -1,0 +1,46 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-07
+source_sheet: A4A
+source_row: 56.1
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Several live loans to one person, or a new loan while an old one is NPA, points to evergreening,
+  split loans or borrowing for others.
+title: Many loans to one borrower
+procedure: '1. Count the live loans of each CUSTOMER_ID with principal outstanding.
+
+
+  2. List customers with two loans of the same amount on the same day.
+
+
+  3. List loans disbursed after another loan of the same customer was tagged NPA.
+
+
+  Flag if: 5 or more live loans; same customer, day and amount; a loan disbursed after the customer
+  was already NPA.'
+flag_if: 5 or more live loans; same customer, day and amount; a loan disbursed after the customer
+  was already NPA.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+  - closing_pos
+  - npa_tagging_date
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Existence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_07.sql
+  status: implemented

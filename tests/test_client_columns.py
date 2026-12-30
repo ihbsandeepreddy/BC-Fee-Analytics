@@ -14,6 +14,7 @@ from bcfee.intake.detect import detect_report
 from bcfee.intake.mapping import map_headers
 from bcfee.intake.pipeline import ingest_file
 from bcfee.reporting.portfolio import connect
+from bcfee.schemas import CheckStatus
 from bcfee.storage import Manifest, open_catalog, refresh_catalog
 from bcfee.workflow import confirm_mappings
 from tests.test_api import _wait
@@ -175,8 +176,10 @@ def test_categories_are_mapped_in_a_window(tmp_path):
     e = svc.eng("eng")
     ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
     got = {c["key"]: c for c in svc.categories("eng")}
-    assert list(got) == ["portfolio.product_type", "portfolio.asset_class"]
-    prod, npa = got.values()
+    assert list(got) == [
+        "portfolio.product_type", "portfolio.asset_class", "portfolio.book_status",
+    ]  # fmt: skip
+    prod, npa, _ = got.values()
     assert prod["heading"] == "BussinessVertical" and prod["todo"] == 2
     assert {v["value"]: v["rows"] for v in prod["values"]} == {"RLMS": 3, "SMPT": 1}
     assert {v["value"]: (v["standard"], v["likely"]) for v in npa["values"]} == {
@@ -189,7 +192,7 @@ def test_categories_are_mapped_in_a_window(tmp_path):
         "portfolio.product_type": {"RLMS": "MFI", "SMPT": "BSS"},
         "portfolio.asset_class": {"STANDARD": "STANDARD", "SUB": "NPA", "": ""},
     }
-    assert [c["todo"] for c in svc.save_categories("eng", {"maps": maps})] == [0, 0]
+    assert [c["todo"] for c in svc.save_categories("eng", {"maps": maps})] == [1, 0, 0]
     con = connect(e)
     fees = con.execute("SELECT product_type, base_pct FROM v_fee_tranche ORDER BY 1").fetchall()
     con.close()
@@ -453,3 +456,78 @@ def test_screens_that_need_the_fee_tables_together_make_them_once(tmp_path, monk
     with ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda _: sqlkit.prepare(e), range(4)))
     assert made == list(sqlkit.KEPT) and all(g == got[0] for g in got)
+
+
+def test_saving_the_settings_screen_keeps_the_categories(tmp_path):
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path / "A1.txt", {}), date(2026, 11, 30), report="portfolio")
+
+    # Not mapped: the loan has no product and no fee, and is never taken as Other (F7).
+    def fee():
+        with connect(e) as con:
+            return con.execute(
+                "SELECT product_type, round(base_fee, 2) > 0 FROM v_fee_tranche"
+            ).fetchall(), con.execute("SELECT fee_code FROM v_fee_recomputed").fetchall()
+
+    assert fee() == ([("NOT MAPPED", False)], [])
+    run_checks(e, ["DCI-02"])
+    assert svc.overview("eng")["runs"][0]["categories_changed"] is False
+    maps = {"portfolio.product_type": {"RLMS": "MFI"}}
+    svc.save_categories("eng", {"maps": maps})
+    assert svc.overview("eng")["runs"][0]["categories_changed"] is True
+
+    d = svc.settings("eng")
+    svc.save_settings("eng", {"settings": d["defaults"]})  # Restore defaults, then Save
+    svc.save_settings("eng", {"settings": {**d["settings"], "categories": {}}})  # an old copy
+    assert settings.load_settings(e)["categories"] == maps
+    assert fee() == ([("MFI", True)], [("F1",)])
+
+
+def test_portfolio_tests_read_only_what_the_file_holds(tmp_path):
+    """The new Portfolio tests on the client's headings, with the live book from Type_New."""
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    src = _file(
+        tmp_path / "A1.txt",
+        {"Principal Paid": "49.50", "Gross_Loans_and_Advances": "955.50"},
+        {"AgreementNo": "L2", "SANCTIONED_DATE": "2026-05-09 00:00:00"},
+        {"AgreementNo": "L3", "MATURITY_DATE": "2029-05-04 00:00:00"},
+        {"AgreementNo": "L4", "Principal Paid": "700", "AccountingIRR": ""},
+        {"AgreementNo": "L5", "Type_New": "Writeoff_Sep25", "SANCTIONED_DATE": "2026-05-09"},
+        {"AgreementNo": "L6", "Type_New": "ARC_Dec21", "DPD": "400"},
+        {"AgreementNo": "L7", "Type_New": "LoanWoJun21"},
+    )
+    ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    book = next(c for c in svc.categories("eng") if c["key"] == "portfolio.book_status")
+    likely = {v["value"]: v["likely"] for v in book["values"]}
+    assert likely == {
+        "CATEGORY ONE": None, "WRITEOFF_SEP25": "WRITTEN_OFF", "ARC_DEC21": "SOLD",
+        "LOANWOJUN21": "WRITTEN_OFF",
+    }  # fmt: skip
+    refs = ["DTL-03", "DTL-04", "ATC-12", "ATC-13", "INT-03", "NPA-07"]
+    before = run_checks(e, refs).results
+    assert before["ATC-13"].status is CheckStatus.NOT_RUN  # the live book is not known yet
+    assert before["NPA-07"].status is CheckStatus.NOT_RUN  # tagging date: a column with no value
+    assert "empty" in before["NPA-07"].message
+    maps = {
+        "portfolio.book_status": {**likely, "CATEGORY ONE": "LIVE"},
+        "portfolio.product_type": {"RLMS": "MFI"},
+    }
+    svc.save_categories("eng", {"maps": maps})
+    got = run_checks(e, refs)
+    assert got.flagged("DTL-03") == {"L2", "L5"} and got.flagged("DTL-04") == {"L3"}
+    assert "L4" in got.flagged("ATC-12") and "L1" not in got.flagged("ATC-12")
+    assert got.flagged("INT-03") == {"L4"}
+    assert got.flagged("ATC-13") == {"2026-11-30|WRITTEN_OFF|MFI"}
+    with connect(e) as con:
+        live, std = con.execute(
+            "SELECT count(*) FILTER (WHERE is_live), count(*) FILTER (WHERE is_standard) "
+            "FROM v_portfolio"
+        ).fetchall()[0]
+        assert (live, std) == (4, 4)
+        assert con.execute("SELECT closing_std, gnpa_pos, wo_pos FROM v_tranche").fetchall() == [
+            (4 * 950.5, 0, 2 * 950.5)
+        ]

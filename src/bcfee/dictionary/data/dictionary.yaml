@@ -637,6 +637,24 @@ reports:
     procedure_refs: []
     description: Product category (Type_New in the Bank's file).
     origin: client
+  - name: book_status
+    data_type: Code
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: 'Text: LIVE / WRITTEN_OFF / SOLD / CLOSED'
+    allowed_values:
+    - LIVE
+    - WRITTEN_OFF
+    - SOLD
+    - CLOSED
+    aliases:
+    - BOOK_STATUS
+    - Book Status Flag
+    procedure_refs: []
+    description: Whether the loan is on the live book, written off, sold (to an ARC) or closed
+    origin: client
   - name: loan_status
     data_type: Text
     physical_type: VARCHAR

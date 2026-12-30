@@ -1,0 +1,39 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DTL-06
+source_sheet: A4A
+source_row: 18.4
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- All fees
+risk: Loans dated on a day the branch was shut may not have been given that day.
+title: Loans disbursed on Sundays and holidays
+procedure: '1. Take the loans disbursed in the financial year.
+
+
+  2. Mark DISBURSEMENT_DATE on a Sunday or a bank holiday of the settings.
+
+
+  3. Work out the share by branch.
+
+
+  Flag if: a branch with more than 5% of its loans (and at least 5 loans) disbursed on such days.'
+flag_if: a branch with more than 5% of its loans (and at least 5 loans) disbursed on such days.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Cut-off
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_06.sql
+  status: implemented

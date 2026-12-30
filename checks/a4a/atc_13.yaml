@@ -1,0 +1,44 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: ATC-13
+source_sheet: A4A
+source_row: 30.2
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Loans no longer on the live book are counted in the Standard AUM and earn a fee.
+title: Written-off, sold and closed loans in the file
+procedure: '1. Use the book status mapped from the product category (Type_New): live, written
+  off, sold or closed.
+
+
+  2. Total the loans that are not live, with their DPD.
+
+
+  3. Value the base fee on those at DPD 0 to 90, which a DPD-only computation would have billed.
+
+
+  Flag if: loans not on the live book show DPD 0 to 90 with principal outstanding.'
+flag_if: loans not on the live book show DPD 0 to 90 with principal outstanding.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - product_type
+  - closing_pos
+  - dpd
+  - write_off_flag
+  - book_status
+data_source_raw: Portfolio file
+assertions:
+- Existence
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_13.sql
+  status: implemented

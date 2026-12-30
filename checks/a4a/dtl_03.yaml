@@ -1,0 +1,47 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DTL-03
+source_sheet: A4A
+source_row: 18.1
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- All fees
+risk: A loan disbursed before it was sanctioned, or due before it was given, points to back-dated
+  or made-up records.
+title: Loan dates in the wrong order
+procedure: '1. Compare SANCTIONED_DATE, DISBURSEMENT_DATE, MATURITY_DATE and REPORT_MONTH of each
+  loan.
+
+
+  2. Compare NPA_TAGGING_DATE with DISBURSEMENT_DATE and NPA_FLAG_REMOVAL_DATE.
+
+
+  3. List loans disbursed long after sanction (30 days unless changed in the settings).
+
+
+  Flag if: sanction after disbursement; maturity on or before sanction or disbursement; a date
+  after the REPORT_MONTH; NPA tagged before disbursement or removed before it was tagged; a stale
+  sanction.'
+flag_if: sanction after disbursement; maturity on or before sanction or disbursement; a date after
+  the REPORT_MONTH; NPA tagged before disbursement or removed before it was tagged; a stale sanction.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - sanctioned_date
+  - disbursement_date
+  - maturity_date
+  - npa_tagging_date
+  - npa_flag_removal_date
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_03.sql
+  status: implemented

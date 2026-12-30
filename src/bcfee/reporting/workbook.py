@@ -1976,6 +1976,17 @@ def _fee_schedule(wb, title, ctx: Ctx, con, fees, fee_ok, start, end) -> None:
         "month's average AUM) earns no fee in this period."
     )
     s.note(DUPLICATES_NOTE)
+    if _has(con, "v_std_aum"):
+        n, pos = con.execute(
+            "SELECT sum(loans), sum(closing_total) FROM v_std_aum "
+            "WHERE base_rate_pct(product_type) IS NULL AND month BETWEEN ? AND ?", [start, end]
+        ).fetchall()[0]  # fmt: skip
+        if n:
+            s.note(
+                f"{n:,} Portfolio rows (closing POS Rs {pos:,.2f}) are not in the fee: their "
+                "business vertical is not mapped to MFI, BMS, BSS or OTHER. Map it in "
+                "Column mapping > Map categories, then run the tests and export again."
+            )
     head = ["Month", "Fee", "Stream", "Recomputed", "Booked", "Difference (booked - recomputed)",
             "Recomputed, each loan once", "Fee on extra rows", "Loans repeated", "Extra rows",
             "Closing POS of extra rows", "Duplicate description"]  # fmt: skip

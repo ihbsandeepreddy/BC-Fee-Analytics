@@ -90,7 +90,7 @@ def _portfolio(e: Engagement) -> list[tuple]:
                                * 100.0 / nullif(sum(closing_pos), 0) AS DOUBLE)
                    FROM v_portfolio
                    WHERE month = (SELECT max(month) FROM v_portfolio)
-                     AND coalesce(closing_pos, 0) > 0 AND NOT coalesce(write_off_flag, FALSE)
+                     AND coalesce(closing_pos, 0) > 0 AND is_live
                    GROUP BY ALL ORDER BY pos DESC"""
             ).fetchall()
         finally:

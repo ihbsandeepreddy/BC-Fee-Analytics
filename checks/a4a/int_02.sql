@@ -4,11 +4,11 @@
 -- population: SELECT count(DISTINCT branch_code) FROM v_portfolio
 -- param sd_limit = 2
 WITH pos AS (
-  SELECT branch_code, coalesce(product_type, 'OTHER') AS product_type, month, sum(closing_pos) AS pos
+  SELECT branch_code, coalesce(product_type, 'NOT MAPPED') AS product_type, month, sum(closing_pos) AS pos
   FROM v_portfolio WHERE month BETWEEN {{fy_start}} AND last_day({{fy_end}}) GROUP BY ALL),
 prod AS (SELECT lan, any_value(product_type) AS product_type FROM v_portfolio GROUP BY lan),
 intr AS (
-  SELECT c.branch_code, coalesce(p.product_type, 'OTHER') AS product_type, c.month,
+  SELECT c.branch_code, coalesce(p.product_type, 'NOT MAPPED') AS product_type, c.month,
          sum(c.interest_collected) AS intr
   FROM v_coll c LEFT JOIN prod p USING (lan)
   WHERE NOT c.is_reversed AND c.month BETWEEN {{fy_start}} AND last_day({{fy_end}}) GROUP BY ALL),

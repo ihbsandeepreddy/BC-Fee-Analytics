@@ -1,0 +1,51 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: ATC-12
+source_sheet: A4A
+source_row: 30.1
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A principal balance higher than the loan supports raises the AUM on which the fee is charged.
+title: Loan amounts agree with each other
+procedure: '1. Compare DISBURSEMENT_AMOUNT with SANCTION_AMOUNT and CLOSING_POS with DISBURSEMENT_AMOUNT.
+
+
+  2. Compute the balance as DISBURSEMENT_AMOUNT less PRINCIPAL_PAID and compare it with CLOSING_POS.
+
+
+  3. Agree CLOSING_POS to FUTURE_POS + DRS_POS, gross loans to CLOSING_POS + DRS_INT, and EAD
+  to be no less than gross loans.
+
+
+  4. Check that principal and interest paid are not negative.
+
+
+  Flag if: any of these does not hold by more than Rs 1 (Rs 100 for the computed balance).'
+flag_if: any of these does not hold by more than Rs 1 (Rs 100 for the computed balance).
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - sanction_amount
+  - disbursement_amount
+  - closing_pos
+  - principal_paid
+  - interest_paid
+  - future_pos
+  - drs_pos
+  - drs_int
+  - gross_loans_and_advances
+  - ead
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Valuation
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_12.sql
+  status: implemented

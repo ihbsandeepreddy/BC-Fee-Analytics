@@ -86,6 +86,7 @@ client_columns:
     - {name: PRODUCT_ID, format: "Text", description: "Product code in the Bank's system.", aliases: ["Product Identifier", "Prod ID"]}
     - {name: PRODUCT_NAME, format: "Text", description: "Product name in the Bank's system.", aliases: ["Prod Name", "Product Description"]}
     - {name: PRODUCT_CATEGORY_NEW, format: "Text", description: "Product category (Type_New in the Bank's file).", aliases: ["Type New", "New Type"]}
+    - {name: BOOK_STATUS, format: "Text: LIVE / WRITTEN_OFF / SOLD / CLOSED", description: "Whether the loan is on the live book, written off, sold (to an ARC) or closed", aliases: ["Book Status Flag"]}
     - {name: LOAN_STATUS, format: "Text", description: "Loan status as reported, such as Normal or Arrear.", aliases: ["Loan Account Status", "Account Status"]}
     - {name: CUSTOMER_NAME, format: "Text", description: "Name of the borrower (kept as a token).", aliases: ["Name of Customer", "Borrower Name", "Member Name", "Client Name"]}
     - {name: FUTURE_POS, format: "Number, 2 decimals (₹)", description: "Principal not yet due (FuturePOS), as reported.", aliases: ["Future Principal Outstanding", "Future Principal"]}

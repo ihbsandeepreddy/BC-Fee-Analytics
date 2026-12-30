@@ -1,0 +1,47 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DTL-05
+source_sheet: A4A
+source_row: 18.3
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan past its maturity date with principal still due must be overdue. A low DPD keeps
+  it in the fee base.
+title: Matured loans and months left
+procedure: '1. Compute the days from MATURITY_DATE to the REPORT_MONTH on live loans with CLOSING_POS
+  above zero. DPD must be at least that many days.
+
+
+  2. Compare BALANCE_TENURE with ORIGINAL_TENURE and MOB with the months since disbursement; report
+  the loans that do not agree as one line per problem.
+
+
+  Flag if: DPD is lower than the days since maturity by more than 31 days; balance tenure above
+  the original tenure or zero with principal due; months on book wrong.'
+flag_if: DPD is lower than the days since maturity by more than 31 days; balance tenure above
+  the original tenure or zero with principal due; months on book wrong.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  - dpd
+  - maturity_date
+  - balance_tenure
+  - original_tenure
+  - mob
+  - disbursement_date
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_05.sql
+  status: implemented

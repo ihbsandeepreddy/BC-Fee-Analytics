@@ -152,7 +152,7 @@ def simulate(cfg: Config) -> Book:
         c = custs[i % n_cust] if i < n_cust else rng.choice(custs)
         prod = rng.choices([p for p, _ in PRODUCTS], [w for _, w in PRODUCTS])[0]
         start = date(2025, 4, 1) if prod != "OTHER" else date(2026, 1, 1)
-        dd = start + timedelta(days=rng.randrange((date(2027, 3, 20) - start).days))
+        dd = weekday(start + timedelta(days=rng.randrange((date(2027, 3, 20) - start).days)))
         amt = d2(rng.randrange(30, 101) * 1000)
         r = rng.random()
         behaviour = "good" if r < 0.86 else "late" if r < 0.95 else "default"
@@ -597,6 +597,53 @@ def control_totals(book: Book) -> list[dict]:
     return out
 
 
+def client_columns(book: Book) -> None:
+    """The additional columns of the client's Portfolio file (terms, parts of the balance, DPD
+    bucket, NPA tag), consistent with the rest of the row; a plant's own value is kept."""
+    top: dict[str, int] = {}
+    for r in sorted(book.rows["portfolio"], key=lambda r: (r["lan"], r["report_month"])):
+        dd, m, dpd = r["disbursement_date"], r["report_month"], r["dpd"]
+        amt, pos = r["disbursement_amount"], r["closing_pos"]
+        rate = RATE.get(r["product_type"], 18)
+        top[r["lan"]] = max(top.get(r["lan"], 0), dpd)
+        mob = (m.year - dd.year) * 12 + m.month - dd.month
+        overdue = min(pos, d2(amt / 24) * (dpd // 30 + 1)) if dpd else d2(0)
+        interest = d2(overdue * rate / 1200)
+        written_off = r["write_off_flag"]
+        bucket = "Current1" if not dpd else next(
+            (f"[{lo} To {lo + 29}]" for lo in (1, 31, 61) if dpd < lo + 30), "[>90]"
+        )  # fmt: skip
+        npa = None if written_off else "STANDARD" if dpd <= 90 else "SUB" if dpd <= 455 else "DB1"
+        for k, v in {
+            "sanctioned_date": dd - timedelta(days=1),
+            "sanction_amount": amt,
+            "maturity_date": add_months(dd, 24),
+            "emi_frequency": "M",
+            "original_tenure": 24,
+            "balance_tenure": max(0, 24 - mob),
+            "mob": mob,
+            "product_id": f"P-{r['product_type']}",
+            "product_name": f"{r['product_type']} LOAN",
+            "accounting_irr": rate,
+            "principal_paid": amt - pos,
+            "interest_paid": d2(amt * rate / 100 * (m - dd).days / 365 / 2),
+            "future_pos": pos - overdue,
+            "drs_pos": overdue,
+            "drs_int": interest,
+            "gross_loans_and_advances": pos + interest,
+            "ead": pos + interest,
+            "loan_status": "Arrear" if dpd else "Normal",
+            "dpd_bucketing": bucket,
+            "stage": bucket,
+            "max_dpd": top[r["lan"]],
+            "npa_category": npa,
+            "npa_tagging_date": m - timedelta(days=dpd - 91) if dpd > 90 else None,
+            "product_category_new": "Written off Loans" if written_off else "Advances",
+            "book_status": "WRITTEN_OFF" if written_off else "LIVE",
+        }.items():
+            r.setdefault(k, v)
+
+
 def generate(cfg: Config, out: str | Path) -> Path:
     """Write ``client_files/`` and ``truth/`` under ``out``. Returns ``out``. A planted book
     needs at least :data:`MIN_PLANTED_LOANS` loans (the plants pick distinct loans)."""
@@ -611,6 +658,7 @@ def generate(cfg: Config, out: str | Path) -> Path:
     book = simulate(cfg)
     if cfg.plant:
         plant(rng, book)
+    client_columns(book)
     book.rows["control_totals"] = control_totals(book)
     if cfg.plant:
         from bcfee.synthetic_plants import plant_control_totals

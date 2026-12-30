@@ -41,6 +41,7 @@ from bcfee.dictionary import Dictionary, load_dictionary
 from bcfee.schemas import CHECK_RUNS_SCHEMA, EXCEPTIONS_SCHEMA, CheckStatus, Severity
 from bcfee.storage import Engagement, open_catalog
 from bcfee.storage.parquet import COMPRESSION, COMPRESSION_LEVEL, LayerWriteError
+from bcfee.types import quote_ident
 
 _KNOWN = {
     "entity_id",
@@ -187,6 +188,19 @@ def lacking_columns(
             keys = set(rep.key_columns) - PERIOD_KEYS - got.get(rep.slug, set())
             out += [f"{rep.slug}.{c}" for c in cols or [] if c in keys]
     return list(dict.fromkeys(out))
+
+
+def empty_columns(con: duckdb.DuckDBPyConnection, impl: Implementation) -> list[str]:
+    """The ``-- needs:`` columns with no value on any row: received, but nothing to test."""
+    out = []
+    for n in impl.needs:
+        report, _, column = n.partition(".")
+        got = con.execute(
+            f"SELECT 1 FROM silver_{report} WHERE {quote_ident(column)} IS NOT NULL LIMIT 1"
+        ).fetchall()
+        if not got:
+            out.append(n)
+    return out
 
 
 def required_reports(spec: CheckSpec, impl: Implementation | None, d: Dictionary) -> list[str]:
@@ -413,7 +427,8 @@ def _json_default(v: Any) -> Any:
 
 
 def _run_manifest(e: Engagement, run_id: str, ctx: RunContext, sheets, refs) -> dict:
-    """``run.json``: what the run covered and which client files it read."""
+    """``run.json``: what the run covered, which client files it read and the categories."""
+    from bcfee.categories import saved
     from bcfee.storage import Manifest
 
     loads = [
@@ -442,6 +457,7 @@ def _run_manifest(e: Engagement, run_id: str, ctx: RunContext, sheets, refs) -> 
         "sheets": list(sheets),
         "refs": list(refs) if refs else None,
         "code_version": __version__,
+        "categories": saved(e),
         "loads": loads,
     }
 
@@ -573,6 +589,7 @@ def run_checks(
                 )
                 continue
             short = lacking_columns(spec, impl, need, d, got_cols)
+            short = short or empty_columns(con, impl)
             if short:
                 results[ref] = CheckResult(
                     ref,
@@ -582,7 +599,7 @@ def run_checks(
                     {},
                     now,
                     0.0,
-                    "column not in the files: " + ", ".join(short),
+                    "column not in the files, or empty: " + ", ".join(short),
                 )
                 continue
             src = need[0] if need else None

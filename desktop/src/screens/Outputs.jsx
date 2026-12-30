@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Header, Card, Btn, Badge, Msg, NeedEngagement } from "../ui.jsx";
+import { Header, Card, Btn, Badge, Msg, NeedEngagement, CategoryGap } from "../ui.jsx";
 import { api, ist } from "../api.js";
 
 export default function Outputs({ go, engagement, runId, overview, refresh }) {
@@ -63,6 +63,7 @@ export default function Outputs({ go, engagement, runId, overview, refresh }) {
     <>
       <Header eyebrow="Step 11" title="Outputs" sub="Export the analytics workbook (Excel with CSV lists) and the PDF summary for the run." />
       <Msg tone={msg[0]}>{msg[1]}</Msg>
+      <CategoryGap engagement={engagement} go={go} version={overview} stale={run?.categories_changed} />
       <div className="split">
         <Card className="grow1">
           <h2>Export</h2>

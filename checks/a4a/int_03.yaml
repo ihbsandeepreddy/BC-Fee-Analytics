@@ -1,0 +1,42 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: INT-03
+source_sheet: A4A
+source_row: 38.1
+group: 6. Interest Income
+group_code: INT
+fee_tests:
+- All fees
+risk: A wrong rate, or more interest than the loan can earn, points to overcharging or wrong terms.
+title: Interest rate and interest paid by loan
+procedure: '1. Compare ACCOUNTING_IRR with the median of the same PRODUCT_ID.
+
+
+  2. Compute the most interest the loan can have earned: DISBURSEMENT_AMOUNT x ACCOUNTING_IRR
+  x days since disbursement / 365. Compare INTEREST_PAID with it.
+
+
+  Flag if: IRR blank, zero or more than 3 points from the product''s median; interest paid above
+  the most the loan can have earned by more than 5% and Rs 100.'
+flag_if: IRR blank, zero or more than 3 points from the product's median; interest paid above
+  the most the loan can have earned by more than 5% and Rs 100.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - product_id
+  - accounting_irr
+  - interest_paid
+  - disbursement_amount
+  - disbursement_date
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/int_03.sql
+  status: implemented

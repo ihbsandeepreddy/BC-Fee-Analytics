@@ -35,7 +35,7 @@ engagement folder, see :mod:`bcfee.settings`): ``threshold`` (rupees), ``fy_star
 **Helper views** created for every run (see :func:`install`). Months are month-end dates.
 
 * ``v_portfolio``  Portfolio file with ``month`` (REPORT_MONTH, else the load's period end)
-  and ``is_standard`` (DPD 0 to 90 and not written off)
+  and ``is_live`` (not written off, sold or closed) and ``is_standard`` (live, DPD 0 to 90)
 * ``v_months`` / ``v_tapes``  every portfolio month with the previous one
 * ``v_customer``   Customer Master, latest row per customer; ``v_customer_m`` all months
 * ``v_disb``       one row per disbursed LAN: register first, portfolio as fallback, with
@@ -117,9 +117,15 @@ CREATE OR REPLACE TEMP MACRO month_end(d) AS last_day(d);
 CREATE OR REPLACE TEMP MACRO q_start(d) AS date_trunc('quarter', d)::DATE;
 CREATE OR REPLACE TEMP MACRO yn(f) AS coalesce(f, FALSE);
 CREATE OR REPLACE TEMP VIEW v_portfolio AS
-  SELECT *, last_day(coalesce(report_month, _tape_date)) AS month,
-         (coalesce(dpd, 0) BETWEEN 0 AND 90 AND NOT coalesce(write_off_flag, FALSE)) AS is_standard
-  FROM silver_portfolio;
+  SELECT *, is_live AND coalesce(dpd, 0) BETWEEN 0 AND 90 AS is_standard
+  FROM (
+    SELECT * REPLACE (
+             coalesce(write_off_flag, CASE WHEN book_status = 'WRITTEN_OFF' THEN TRUE END)
+               AS write_off_flag),
+           last_day(coalesce(report_month, _tape_date)) AS month,
+           -- on the Bank's live book: not written off, sold or closed
+           coalesce(book_status, 'LIVE') = 'LIVE' AND NOT coalesce(write_off_flag, FALSE) AS is_live
+    FROM silver_portfolio);
 CREATE OR REPLACE TEMP VIEW v_extra AS
   WITH k AS (
     SELECT lan, month FROM v_portfolio WHERE lan IS NOT NULL GROUP BY ALL HAVING count(*) > 1),
@@ -183,7 +189,7 @@ CREATE OR REPLACE TEMP VIEW v_complaints AS
   SELECT *, date_trunc('quarter', complaint_date)::DATE AS quarter FROM silver_complaints;
 CREATE OR REPLACE TEMP VIEW v_std_aum AS
   WITH c AS (
-    SELECT p.month, coalesce(p.product_type, 'OTHER') AS product_type,
+    SELECT p.month, coalesce(p.product_type, 'NOT MAPPED') AS product_type,
            sum(CASE WHEN p.is_standard THEN p.closing_pos ELSE 0 END) AS closing_std,
            sum(CASE WHEN p.is_standard AND x.lan IS NULL THEN p.closing_pos ELSE 0 END)
              AS closing_std_once,
@@ -203,14 +209,14 @@ CREATE OR REPLACE TEMP VIEW v_std_aum AS
   LEFT JOIN c p ON p.month = m.prev_month AND p.product_type = c.product_type;
 CREATE OR REPLACE TEMP VIEW v_tranche AS
   WITH t AS (
-    SELECT p.month, coalesce(p.product_type, d.product_type, 'OTHER') AS product_type,
+    SELECT p.month, coalesce(p.product_type, d.product_type, 'NOT MAPPED') AS product_type,
            coalesce(d.branch_code, p.branch_code, '(blank)') AS branch_code, d.tranche,
-           sum(CASE WHEN p.dpd > 90 AND NOT coalesce(p.write_off_flag, FALSE)
+           sum(CASE WHEN p.dpd > 90 AND p.is_live
                     THEN p.closing_pos ELSE 0 END) AS gnpa_pos,
            sum(CASE WHEN coalesce(p.write_off_flag, FALSE) THEN p.closing_pos ELSE 0 END)
              AS wo_pos,
            sum(CASE WHEN p.is_standard THEN p.closing_pos ELSE 0 END) AS closing_std,
-           sum(CASE WHEN p.dpd > 90 AND NOT coalesce(p.write_off_flag, FALSE) AND x.lan IS NULL
+           sum(CASE WHEN p.dpd > 90 AND p.is_live AND x.lan IS NULL
                     THEN p.closing_pos ELSE 0 END) AS gnpa_once,
            sum(CASE WHEN coalesce(p.write_off_flag, FALSE) AND x.lan IS NULL
                     THEN p.closing_pos ELSE 0 END) AS wo_once,
@@ -222,7 +228,7 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
     LEFT JOIN v_extra x ON x._load_id = p._load_id AND x._row_no = p._row_no
     WHERE d.tranche IS NOT NULL GROUP BY ALL),
   amt AS (
-    SELECT coalesce(product_type, 'OTHER') AS product_type,
+    SELECT coalesce(product_type, 'NOT MAPPED') AS product_type,
            coalesce(branch_code, '(blank)') AS branch_code, tranche,
            sum(disbursement_amount) AS disbursed, count(*) AS loans
     FROM v_disb WHERE tranche IS NOT NULL GROUP BY ALL)
@@ -232,7 +238,7 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
          round(100.0 * (t.gnpa_pos + t.wo_pos) / nullif(amt.disbursed, 0), 4) AS dpd90_pct,
          perf_slab(100.0 * (t.gnpa_pos + t.wo_pos) / nullif(amt.disbursed, 0)) AS slab,
          perf_fee_pct(100.0 * (t.gnpa_pos + t.wo_pos) / nullif(amt.disbursed, 0)) AS perf_pct,
-         base_rate_pct(t.product_type) AS base_pct,
+         coalesce(base_rate_pct(t.product_type), 0) AS base_pct,
          CASE WHEN m.prev_month IS NULL THEN t.closing_std ELSE coalesce(p.closing_std, 0) END
            AS opening_std, t.closing_std,
          (CASE WHEN m.prev_month IS NULL THEN t.closing_std ELSE coalesce(p.closing_std, 0) END
@@ -280,11 +286,11 @@ CREATE OR REPLACE TEMP VIEW v_fee_recomputed AS
   WITH base AS (
     SELECT month AS fee_month,
            CASE WHEN product_type IN ('MFI', 'BMS') THEN 'F1' WHEN product_type = 'BSS' THEN 'F3'
-                ELSE 'F7' END AS fee_code,
+                WHEN product_type = 'OTHER' THEN 'F7' END AS fee_code,
            sum(avg_std * base_rate_pct(product_type) / 100 * days / 365) AS fee,
            sum(avg_std_once * base_rate_pct(product_type) / 100 * days / 365) AS fee_once,
            sum(dup_loans) AS dup_loans, sum(dup_rows) AS dup_rows, sum(dup_pos) AS dup_pos
-    FROM v_std_aum GROUP BY ALL),
+    FROM v_std_aum WHERE base_rate_pct(product_type) IS NOT NULL GROUP BY ALL),
   perf AS (
     SELECT month AS fee_month,
            CASE WHEN product_type IN ('MFI', 'BMS') THEN 'F1' ELSE 'F3' END AS fee_code,

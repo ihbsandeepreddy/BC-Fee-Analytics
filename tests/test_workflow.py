@@ -72,7 +72,7 @@ def test_demo_builds_and_runs(tmp_path):
     with pytest.raises(ValueError, match="at least 1,000 loans"):
         workflow.run_demo(tmp_path, "tiny", loans=500)
     e, s = workflow.run_demo(tmp_path, "demo", loans=1000, seed=12)
-    assert len(s.results) == 78
+    assert len(s.results) == 90
     assert (e.root / "settings.yaml").exists()
     assert (tmp_path / "demo-synthetic-book" / "truth" / "anomalies.csv").exists()
 

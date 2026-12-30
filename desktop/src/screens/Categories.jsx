@@ -3,7 +3,8 @@ import { Btn, Badge, Msg } from "../ui.jsx";
 import { api, count } from "../api.js";
 
 const NAMES = { MFI: "MFI (F1)", BMS: "BMS (F1)", BSS: "BSS (F3)" };
-const label = (c, o) => (c.column === "product_type" ? NAMES[o] || "Other loan products (F7)" : o);
+const BOOK = { LIVE: "On the live book", WRITTEN_OFF: "Written off", SOLD: "Sold (ARC)", CLOSED: "Closed" };
+const label = (c, o) => (c.column === "product_type" ? NAMES[o] || "Other loan products (F7)" : c.column === "book_status" ? BOOK[o] || o : o);
 
 // Every category received in the files, with the standard category it stands for.
 export default function Categories({ engagement, data, onClose, onSaved }) {
@@ -31,7 +32,7 @@ export default function Categories({ engagement, data, onClose, onSaved }) {
         {data.map((c) => (
           <section key={c.key} className="stack">
             <div><h3 style={{ margin: 0 }}>{c.heading} → {c.column}</h3>
-              <p className="muted small" style={{ margin: "2px 0 0" }}>{c.report_name}{c.about ? `: ${c.about}` : ""}.{c.derived ? ` Your file has no ${c.column} column, so it is read from ${c.heading}.` : ""}{c.column === "product_type" ? " It sets the fee rate; a category left open is charged as other loan products (F7)." : ""}</p></div>
+              <p className="muted small" style={{ margin: "2px 0 0" }}>{c.report_name}{c.about ? `: ${c.about}` : ""}.{c.derived ? ` Your file has no ${c.column} column, so it is read from ${c.heading}.` : ""}{c.column === "product_type" ? " It sets the fee rate; loans of a category left open are left out of the fee." : ""}{c.column === "book_status" ? " Written-off, sold and closed loans are kept out of the Standard AUM." : ""}</p></div>
             {c.values.map((v) => (
               <div className="row" key={v.value}>
                 <span className="grow left"><b>{v.value || "(blank)"}</b><br /><span className="muted small">{count(v.rows)} rows · {v.share}%</span></span>

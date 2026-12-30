@@ -359,6 +359,7 @@ class Service:
 
     def overview(self, name: str, key: str | None = None) -> dict[str, Any]:
         """Everything the pipeline home needs: loads, runs, step status, folders."""
+        from bcfee.categories import changed
         from bcfee.reporting import list_runs
         from bcfee.reporting.summary import has_working_papers
 
@@ -402,7 +403,9 @@ class Service:
             "reports_received": len({r.report for r in silver}),
             "needs_mapping": sorted(set(needs_mapping)),
             "headers_to_review": to_review,
-            "runs": jsonable(runs),
+            "runs": [
+                jsonable({**r, "categories_changed": changed(e, r.get("categories"))}) for r in runs
+            ],
             "latest_run": latest,
             "open_exceptions": open_,
             "exports": len(exports),
@@ -771,7 +774,7 @@ class Service:
                 raise ApiError(400, str(exc)) from exc
             refresh_catalog(e)
             self._run_cache.clear()
-        signoff.log(e, "categories_saved")
+        signoff.log(e, "categories_saved", categories=cfg.load_settings(e)["categories"])
         threading.Thread(target=self._prepare, args=(e,), name="bcfee-prepare", daemon=True).start()
         return self.categories(name)
 
@@ -1153,7 +1156,11 @@ class Service:
 
         e = self.eng(name)
         try:
-            cfg.save_settings(e, body.get("settings") or {})
+            # Categories are saved in their own window only: this screen shows no categories, so
+            # what it sends (its copy may be old, or the defaults) must not replace them.
+            with self._locked():
+                kept = {"categories": cfg.load_settings(e)["categories"]}
+                cfg.save_settings(e, {**(body.get("settings") or {}), **kept})
         except ValueError as exc:
             raise ApiError(400, str(exc)) from exc
         from bcfee import signoff
@@ -1397,7 +1404,13 @@ class Service:
 
         e = self.eng(name)
         run = self._run(e, run_id)
-        return {"manifest": jsonable(run.manifest), "checks": jsonable(check_table(run))}
+        from bcfee.categories import changed
+
+        return {
+            "manifest": jsonable(run.manifest),
+            "checks": jsonable(check_table(run)),
+            "categories_changed": changed(e, run.manifest.get("categories")),
+        }
 
     def exceptions(self, name: str, run_id: str, q: dict[str, str]) -> dict[str, Any]:
         e = self.eng(name)

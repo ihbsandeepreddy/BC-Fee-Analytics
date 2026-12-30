@@ -1,0 +1,47 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-06
+source_sheet: A4A
+source_row: 44.1
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: If DPD says 0 to 90 but the bucket, stage or arrears say otherwise, NPA loans may sit in
+  the Standard AUM.
+title: DPD agrees with the bucket, stage and arrears
+procedure: '1. Read the range in DPD_BUCKETING and STAGE (for example [1 To 30], [>90]) and check
+  that DPD falls in it.
+
+
+  2. Check DPD against MAX_DPD, LOAN_STATUS (Normal means DPD 0) and the overdue amounts DRS_POS
+  and DRS_INT.
+
+
+  Flag if: DPD is outside its bucket or stage, above MAX_DPD, does not fit the loan status, or
+  is zero with an overdue amount (or the reverse).'
+flag_if: DPD is outside its bucket or stage, above MAX_DPD, does not fit the loan status, or is
+  zero with an overdue amount (or the reverse).
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - closing_pos
+  - dpd
+  - dpd_bucketing
+  - stage
+  - max_dpd
+  - loan_status
+  - drs_pos
+  - drs_int
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_06.sql
+  status: implemented

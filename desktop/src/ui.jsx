@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { STEPS } from "./steps.js";
+import { api, count } from "./api.js";
 
 // The headline's last word gets the highlighter stroke.
 const hl = (title) => {
@@ -50,3 +51,17 @@ export const NeedRun = ({ go }) => (
   <Card><b>No test run yet.</b><span className="muted">Load data, then run the Basic Analytics and Fraud Risk Analytics tests.</span><div><Btn onClick={() => go("run")}>Go to Run tests</Btn></div></Card>
 );
 export const plural = (n, one, many) => `${Number(n).toLocaleString("en-IN")} ${n === 1 ? one : many || one + "s"}`;
+
+// Loans whose category is not mapped have no fee, and a run made before a change of
+// categories is out of date: both are said wherever results are read.
+export function CategoryGap({ engagement, go, version, stale }) {
+  const [cats, setCats] = useState([]);
+  useEffect(() => { setCats([]); if (engagement) api.categories(engagement).then(setCats).catch(() => {}); }, [engagement, version]);
+  const open = cats.filter((c) => c.todo);
+  const product = open.find((c) => c.column === "product_type");
+  if (!open.length && !stale) return null;
+  return <>
+    {open.length > 0 && <div className="between"><Msg tone={product ? "err" : "info"}>{product ? `${count(product.todo_rows)} loans have no product, so the BC fee leaves them out. Map ${product.heading} to MFI, BMS, BSS or Other. ` : ""}Not mapped yet: {open.map((c) => `${c.heading} (${count(c.todo)})`).join(", ")}. Tests that need them do not run.</Msg><Btn onClick={() => go("mapping")}>Map categories</Btn></div>}
+    {stale && <div className="between"><Msg tone="err">The categories have changed since this run. Run the tests again before using its results or exporting.</Msg><Btn onClick={() => go("run")}>Open Run tests</Btn></div>}
+  </>;
+}

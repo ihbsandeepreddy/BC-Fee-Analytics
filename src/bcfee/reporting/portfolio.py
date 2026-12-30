@@ -205,7 +205,7 @@ def dpd_mix(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
                        ELSE '180+' END AS bucket,
                   CAST(sum(closing_pos) AS DOUBLE) AS pos, count(*) AS loans
            FROM v_portfolio
-           WHERE coalesce(closing_pos, 0) > 0 AND NOT coalesce(write_off_flag, FALSE)
+           WHERE coalesce(closing_pos, 0) > 0 AND is_live
            GROUP BY ALL""",
     )
     if df.empty:
@@ -296,7 +296,7 @@ def npa_trend(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
                   CAST(coalesce(sum(closing_pos) FILTER (WHERE dpd > 90), 0) * 100.0
                        / nullif(sum(closing_pos), 0) AS DOUBLE) AS npa_pct
            FROM v_portfolio
-           WHERE coalesce(closing_pos, 0) > 0 AND NOT coalesce(write_off_flag, FALSE)
+           WHERE coalesce(closing_pos, 0) > 0 AND is_live
            GROUP BY ALL ORDER BY month, product""",
     )
 

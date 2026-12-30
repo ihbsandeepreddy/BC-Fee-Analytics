@@ -7,11 +7,13 @@ the ``silver_<report>`` views, so a change applies at once and no layer file is 
 
 A standard column the file does not carry can come from another column of it
 (:data:`SOURCES`): the product from the business vertical, the asset class from the NPA
+category, the book status (live, written off, sold, closed) from the product
 category. Nothing is mapped until the auditor saves it; :data:`LIKELY` only pre-selects.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from bcfee.dictionary import Dictionary, load_dictionary
@@ -22,6 +24,7 @@ from bcfee.types import DataType, quote_ident, sql_str
 SOURCES: dict[str, str] = {
     "portfolio.product_type": "business_vertical",
     "portfolio.asset_class": "npa_category",
+    "portfolio.book_status": "product_category_new",
 }
 
 #: Values with one ordinary meaning (the RBI asset classes), offered as the first choice.
@@ -35,7 +38,24 @@ LIKELY: dict[str, dict[str, str]] = {
     },
 }
 
+#: First choices by the wording of the value.
+LIKELY_WORDS: dict[str, tuple[tuple[str, str], ...]] = {
+    "portfolio.book_status": (
+        (r"WRIT.{0,3}\s*-?OFF|WRITTEN|LOAN\s*WO|\bWO\b", "WRITTEN_OFF"),
+        (r"^ARC\b|^ARC_|\bSOLD\b", "SOLD"),
+        (r"CLOSED", "CLOSED"),
+        (r"^ADVANCES?$", "LIVE"),
+    ),
+}
+
 MAX_VALUES = 300
+
+
+def likely(key: str, value: str) -> str | None:
+    words = LIKELY_WORDS.get(key, ())
+    return LIKELY.get(key, {}).get(value) or next(
+        (s for p, s in words if re.search(p, value)), None
+    )
 
 
 def norm(value: Any) -> str:
@@ -80,6 +100,11 @@ def saved(e: Engagement) -> dict[str, dict[str, str]]:
     from bcfee.settings import load_settings
 
     return load_settings(e)["categories"]
+
+
+def changed(e: Engagement, used: dict | None) -> bool:
+    """Whether the map is another one than a run ``used`` (``None``: not recorded then)."""
+    return bool(saved(e)) if used is None else used != saved(e)
 
 
 def filled(e: Engagement, report: str) -> set[tuple[str, str]]:
@@ -145,7 +170,6 @@ def listing(e: Engagement, con) -> list[dict[str, Any]]:
                 f"ORDER BY 2 DESC, 1 LIMIT {MAX_VALUES}"
             ).fetchall()
             total = sum(n for _, n in rows) or 1
-            likely = LIKELY.get(key, {})
             values = []
             for v, n in rows:
                 if not v and not derived:
@@ -157,7 +181,7 @@ def listing(e: Engagement, con) -> list[dict[str, Any]]:
                         "rows": n,
                         "share": round(100.0 * n / total, 1),
                         "standard": std,
-                        "likely": None if std else (v if v in ok else likely.get(v)),
+                        "likely": None if std else (v if v in ok else likely(key, v)),
                     }
                 )
             todo = [x for x in values if x["value"] and not x["standard"]]

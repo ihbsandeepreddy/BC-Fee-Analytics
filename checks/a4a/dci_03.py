@@ -33,7 +33,7 @@ def run(ctx) -> str:
         r = d.report(slug)
         key = " || '|' || ".join(f"coalesce(CAST({quote_ident(k)} AS VARCHAR), '')" for k in r.key_columns)
         for c in r.columns:
-            if c.required.value == "N" and not c.allowed_values and c.name not in NON_NEGATIVE:
+            if c.additional or c.required.value == "N" and not c.allowed_values and c.name not in NON_NEGATIVE:
                 continue
             col = quote_ident(c.name)
             tests = [("blank", f"{col} IS NULL")]

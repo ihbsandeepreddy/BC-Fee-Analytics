@@ -6,7 +6,7 @@
 SELECT lan AS entity_id, 'lan' AS entity_type, lan, branch_code, product_type,
        max(month) AS as_on_date, 'NPA' AS expected, 'STANDARD' AS actual, max(dpd) AS max_dpd,
        count(*) AS months_mis_tagged,
-       sum(closing_pos * base_rate_pct(product_type) / 100 / 12) FILTER (WHERE NOT coalesce(write_off_flag, FALSE)) AS amount_at_risk,
+       sum(closing_pos * base_rate_pct(product_type) / 100 / 12) FILTER (WHERE is_live) AS amount_at_risk,
        'loan above 90 DPD tagged STANDARD' AS reason, 'High' AS severity
 FROM v_portfolio WHERE dpd > 90 AND asset_class = 'STANDARD'
 GROUP BY lan, branch_code, product_type
@@ -14,5 +14,5 @@ UNION ALL
 SELECT lan, 'lan', lan, branch_code, product_type, max(month), 'STANDARD', 'NPA', max(dpd), count(*),
        NULL, 'loan at 0-90 DPD tagged NPA', 'Low'
 FROM v_portfolio WHERE dpd BETWEEN 0 AND 90 AND asset_class = 'NPA'
-  AND NOT coalesce(write_off_flag, FALSE)
+  AND is_live
 GROUP BY lan, branch_code, product_type

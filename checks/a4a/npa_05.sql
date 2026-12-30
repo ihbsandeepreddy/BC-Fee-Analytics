@@ -11,7 +11,7 @@ WITH near AS (
   WHERE dpd90_pct IS NOT NULL
     AND dpd90_pct < 5 AND ceil(dpd90_pct) - dpd90_pct BETWEEN 0.0001 AND {{band}}),
 ev AS (
-  SELECT coalesce(d.product_type, 'OTHER') AS product_type,
+  SELECT coalesce(d.product_type, 'NOT MAPPED') AS product_type,
          coalesce(d.branch_code, '(blank)') AS branch_code, d.tranche, e.month, sum(e.event_amount) AS amt, count(*) AS n,
          string_agg(DISTINCT e.approver_id, ',') AS approver_id
   FROM v_events e JOIN v_disb d USING (lan)

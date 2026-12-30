@@ -75,16 +75,16 @@ def build(con: duckdb.DuckDBPyConnection) -> Reco:
     products = [
         p
         for (p,) in con.execute(
-            "SELECT coalesce(product_type, 'OTHER') FROM v_portfolio GROUP BY 1 "
+            "SELECT coalesce(product_type, 'NOT MAPPED') FROM v_portfolio GROUP BY 1 "
             "ORDER BY sum(closing_pos) DESC NULLS LAST"
         ).fetchall()
     ]
     r = Reco(months, products)
     pos = con.execute(
-        """SELECT month, coalesce(product_type, 'OTHER'),
+        """SELECT month, coalesce(product_type, 'NOT MAPPED'),
                   sum(closing_pos) FILTER (WHERE is_standard),
                   sum(closing_pos) FILTER (WHERE coalesce(dpd, 0) > 90
-                                             AND NOT coalesce(write_off_flag, FALSE))
+                                             AND is_live)
            FROM v_portfolio GROUP BY ALL"""
     ).fetchall()
     prev = dict(con.execute("SELECT month, prev_month FROM v_months").fetchall())
@@ -100,7 +100,7 @@ def build(con: duckdb.DuckDBPyConnection) -> Reco:
         )
     if _has(con, "v_disb"):
         dis = con.execute(
-            """SELECT last_day(disbursement_date), coalesce(product_type, 'OTHER'),
+            """SELECT last_day(disbursement_date), coalesce(product_type, 'NOT MAPPED'),
                       sum(disbursement_amount), count(*)
                FROM v_disb WHERE disbursement_date IS NOT NULL GROUP BY ALL"""
         ).fetchall()
@@ -109,7 +109,7 @@ def build(con: duckdb.DuckDBPyConnection) -> Reco:
             _put(r, p, "Count of Disbursement", [(m, n) for m, pp, _, n in dis if pp == p])
     if _has(con, "silver_charges"):
         fee = con.execute(
-            """SELECT last_day(c.charge_date), coalesce(l.product_type, 'OTHER'),
+            """SELECT last_day(c.charge_date), coalesce(l.product_type, 'NOT MAPPED'),
                       sum(coalesce(c.charge_amount, 0) - coalesce(c.waiver_amount, 0)
                           - coalesce(c.refund_amount, 0))
                FROM silver_charges c LEFT JOIN v_loan l USING (lan)

@@ -1,7 +1,7 @@
-"""Golden test: generate a synthetic BC book, run all 78 tests, score against the truth.
+"""Golden test: generate a synthetic BC book, run all 90 tests, score against the truth.
 
 The book (11 reports, fee ledger and control totals) comes from :mod:`bcfee.synthetic`,
-standard library only. The planted book has 98 known cases; the clean book has none.
+standard library only. The planted book has 109 known cases; the clean book has none.
 Synthetic data only, written to a temporary folder.
 """
 
@@ -24,9 +24,9 @@ THRESHOLD = 25000
 
 # Tests built on other tests' exceptions, and statistical listings: they flag branches,
 # agents or segments around the planted cases (or, for INT-02, the tails of any book).
-DERIVED = {"DBR-05", "DBR-06", "INT-02"}
+DERIVED = {"DBR-05", "DBR-06", "INT-02", "NPA-08", "DBR-07"}
 # Listing tests that flag a clean book by design.
-LISTINGS = {"INT-02"}
+LISTINGS = {"INT-02", "NPA-08", "DBR-07"}
 
 
 def _book(tmp: Path, plant: bool):
@@ -57,7 +57,7 @@ def clean(tmp_path_factory):
 
 def test_every_test_runs(planted):
     summary, _ = planted
-    assert len(summary.results) == 78
+    assert len(summary.results) == 90
     failed = {r: x.message for r, x in summary.results.items() if x.status is CheckStatus.FAILED}
     assert not failed
     not_run = {r for r, x in summary.results.items() if x.status is CheckStatus.NOT_RUN}

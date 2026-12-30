@@ -1,0 +1,36 @@
+-- DCI-04 Codes with more than one name: branch, product and scheme codes whose name (or
+-- state) is not the same on every row, and loan numbers used for more than one customer or
+-- disbursement date. One exception per code, with the names found.
+-- requires: portfolio
+-- population: SELECT count(DISTINCT branch_code) + count(DISTINCT product_id) + count(DISTINCT scheme_id) FROM v_portfolio
+WITH x AS (
+  SELECT 'branch_code' AS kind, branch_code AS code, 'branch_name' AS what, count(DISTINCT upper(trim(branch_name))) AS n,
+         left(string_agg(DISTINCT upper(trim(branch_name)), ' / '), 300) AS found, count(*) AS row_count, sum(closing_pos) AS pos
+  FROM v_portfolio WHERE branch_code IS NOT NULL GROUP BY branch_code HAVING count(DISTINCT upper(trim(branch_name))) > 1
+  UNION ALL
+  SELECT 'branch_code' AS kind, branch_code AS code, 'state' AS what, count(DISTINCT upper(trim(state))) AS n,
+         left(string_agg(DISTINCT upper(trim(state)), ' / '), 300) AS found, count(*) AS row_count, sum(closing_pos) AS pos
+  FROM v_portfolio WHERE branch_code IS NOT NULL GROUP BY branch_code HAVING count(DISTINCT upper(trim(state))) > 1
+  UNION ALL
+  SELECT 'product_id' AS kind, product_id AS code, 'product_name' AS what, count(DISTINCT upper(trim(product_name))) AS n,
+         left(string_agg(DISTINCT upper(trim(product_name)), ' / '), 300) AS found, count(*) AS row_count, sum(closing_pos) AS pos
+  FROM v_portfolio WHERE product_id IS NOT NULL GROUP BY product_id HAVING count(DISTINCT upper(trim(product_name))) > 1
+  UNION ALL
+  SELECT 'scheme_id' AS kind, scheme_id AS code, 'scheme_name' AS what, count(DISTINCT upper(trim(scheme_name))) AS n,
+         left(string_agg(DISTINCT upper(trim(scheme_name)), ' / '), 300) AS found, count(*) AS row_count, sum(closing_pos) AS pos
+  FROM v_portfolio WHERE scheme_id IS NOT NULL GROUP BY scheme_id HAVING count(DISTINCT upper(trim(scheme_name))) > 1
+  UNION ALL
+  SELECT 'lan', lan, 'customer or disbursement date', count(DISTINCT (customer_id, disbursement_date)), string_agg(DISTINCT coalesce(customer_id, '(blank)') || ' ' || coalesce(CAST(disbursement_date AS VARCHAR), '(blank)'), ' / '),
+         count(*), sum(closing_pos)
+  FROM v_portfolio SEMI JOIN (
+    SELECT lan FROM v_portfolio WHERE lan IS NOT NULL GROUP BY lan
+    HAVING min(customer_id) <> max(customer_id) OR min(disbursement_date) <> max(disbursement_date)) USING (lan)
+  GROUP BY lan)
+SELECT CASE WHEN kind = 'lan' THEN code ELSE kind || '|' || code || '|' || what END AS entity_id,
+       CASE WHEN kind = 'lan' THEN 'lan' ELSE 'code' END AS entity_type,
+       CASE WHEN kind = 'lan' THEN code END AS lan, CASE WHEN kind = 'branch_code' THEN code END AS branch_code,
+       1 AS expected, n AS actual, found, row_count, pos AS amount_at_risk,
+       CASE WHEN kind = 'lan' THEN 'loan number used for more than one customer or disbursement date'
+            ELSE replace(kind, '_', ' ') || ' with more than one ' || replace(what, '_', ' ') END AS reason,
+       CASE WHEN kind = 'lan' THEN 'High' ELSE 'Medium' END AS severity
+FROM x

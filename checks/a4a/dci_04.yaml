@@ -1,0 +1,46 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DCI-04
+source_sheet: A4A
+source_row: 11.1
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: The same branch or product code stands for different things, so totals by branch or product
+  are wrong.
+title: Codes with more than one name
+procedure: '1. For each BRANCH_CODE count the branch names and states, for each PRODUCT_ID the
+  product names and for each SCHEME_ID the scheme names.
+
+
+  2. For each LAN count the customer IDs and disbursement dates.
+
+
+  Flag if: a code with more than one name, or a loan number used for more than one customer or
+  disbursement date.'
+flag_if: a code with more than one name, or a loan number used for more than one customer or disbursement
+  date.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  - branch_code
+  - branch_name
+  - state
+  - product_id
+  - product_name
+  - scheme_id
+  - scheme_name
+  - disbursement_date
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_04.sql
+  status: implemented

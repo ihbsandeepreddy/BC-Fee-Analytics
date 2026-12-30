@@ -1,0 +1,46 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-07
+source_sheet: A4A
+source_row: 44.2
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: An NPA put back to Standard before all arrears are paid stays in the fee base. RBI allows
+  the upgrade only when all overdue interest and principal are paid.
+title: NPA tagging date and category
+procedure: '1. List live loans with an NPA_TAGGING_DATE, no NPA_FLAG_REMOVAL_DATE and DPD 0 to
+  90. With DPD 1 to 90 arrears remain, so the loan must stay NPA.
+
+
+  2. List loans above 90 DPD with no tagging date, or tagged more than 31 days after they crossed
+  90 DPD.
+
+
+  3. List loans still Sub-standard more than 12 months after tagging.
+
+
+  Flag if: any of these; value the base fee on tagged loans counted as Standard.'
+flag_if: any of these; value the base fee on tagged loans counted as Standard.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - report_month
+  - lan
+  - closing_pos
+  - dpd
+  - npa_category
+  - npa_tagging_date
+  - npa_flag_removal_date
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Valuation
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_07.sql
+  status: implemented

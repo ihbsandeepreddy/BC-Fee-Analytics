@@ -5,12 +5,12 @@
 -- population: SELECT count(*) FROM (SELECT DISTINCT month, product_type FROM v_portfolio)
 -- param tolerance_pct = 0.1
 WITH book AS (
-  SELECT month, lan, coalesce(product_type, 'OTHER') AS product_type, closing_pos
-  FROM v_portfolio WHERE NOT coalesce(write_off_flag, FALSE)),
+  SELECT month, lan, coalesce(product_type, 'NOT MAPPED') AS product_type, closing_pos
+  FROM v_portfolio WHERE is_live),
 close AS (SELECT month, product_type, sum(closing_pos) AS pos FROM book GROUP BY ALL),
 prod AS (SELECT lan, any_value(product_type ORDER BY month DESC) AS product_type FROM book GROUP BY lan),
 disb AS (
-  SELECT d.tranche AS month, coalesce(p.product_type, d.product_type, 'OTHER') AS product_type,
+  SELECT d.tranche AS month, coalesce(p.product_type, d.product_type, 'NOT MAPPED') AS product_type,
          sum(d.disbursement_amount) AS amt
   FROM v_disb d LEFT JOIN prod p USING (lan) GROUP BY ALL),
 coll AS (

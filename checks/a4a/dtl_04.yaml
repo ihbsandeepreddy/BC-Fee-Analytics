@@ -1,0 +1,47 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DTL-04
+source_sheet: A4A
+source_row: 18.2
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A maturity date that does not fit the tenure points to an unrecorded extension or restructuring,
+  or to a wrong tenure.
+title: Original tenure vs sanction to maturity
+procedure: '1. Compute the days from SANCTIONED_DATE to MATURITY_DATE and turn them into periods
+  of the EMI_FREQUENCY (week 7 days, month 30.44 days).
+
+
+  2. Compare the computed tenure with ORIGINAL_TENURE. Show the tenure from DISBURSEMENT_DATE
+  as well.
+
+
+  3. Name loans whose tenure is in weeks although the frequency is monthly.
+
+
+  Flag if: the computed and original tenure differ by more than 31 days (can be changed in the
+  settings), or the tenure is blank or zero.'
+flag_if: the computed and original tenure differ by more than 31 days (can be changed in the settings),
+  or the tenure is blank or zero.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - sanctioned_date
+  - disbursement_date
+  - maturity_date
+  - emi_frequency
+  - original_tenure
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_04.sql
+  status: implemented

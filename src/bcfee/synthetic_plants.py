@@ -38,6 +38,11 @@ def _next_id(book: Book, slug: str, key: str, prefix: str) -> str:
     return f"{prefix}{n}"
 
 
+def _live_at_end(book: Book, lan: str) -> bool:
+    rows = _pf(book, lan)
+    return bool(rows) and rows[-1]["report_month"] == MONTHS[-1] and rows[-1]["dpd"] == 0
+
+
 class Planter:
     def __init__(self, rng: random.Random, book: Book) -> None:
         self.rng = rng
@@ -388,6 +393,8 @@ class Planter:
             if row["lan"] == ln["lan"]:
                 row["disbursement_date"] = old
         b.plant("ATC-09", ln["lan"], "old product at the new rate")
+        # the roll-forward no longer sees its disbursement in the month it came in
+        b.touch(f"{ln['product_type']}|{month_end(ln['disbursement_date'])}")
 
         # RFR-01 loans appear without a disbursement (portfolio only).
         c1 = custs[11]
@@ -737,6 +744,8 @@ class Planter:
             if row["lan"] == ln["lan"]:
                 row["disbursement_date"] = ln["disbursement_date"] - timedelta(days=10)
         b.plant("FBF-06", ln["lan"], "date moved across month end")
+        # when that is another month, the roll-forward misses its disbursement
+        b.touch(f"{ln['product_type']}|{month_end(ln['disbursement_date'])}")
 
         # FBF-07 MFI loan relabelled BSS from October.
         ln = self.pick_loan(
@@ -942,6 +951,73 @@ class Planter:
             self.pick_loan(lambda x: x["behaviour"] == "good")["lan"], date(2027, 4, 3), d2(2200)
         )
         b.plant("CTT-03", r["receipt_id"], "after the year end")
+        self.client_column_plants()
+
+    def client_column_plants(self) -> None:
+        """Cases in the additional columns of the client's Portfolio file."""
+        b = self.b
+
+        def paying(x: dict) -> bool:
+            return x["behaviour"] == "good" and x["disbursement_date"] < date(2026, 8, 1)
+
+        def loan(ref: str, note: str, **values) -> dict:
+            ln = self.pick_loan(paying)
+            for row in _pf(b, ln["lan"]):
+                row.update(values)
+            b.plant(ref, ln["lan"], note)
+            return ln
+
+        next(r for r in b.rows["portfolio"] if r["branch_code"] == "BR007")["branch_name"] = "OTHER"
+        b.plant("DCI-04", "branch_code|BR007|branch_name", "one branch code, two names")
+        loan("DTL-03", "sanctioned after it was disbursed", sanctioned_date=date(2026, 9, 1))
+        loan("DTL-04", "maturity a year later than the tenure", maturity_date=date(2030, 3, 31))
+        loan("DTL-05", "matured with no days past due", maturity_date=date(2026, 9, 30))
+        loan("ATC-12", "balance above disbursed less paid", principal_paid=d2(90000))
+        loan("INT-03", "interest paid above what the loan can earn", interest_paid=d2(75000))
+        loan("NPA-06", "bucket above 90, DPD zero", dpd_bucketing="[>90]")
+        loan("NPA-07", "tagged NPA, counted as Standard", npa_tagging_date=date(2026, 9, 1))
+
+        # ATC-13 a small loan sold to an ARC that is still in the file at DPD 0.
+        row = next(
+            r for r in b.rows["portfolio"]
+            if r["report_month"] == MONTHS[-1] and r["dpd"] == 0 and r["lan"] not in self.used
+            and r["product_type"] == "MFI" and 1000 < r["closing_pos"] < 15000
+        )  # fmt: skip
+        row["book_status"] = "SOLD"
+        b.plant("ATC-13", f"{MONTHS[-1]}|SOLD|MFI", "sold loan at DPD 0")
+        b.touch(row["lan"], row["customer_id"])
+
+        # DBR-07 a loan given after the customer's first loan was tagged NPA.
+        mine: dict[str, list[dict]] = {}
+        for ln in b.loans:  # type: ignore[attr-defined]
+            if ln["behaviour"] == "good" and ln["lan"] not in self.used:
+                mine.setdefault(ln["customer"]["customer_id"], []).append(ln)
+        for cust, lns in mine.items():
+            lns.sort(key=lambda x: x["disbursement_date"])
+            gap = (lns[-1]["disbursement_date"] - lns[0]["disbursement_date"]).days
+            if len(lns) == 2 and gap > 150 and all(_live_at_end(b, x["lan"]) for x in lns):
+                for row in _pf(b, lns[0]["lan"]):
+                    row["npa_tagging_date"] = lns[1]["disbursement_date"] - timedelta(days=20)
+                b.plant("DBR-07", lns[1]["lan"], "loan after the customer was tagged NPA")
+                b.touch(lns[0]["lan"], cust)
+                break
+
+        # DTL-06 one branch dates its loans on Sundays.
+        n = 0
+        for ln in b.loans:  # type: ignore[attr-defined]
+            dd = ln["disbursement_date"]
+            sunday = dd + timedelta(days=6 - dd.weekday())
+            if (
+                n < 6 and ln["branch_code"] == "BR009" and dd >= date(2026, 5, 1)
+                and sunday.month == dd.month and ln["lan"] not in self.used
+            ):  # fmt: skip
+                n += 1
+                b.touch(ln["lan"], ln["customer"]["customer_id"])
+                for slug in ("portfolio", "disbursements"):
+                    for row in b.rows[slug]:
+                        if row["lan"] == ln["lan"]:
+                            row["disbursement_date"] = sunday
+        b.plant("DTL-06", "BR009", "loans dated on Sundays")
 
     def _txn(self, a: dict, d: date, kind: str, amt: Decimal, t: str) -> dict:
         n = len(self.b.rows["cash_transactions"]) + 900001

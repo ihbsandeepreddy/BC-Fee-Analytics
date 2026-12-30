@@ -49,7 +49,7 @@ def test_jsonable():
 def test_workflow_through_the_service(tmp_path):
     svc = Service(tmp_path / "ws")
     assert svc.state()["engagements"] == []
-    assert svc.state()["catalog"]["a4a"]["implemented"] == 44
+    assert svc.state()["catalog"]["a4a"]["implemented"] == 56
     assert svc.state()["catalog"]["a4b"]["implemented"] == 34
     with pytest.raises(ApiError):
         svc.create("../x")
@@ -142,11 +142,11 @@ def test_workflow_through_the_service(tmp_path):
 
     job = _wait(svc, svc.start_run("eng", {"sheets": ["a4a"]}))
     assert job["state"] == "done", job
-    assert job["done"] == job["total"] == 44
+    assert job["done"] == job["total"] == 56
     run_id = job["result"]["run_id"]
     assert svc.runs("eng")[0]["run_id"] == run_id
     checks = svc.checks("eng", run_id)["checks"]
-    assert len(checks) == 44
+    assert len(checks) == 56
     exc = svc.exceptions("eng", run_id, {})
     assert exc["counts"]["total"] == exc["matching"] > 0
     first = exc["rows"][0]
@@ -179,7 +179,7 @@ def test_workflow_through_the_service(tmp_path):
     assert [f["fee_code"] for f in sched["by_fee"]] == [f"F{i}" for i in range(1, 10)]
     assert sched["by_type"][0]["code"] == "DCI" and sched["period_start"] == "2026-04-01"
     rv = svc.review_state("eng", {"run": run_id})
-    assert rv["threshold"] == 100000 and len(rv["checks"]) == 44
+    assert rv["threshold"] == 100000 and len(rv["checks"]) == 56
     assert svc.portfolio("eng")["by_type"]
 
     out = svc.export("eng", {"kind": "xlsx", "run_id": run_id})
