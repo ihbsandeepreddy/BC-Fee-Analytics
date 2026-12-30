@@ -116,6 +116,14 @@ def filled(e: Engagement, report: str) -> set[tuple[str, str]]:
     }
 
 
+def _lookup(column: str, values: dict[str, str]) -> str:
+    """SQL for the standard category of the label in ``column``; NULL where it has none."""
+    if not values:
+        return "CAST(NULL AS VARCHAR)"
+    pairs = ", ".join(f"{sql_str(v)}: {sql_str(std)}" for v, std in values.items())
+    return f"(MAP {{{pairs}}})[{_norm_sql(column)}]"
+
+
 def apply(e: Engagement, report: str, query: str) -> str:
     """``query`` (a report's typed rows) with the auditor's categories in place."""
     parts = []
@@ -124,13 +132,10 @@ def apply(e: Engagement, report: str, query: str) -> str:
         if rep != report:
             continue
         own = quote_ident(column)
-        whens = " ".join(f"WHEN {sql_str(v)} THEN {sql_str(std)}" for v, std in values.items())
-        named = " ".join(
-            f"WHEN {sql_str(v)} THEN {sql_str(std)}" for v, std in values.items() if v
-        ) or "WHEN NULL THEN NULL"  # fmt: skip
-        expr = f"CASE {_norm_sql(column)} {named} ELSE {own} END"
+        # One map lookup: a CASE would clean the label again for every value it compares.
+        expr = f"coalesce({_lookup(column, {v: c for v, c in values.items() if v})}, {own})"
         if key in SOURCES:
-            expr = f"coalesce({expr}, CASE {_norm_sql(SOURCES[key])} {whens} END)"
+            expr = f"coalesce({expr}, {_lookup(SOURCES[key], values)})"
         parts.append(f"{expr} AS {own}")
     return f"SELECT * REPLACE ({', '.join(parts)}) FROM ({query})" if parts else query
 

@@ -626,7 +626,7 @@ def client_columns(book: Book) -> None:
             "product_name": f"{r['product_type']} LOAN",
             "accounting_irr": rate,
             "principal_paid": amt - pos,
-            "interest_paid": d2(amt * rate / 100 * (m - dd).days / 365 / 2),
+            "interest_paid": d2((amt + pos) / 2 * rate / 100 * (m - dd).days / 365),
             "future_pos": pos - overdue,
             "drs_pos": overdue,
             "drs_int": interest,

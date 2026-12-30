@@ -1,5 +1,6 @@
 """The additional columns of the client's portfolio file (synthetic values only)."""
 
+import csv
 from datetime import date
 
 import duckdb
@@ -531,3 +532,71 @@ def test_portfolio_tests_read_only_what_the_file_holds(tmp_path):
         assert con.execute("SELECT closing_std, gnpa_pos, wo_pos FROM v_tranche").fetchall() == [
             (4 * 950.5, 0, 2 * 950.5)
         ]
+
+
+def test_more_portfolio_tests(tmp_path):
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    own = {
+        "ORIGINAL_TENURE": "104",
+        "EMI_FREQUENCY": "W",
+        "AccountingIRR": "24",
+        "DPD": "0",
+        "Total POS": "750",
+        "Principal Paid": "250",
+        "Interest Paid": "110",
+    }  # on schedule
+    rows = [{**own, "AgreementNo": f"L{i:03d}", "CustomerID": f"C{i:03d}"} for i in range(100, 160)]
+    rows += [
+        # Given in May 2025, 104 weeks: about 81 instalments due, but almost nothing repaid.
+        {**own, "AgreementNo": "L201", "CustomerID": "C201", "Total POS": "950",
+         "Interest Paid": "10",
+         "DisbursalDate": "2025-05-05 00:00:00",
+         "MATURITY_DATE": "2027-05-03 00:00:00"},
+        {**own, "AgreementNo": "L202", "CustomerID": "C202", "DPD": "190", "Principal Paid": "0"},
+        {**own, "AgreementNo": "L203", "CustomerID": "C203", "DISBURSEDAMOUNT": "250000"},
+        {**own, "AgreementNo": "X-1", "CustomerID": "C204", "Loan_Status": "NORmal"},
+        # A new loan in October to the customer who has not paid since May.
+        {**own, "AgreementNo": "L205", "CustomerID": "C202",
+         "DisbursalDate": "2026-10-05 00:00:00"},
+        {**own, "AgreementNo": "L206", "CustomerID": "C206", "Type_New": "Writeoff_Mar26",
+         "DPD": "300"},
+    ]  # fmt: skip
+    rows += [
+        {**own, "AgreementNo": f"L{i}", "CustomerID": "C300", "BranchID": "B2", "DPD": "88"}
+        for i in range(300, 312)
+    ]
+    src = _file(tmp_path / "A1.txt", *rows)
+    ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    maps = {
+        "portfolio.book_status": {"CATEGORY ONE": "LIVE", "WRITEOFF_MAR26": "WRITTEN_OFF"},
+        "portfolio.product_type": {"RLMS": "MFI"},
+    }
+    svc.save_categories("eng", {"maps": maps})
+    refs = ["DCI-05", "DCI-06", "DCI-07", "DTL-07", "ATC-14", "INT-04", "NPA-09", "NPA-10",
+            "NPA-11", "NPA-12", "DBR-02", "DBR-07", "DBR-08", "DBR-09"]  # fmt: skip
+    got = run_checks(e, refs, params={"DCI-07": {"max_share_pct": 2}})
+    failed = {r: x.message for r, x in got.results.items() if x.status is CheckStatus.FAILED}
+    assert not failed
+    assert {"portfolio.mob", "portfolio.scheme_id"} <= got.flagged("DCI-05")
+    assert got.flagged("DCI-06") == {"portfolio.loan_status|NORMAL"}
+    assert got.flagged("DCI-07") == {"X-1"}
+    # Given in May 2026, after its write-off month, and only 56 DPD at the end of that month.
+    assert got.flagged("DTL-07") == {"L206", "2026-11-30|Writeoff_Mar26"}
+    assert got.flagged("ATC-14") == {"L203"}
+    assert "L201" in got.flagged("INT-04") and "L201" in got.flagged("NPA-09")
+    assert "L150" not in got.flagged("INT-04") | got.flagged("NPA-09")
+    assert got.flagged("NPA-10") == {"B2|2026-11-30"}
+    assert got.flagged("DBR-02") == {"B2|2026-05-31"} or not got.flagged("DBR-02")
+    assert "L202" in got.flagged("DBR-08") and got.flagged("DBR-09") == {"L205"}
+    # A customer's exception shows the customer's loans in the report file.
+    out = svc.export("eng", {"kind": "xlsx", "run_id": got.run_id})
+    if "job" in out:
+        _wait(svc, out["job"])
+    folder = next((e.root / "exports").rglob("*_csv"))
+    files = list(folder.rglob("Portfolio file*.csv"))
+    assert files, sorted(str(p) for p in (e.root / "exports").rglob("*"))
+    with files[0].open(encoding="utf-8-sig") as fh:
+        seen = [r for r in csv.DictReader(fh) if r["Analytics Code"] == "DBR-07"]
+    assert seen and all(r["LAN"] and r["Customer ID"] for r in seen)

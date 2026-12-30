@@ -1,0 +1,45 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DTL-07
+source_sheet: A4A
+source_row: 18.25
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan given after the month it was written off, or written off before it was NPA, was placed
+  in the wrong pool.
+title: Write-off and sale pools against the loan's dates
+procedure: '1. Read the month in Type_New (for example Writeoff_Sep25, ARC_Dec21).
+
+
+  2. Compare it with DISBURSEMENT_DATE.
+
+
+  3. For each pool work out the DPD at the pool month: DPD now less the days since.
+
+
+  Flag if: a loan disbursed after its pool month; a pool with loans at 90 DPD or less when written
+  off or sold.'
+flag_if: a loan disbursed after its pool month; a pool with loans at 90 DPD or less when written
+  off or sold.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - product_category_new
+  - disbursement_date
+  - dpd
+  - closing_pos
+  - report_month
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Cut-off
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_07.sql
+  status: implemented

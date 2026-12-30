@@ -1,0 +1,43 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-09
+source_sheet: A4A
+source_row: 44.2
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A balance well above the repayment schedule with DPD 0 points to hidden arrears or rescheduling
+  that was not reported.
+title: Behind schedule but no days past due
+procedure: '1. Build the repayment schedule from DISBURSEMENT_AMOUNT, ACCOUNTING_IRR, ORIGINAL_TENURE
+  and EMI_FREQUENCY with equal instalments, leaving one instalment of grace.
+
+
+  2. Compare the scheduled balance at the REPORT_MONTH with CLOSING_POS of live loans at DPD 0.
+
+
+  Flag if: CLOSING_POS is above the scheduled balance by more than 10% of the amount disbursed.'
+flag_if: CLOSING_POS is above the scheduled balance by more than 10% of the amount disbursed.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - dpd
+  - closing_pos
+  - disbursement_amount
+  - accounting_irr
+  - original_tenure
+  - emi_frequency
+  - disbursement_date
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_09.sql
+  status: implemented

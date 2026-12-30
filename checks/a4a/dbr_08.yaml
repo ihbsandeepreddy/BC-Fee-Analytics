@@ -1,0 +1,41 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-08
+source_sheet: A4A
+source_row: 56.1
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan that never pays its first instalments may be a ghost borrower or a loan given to
+  clear another.
+title: New loans that stopped paying at once
+procedure: '1. Take live loans disbursed in the last 12 months.
+
+
+  2. Compare DPD with the age of the loan and check PRINCIPAL_PAID.
+
+
+  Flag if: nothing repaid after 45 days, or overdue since the first instalments.'
+flag_if: nothing repaid after 45 days, or overdue since the first instalments.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  - branch_code
+  - disbursement_date
+  - dpd
+  - principal_paid
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Existence
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_08.sql
+  status: implemented

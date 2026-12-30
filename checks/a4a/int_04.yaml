@@ -1,0 +1,41 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: INT-04
+source_sheet: A4A
+source_row: 38.1
+group: 6. Interest Income
+group_code: INT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan shown as regular that has paid little interest may hide arrears.
+title: Interest paid too low for a regular loan
+procedure: '1. For live loans at DPD 0 that are older than 90 days, compute the interest earned:
+  average of DISBURSEMENT_AMOUNT and CLOSING_POS x ACCOUNTING_IRR x days / 365.
+
+
+  2. Compare INTEREST_PAID with it.
+
+
+  Flag if: interest paid is below half of the interest earned and short by more than Rs 100.'
+flag_if: interest paid is below half of the interest earned and short by more than Rs 100.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - dpd
+  - interest_paid
+  - disbursement_amount
+  - closing_pos
+  - accounting_irr
+  - disbursement_date
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/int_04.sql
+  status: implemented

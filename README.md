@@ -40,7 +40,7 @@ The launcher builds the screens the first time (`npm install && npm run build` i
 can run at once). `python -m bcfee desktop --window` opens it in its own window;
 `cd desktop && npm start` opens it in Electron. To see everything working without client
 data, choose **Start → Create demo engagement**: it builds a made-up BC book with 99 planted
-cases, loads it and runs all 90 tests.
+cases, loads it and runs all 102 tests.
 
 ### The workflow
 

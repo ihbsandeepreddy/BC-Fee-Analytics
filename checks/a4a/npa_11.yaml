@@ -1,0 +1,40 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-11
+source_sheet: A4A
+source_row: 44.3
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A small fall in overdue loans moves the tranche to a better slab and a higher performance
+  fee.
+title: Tranches close to a slab limit
+procedure: '1. Take tranches whose 90+DPD % is just below a Table I limit (1, 2, 3, 4 or 5%).
+
+
+  2. Work out the fee lost if the tranche were in the next slab.
+
+
+  Flag if: within 0.10 points below a limit and at least Rs 500 of monthly fee depends on it.'
+flag_if: within 0.10 points below a limit and at least Rs 500 of monthly fee depends on it.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+  - closing_pos
+  - dpd
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_11.sql
+  status: implemented

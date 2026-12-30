@@ -1,0 +1,39 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DCI-06
+source_sheet: A4A
+source_row: 11.15
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: A label with two spellings is counted as two groups, so totals and categories go wrong.
+title: Same label written in different ways
+procedure: '1. For LOAN_STATUS, STAGE, DPD_BUCKETING, NPA_CATEGORY, EMI_FREQUENCY, RURAL_URBAN,
+  product category, business vertical and STATE, compare the labels without case, spaces and signs.
+
+
+  Flag if: two spellings of the same label.'
+flag_if: two spellings of the same label.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - loan_status
+  - stage
+  - dpd_bucketing
+  - npa_category
+  - emi_frequency
+  - rural_urban
+  - product_category_new
+  - business_vertical
+  - state
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_06.sql
+  status: implemented

@@ -1,0 +1,34 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DCI-07
+source_sheet: A4A
+source_row: 11.2
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: A number that does not look like the others may be a test, manual or made-up record.
+title: Unusual loan and customer numbers
+procedure: '1. Write each AgreementNo and CustomerID as a pattern (A for a letter, 9 for a digit).
+
+
+  2. List the live loans whose pattern is very rare.
+
+
+  Flag if: a pattern used by 0.01% of the loans or fewer.'
+flag_if: a pattern used by 0.01% of the loans or fewer.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+data_source_raw: Portfolio file
+assertions:
+- Existence
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_07.sql
+  status: implemented

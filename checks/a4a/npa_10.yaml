@@ -1,0 +1,36 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-10
+source_sheet: A4A
+source_row: 44.25
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Many loans stopping just short of 91 DPD in a branch points to managed DPD to protect the
+  fee.
+title: Loans bunched just below 90 DPD
+procedure: '1. For each branch count live loans at 84 to 90 DPD and at 91 to 97 DPD.
+
+
+  Flag if: a branch has at least 10 loans in the last week before 91 DPD and more than twice as
+  many as in the week after.'
+flag_if: a branch has at least 10 loans in the last week before 91 DPD and more than twice as
+  many as in the week after.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - branch_code
+  - dpd
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_10.sql
+  status: implemented

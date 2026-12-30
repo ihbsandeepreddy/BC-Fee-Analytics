@@ -238,6 +238,9 @@ def install_links(con, d: Dictionary, report_of: dict[str, str]) -> None:
         for et, col in RECORD_KEYS.items():
             if col in names:
                 ways.append((et, k, f"CAST(r.{col} AS VARCHAR)"))
+                if et == "customer" and slug == "portfolio":  # 'same_day|C1|2026-05-04'
+                    part = "split_part(x.entity_id, '|', 2)"
+                    ways.append((et, part, "r.customer_id"))
                 if et == "complaint":
                     bare = f"regexp_replace({k}, '^[A-Z_]+\\|', '')"
                     ways.append((et, bare, "CAST(r.complaint_id AS VARCHAR)"))

@@ -1,0 +1,40 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: NPA-12
+source_sheet: A4A
+source_row: 44.35
+group: 7. NPA & Staging
+group_code: NPA
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A branch far worse than others needs a visit; a large branch with no overdue loans may not
+  be reporting them.
+title: Branches with an unusual 90+ DPD %
+procedure: '1. Compute the 90+DPD % of the live book by branch.
+
+
+  2. Compare with the average of all branches.
+
+
+  Flag if: more than 3 standard deviations above the average, or no loan above 0 DPD in a branch
+  with 500 or more loans.'
+flag_if: more than 3 standard deviations above the average, or no loan above 0 DPD in a branch
+  with 500 or more loans.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - branch_code
+  - closing_pos
+  - dpd
+data_source_raw: Portfolio file
+assertions:
+- Classification
+- Valuation
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/npa_12.sql
+  status: implemented

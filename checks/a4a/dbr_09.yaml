@@ -1,0 +1,41 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: DBR-09
+source_sheet: A4A
+source_row: 56.15
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A new loan to a borrower who is already behind may be used to repay the old one.
+title: New loan while another loan was overdue
+procedure: '1. For each loan disbursed in the financial year find the customer''s other loans.
+
+
+  2. Work out their DPD on the disbursement date: DPD now less the days since then.
+
+
+  Flag if: another loan of the customer was more than 30 days overdue, or already written off,
+  on the day of the new loan.'
+flag_if: another loan of the customer was more than 30 days overdue, or already written off, on
+  the day of the new loan.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  - disbursement_date
+  - dpd
+  - closing_pos
+  - book_status
+data_source_raw: Portfolio file
+assertions:
+- Occurrence
+- Existence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_09.sql
+  status: implemented

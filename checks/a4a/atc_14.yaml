@@ -1,0 +1,39 @@
+# Portfolio file test added in the app (Dec 2026), not in the program workbook.
+ref: ATC-14
+source_sheet: A4A
+source_row: 30.15
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+risk: Loans above the microfinance size may be priced or classified wrongly, or split across accounts.
+title: Loan size and exposure to one borrower
+procedure: '1. List live MFI loans with DISBURSEMENT_AMOUNT above Rs 2 lakh.
+
+
+  2. Total CLOSING_POS of each customer''s live loans and list customers above Rs 2 lakh. The
+  Rs 2 lakh limit follows MFIN''s guardrail on a borrower''s total microfinance debt and can be
+  changed in the settings.
+
+
+  Flag if: a loan or a customer above the limit.'
+flag_if: a loan or a customer above the limit.
+reports:
+- number: '1'
+  name: Portfolio file
+columns:
+  Portfolio file:
+  - lan
+  - customer_id
+  - product_type
+  - disbursement_amount
+  - closing_pos
+data_source_raw: Portfolio file
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_14.sql
+  status: implemented
