@@ -960,7 +960,14 @@ class Service:
         st = cfg.load_settings(e)
         ps = _parse_date(body.get("period_start") or st["review"]["period_start"], "period start")
         pe = _parse_date(body.get("period_end") or st["review"]["period_end"], "period end")
-        if not any(r.status == "silver" for r in Manifest.read(e).current_loads()):
+        loads = Manifest.read(e).current_loads()
+        if not any(r.status == "silver" for r in loads):
+            if any(r.status == "needs_mapping" for r in loads):
+                raise ApiError(
+                    400,
+                    "The file is loaded but not ready for the tests: check the headings on "
+                    "Column mapping and press Save mapping and rebuild.",
+                )
             raise ApiError(400, "Load data first: no report is loaded yet.")
         params = cfg.check_params(e, load_catalog(sheets=sheets))
 

@@ -80,7 +80,11 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
             <button className="link" onClick={() => go("settings")}>Edit settings</button>
           </div>
         )}
-        {!overview?.steps.readiness && <p className="muted">Load at least one report before running the tests.</p>}
+        {overview && !overview.steps.readiness && (
+          state?.busy && state.busy.kind !== "Run tests" ? <Msg tone="info">Your file is still being prepared ({state.busy.kind}{state.busy.percent != null ? `, ${state.busy.percent}%` : ""}). Run tests opens when it finishes.</Msg>
+          : overview.needs_mapping.length > 0 ? <div className="between"><Msg tone="info">Your file is loaded, but the tests cannot read it yet. One step is left: on Column mapping, check the headings and press Save mapping and rebuild.</Msg><Btn onClick={() => go("mapping")}>Open Column mapping</Btn></div>
+          : <p className="muted">Load at least one report before running the tests.</p>
+        )}
         {job && (
           <>
             <div className="between"><span>{running ? `${job.done} of ${job.total} tests · running ${job.current}` : job.state === "done" ? "Run finished" : "Run failed"}</span><span className="muted">{pct}%</span></div>

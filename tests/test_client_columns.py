@@ -397,3 +397,18 @@ def test_the_fee_comes_both_ways_and_repeats_are_described(tmp_path):
     }
     marks = [r["In 'each loan once'"] for r in rows]
     assert marks.count("Extra copy") == 6 and marks.count("Counted once") == 8
+
+
+def test_run_tests_says_what_is_left_when_the_file_waits_for_mapping(tmp_path):
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    with pytest.raises(ApiError, match="Load data first"):
+        svc.start_run("eng", {})
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path / "A1.txt", {}), date(2026, 11, 30), report="portfolio")
+    m = Manifest.read(e)
+    r = m.loads[0].model_copy(update={"status": "needs_mapping", "silver_path": None})
+    m.replace(r)
+    m.write(e)
+    with pytest.raises(ApiError, match="Save mapping and rebuild"):
+        svc.start_run("eng", {})
