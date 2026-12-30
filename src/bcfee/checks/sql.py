@@ -68,6 +68,7 @@ from typing import Any
 
 import duckdb
 
+from bcfee import limits
 from bcfee.feegrid import macros_sql
 from bcfee.storage.engagement import Engagement
 from bcfee.types import sql_str
@@ -124,7 +125,10 @@ CREATE OR REPLACE TEMP VIEW v_extra AS
     SELECT _load_id, _row_no, lan, month, closing_pos,
            hash(*COLUMNS(lambda c: NOT starts_with(c, '_'))) AS _same
     FROM v_portfolio SEMI JOIN k USING (lan, month))
-  SELECT * EXCLUDE (_same, _copy) FROM (
+  SELECT * EXCLUDE (_same, _copy),
+         -- counts a repeated loan once without a DISTINCT, which would need all of them in memory
+         row_number() OVER (PARTITION BY lan, month ORDER BY _load_id, _row_no) = 1 AS is_first
+  FROM (
     SELECT *, row_number() OVER (PARTITION BY lan, month, _same ORDER BY _load_id, _row_no) AS _copy
     FROM c) WHERE _copy > 1;
 CREATE OR REPLACE TEMP VIEW v_months AS
@@ -182,7 +186,7 @@ CREATE OR REPLACE TEMP VIEW v_std_aum AS
            sum(CASE WHEN p.is_standard AND x.lan IS NULL THEN p.closing_pos ELSE 0 END)
              AS closing_std_once,
            sum(p.closing_pos) AS closing_total, count(*) AS loans, count(x.lan) AS dup_rows,
-           count(DISTINCT x.lan) AS dup_loans,
+           count(*) FILTER (WHERE x.is_first) AS dup_loans,
            sum(CASE WHEN x.lan IS NOT NULL THEN p.closing_pos ELSE 0 END) AS dup_pos
     FROM v_portfolio p LEFT JOIN v_extra x ON x._load_id = p._load_id AND x._row_no = p._row_no
     GROUP BY ALL)
@@ -210,7 +214,7 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
                     THEN p.closing_pos ELSE 0 END) AS wo_once,
            sum(CASE WHEN p.is_standard AND x.lan IS NULL THEN p.closing_pos ELSE 0 END)
              AS closing_std_once,
-           count(DISTINCT x.lan) AS dup_loans, count(x.lan) AS dup_rows,
+           count(*) FILTER (WHERE x.is_first) AS dup_loans, count(x.lan) AS dup_rows,
            sum(CASE WHEN x.lan IS NOT NULL THEN p.closing_pos ELSE 0 END) AS dup_pos
     FROM v_portfolio p JOIN v_disb d ON d.lan = p.lan
     LEFT JOIN v_extra x ON x._load_id = p._load_id AND x._row_no = p._row_no
@@ -397,13 +401,17 @@ def _keep(con: duckdb.DuckDBPyConnection, e: Engagement) -> None:
         if not path.exists():
             tmp = folder / f"{name}-{mark}.{uuid.uuid4().hex[:8]}.tmp"
             con.execute("SET preserve_insertion_order = false").fetchall()
+            copy = f"COPY (SELECT * FROM {name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
             try:
-                con.execute(
-                    f"COPY (SELECT * FROM {name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
-                ).fetchall()
+                try:
+                    con.execute(copy).fetchall()
+                except duckdb.OutOfMemoryException:  # each thread holds its own share: use one
+                    con.execute("SET threads = 1").fetchall()
+                    con.execute(copy).fetchall()
                 os.replace(tmp, path)
             finally:
                 con.execute("SET preserve_insertion_order = true").fetchall()
+                con.execute(f"SET threads = {int(limits.THREADS)}").fetchall()
                 tmp.unlink(missing_ok=True)
         kept = f"read_parquet({sql_str(str(path))})"
         con.execute(f"CREATE OR REPLACE TEMP VIEW {name} AS SELECT * FROM {kept}").fetchall()
