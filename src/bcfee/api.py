@@ -46,6 +46,7 @@ import duckdb
 
 from bcfee import review, workflow
 from bcfee.categories import norm as categories_norm
+from bcfee.checks.sql import prepare
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed
 from bcfee.schemas import Disposition
@@ -771,6 +772,7 @@ class Service:
             refresh_catalog(e)
             self._run_cache.clear()
         signoff.log(e, "categories_saved")
+        threading.Thread(target=self._prepare, args=(e,), name="bcfee-prepare", daemon=True).start()
         return self.categories(name)
 
     # -- readiness and portfolio
@@ -789,6 +791,7 @@ class Service:
         from bcfee.reporting import portfolio as pf
 
         e = self.eng(name)
+        prepare(e)
         with self._locked():
             con = pf.connect(e, refresh=False)
         try:
@@ -841,6 +844,7 @@ class Service:
         from bcfee.reporting import portfolio as pf
 
         e = self.eng(name)
+        prepare(e)
         with self._locked():
             con = pf.connect(e, refresh=True)
         try:
@@ -913,6 +917,7 @@ class Service:
         from bcfee.reporting import portfolio as pf
 
         e = self.eng(name)
+        prepare(e)
         with self._locked():
             con = pf.connect(e, refresh=True)
         try:
@@ -1308,6 +1313,9 @@ class Service:
                 try:
                     with keep_awake():
                         job.result = work(job)
+                        if self.loads_due[-1] is job:  # the last one waiting
+                            job.share, job.stage = 0.99, "Preparing the fee tables"
+                            self._prepare(e)
                     job.state = "done"
                 except Exception as exc:  # noqa: BLE001 - shown to the auditor
                     known = isinstance(exc, ApiError)
@@ -1323,6 +1331,15 @@ class Service:
 
         threading.Thread(target=runner, name="bcfee-load", daemon=True).start()
         return job.view()
+
+    @staticmethod
+    def _prepare(e: Engagement) -> None:
+        """Make a large book's fee tables ready before a screen asks for them. A failure is
+        left for that screen, which tries again and shows it."""
+        try:
+            prepare(e)
+        except Exception:  # noqa: BLE001
+            pass
 
     def load_tasks(self, name: str) -> list[dict[str, Any]]:
         """This engagement's loads since the app started, oldest first: waiting, running
@@ -1499,6 +1516,7 @@ class Service:
         e = self.eng(name)
         run_id = body.get("run_id") or None
         kind = body.get("kind")
+        prepare(e)
         with self._locked():
             try:
                 if kind == "xlsx":

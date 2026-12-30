@@ -37,13 +37,20 @@ MAX_ROWS = 1_000  # rows sent to the screen; the CSV download has them all
 OPS = ("equals", "contains", "starts with", "ends with", "greater than", "less than", "is blank")
 
 
-def _connect(e: Engagement, refresh: bool = False) -> duckdb.DuckDBPyConnection:
+def _connect(
+    e: Engagement, refresh: bool = False, query: str | None = None
+) -> duckdb.DuckDBPyConnection:
+    """The catalog with the helper views. Only a ``query`` that names a helper view waits for
+    a large book's fee tables (:func:`bcfee.checks.sql.prepare`)."""
+    fee = e if query and re.search(r"\bv_", query, re.I) else None
+    if fee:
+        sqlkit.prepare(fee)
     if refresh or not e.catalog_path.exists():
         refresh_catalog(e)
     from bcfee.storage.catalog import connect_file
 
     con = limits.apply(connect_file(e.catalog_path, read_only=True))
-    sqlkit.install(con, e)
+    sqlkit.install(con, fee)
     return con
 
 
@@ -252,7 +259,7 @@ EXAMPLES = [
 def run_sql(e: Engagement, query: str, limit: int = MAX_ROWS) -> dict[str, Any]:
     """Run one read-only query; first ``limit`` rows, the row count and the time taken."""
     q = _check_sql(query)
-    con = _connect(e)
+    con = _connect(e, query=q)
     try:
         t0 = time.perf_counter()
         try:
@@ -284,7 +291,7 @@ def export_sql(e: Engagement, query: str) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
     path = out / f"query_{stamp}.csv"
-    con = _connect(e)
+    con = _connect(e, query=q)
     try:
         try:
             reader = con.sql(q).to_arrow_reader(50_000)

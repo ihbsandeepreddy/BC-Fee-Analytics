@@ -40,7 +40,7 @@ export default function Analytics({ go, engagement, overview }) {
 
   const title = "MIS and Charts";
   if (!engagement) return <><Header eyebrow="Step 9" title={title} /><NeedEngagement go={go} /></>;
-  if (!d) return <><Header eyebrow="Step 9" title={title} />{err ? <Msg tone="err">{err}</Msg> : <div className="grid3">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 120 }} />)}</div>}</>;
+  if (!d) return <><Header eyebrow="Step 9" title={title} />{err ? <Msg tone="err">{err}</Msg> : <><Slow /><div className="grid3">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 120 }} />)}</div></>}</>;
   if (!d.months.length) return <><Header eyebrow="Step 9" title={title} /><Card><b>No portfolio file loaded yet.</b><span className="muted">The fee recompute and the portfolio charts read report 1 (Portfolio file); the fee comparison also needs report GL (Fee ledger and invoices).</span><div><Btn onClick={() => go("load")}>Go to Load data</Btn></div></Card></>;
 
   const k = d.kpis || {};
@@ -123,6 +123,13 @@ export default function Analytics({ go, engagement, overview }) {
   );
 }
 
+// Said only when a screen takes long: the fee tables of a full book are made once.
+function Slow() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setOn(true), 4000); return () => clearTimeout(id); }, []);
+  return on ? <Msg tone="info">Preparing the fee tables. This is done once after a load or a change of categories and can take a few minutes on a large file; the page opens by itself.</Msg> : null;
+}
+
 const MONEY_KEYS = new Set(["disbursed", "opening_std", "closing_std", "avg_std", "gnpa_pos", "wo_pos", "pos_90", "base_fee", "perf_fee", "total_fee", "dup_pos", "dup_fee"]);
 const COUNT_KEYS = new Set(["loans", "days", "dup_loans", "dup_rows"]);
 const VERSIONS = [["every", "Every row"], ["once", "Each loan once"]];
@@ -144,7 +151,7 @@ function FeeComputation({ engagement, stamp }) {
     return () => { live = false; clearTimeout(id); };
   }, [engagement, month, stamp, q, version]);
   if (err) return <Msg tone="err">{err}</Msg>;
-  if (!t) return <div className="skeleton" style={{ height: 240 }} />;
+  if (!t) return <><Slow /><div className="skeleton" style={{ height: 240 }} /></>;
   if (!t.count) return <Card><b>No tranches for this month.</b><span className="muted">The computation needs report 1 (Portfolio file) and report 2 (Disbursements).</span></Card>;
   const cols = t.columns;
   const tot = t.totals || {};

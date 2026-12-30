@@ -24,6 +24,7 @@ def connect(e: Engagement | str | Path, refresh: bool = True) -> duckdb.DuckDBPy
     """A read-only catalog connection with the helper views (``v_portfolio``,
     ``v_fee_compare`` ...)."""
     e = e if isinstance(e, Engagement) else Engagement(Path(e).resolve())
+    sqlkit.prepare(e)  # before the catalog is opened: it can take minutes the first time
     if refresh or not e.catalog_path.exists():
         refresh_catalog(e)
     from bcfee import limits

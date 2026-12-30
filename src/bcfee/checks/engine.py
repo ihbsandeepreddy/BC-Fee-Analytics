@@ -527,6 +527,9 @@ def run_checks(
             raise KeyError(f"unknown check refs: {', '.join(missing)}")
         specs = {r: specs[r] for r in refs}
     run_id = str(uuid.uuid4())
+    if progress:
+        progress(0, len(specs), "preparation of the fee tables")
+    sqlkit.prepare(e)
     con = open_catalog(e, d, read_only=True)  # checks write only TEMP objects
     try:
         sqlkit.install(con, e)

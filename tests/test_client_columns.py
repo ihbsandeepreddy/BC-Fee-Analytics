@@ -412,3 +412,44 @@ def test_run_tests_says_what_is_left_when_the_file_waits_for_mapping(tmp_path):
     m.write(e)
     with pytest.raises(ApiError, match="Save mapping and rebuild"):
         svc.start_run("eng", {})
+
+
+def test_settings_and_find_do_not_wait_for_the_fee_tables(tmp_path, monkeypatch):
+    monkeypatch.setattr(sqlkit, "KEEP_ROWS", 1)
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2"})
+    ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    cache = e.root / "cache"
+    assert svc.settings("eng")["months"] == ["2026-11-30"]
+    assert svc.sources("eng")["tables"]
+    assert svc.find("eng", {"table": "*", "column": "lan", "value": "L2"})["total"] == 1
+    assert svc.sql("eng", {"query": "SELECT count(*) FROM silver_portfolio"})["rows"] == [[2]]
+    assert not cache.exists()
+    assert svc.sql("eng", {"query": "SELECT sum(loans) FROM v_tranche"})["rows"] == [[2]]
+    made = {p.name for p in cache.iterdir()}
+    assert len(made) == len(sqlkit.KEPT)
+
+    # A load makes them before it ends, so no screen has to.
+    src2 = _file(tmp_path / "A2.txt", {}, {"AgreementNo": "L3"})
+    body = {"paths": [str(src2)], "tape": "2026-11-30", "report": "portfolio", "background": True}
+    _wait(svc, svc.load_paths("eng", body, None))
+    after = {p.name for p in cache.iterdir()}
+    assert len(after) == len(sqlkit.KEPT) and not after & made
+    assert after == {p.name for p in sqlkit.prepare(e).values()}
+
+
+def test_screens_that_need_the_fee_tables_together_make_them_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(sqlkit, "KEEP_ROWS", 1)
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path / "A1.txt", {}), date(2026, 11, 30), report="portfolio")
+    made, keep = [], sqlkit._keep
+    monkeypatch.setattr(sqlkit, "_keep", lambda c, n, p: (made.append(n), keep(c, n, p)))
+    with ThreadPoolExecutor(4) as pool:
+        got = list(pool.map(lambda _: sqlkit.prepare(e), range(4)))
+    assert made == list(sqlkit.KEPT) and all(g == got[0] for g in got)

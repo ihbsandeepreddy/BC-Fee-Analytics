@@ -61,9 +61,11 @@ import hashlib
 import json
 import os
 import re
+import threading
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -366,27 +368,32 @@ KEEP_ROWS = 500_000
 
 def install(con: duckdb.DuckDBPyConnection, e: Engagement | None = None) -> None:
     """Create the fee-grid macros, the helper views and macros on a catalog connection. With
-    the engagement, the views in :data:`KEPT` of a large book are read from its cache."""
+    the engagement, the views in :data:`KEPT` of a large book are read from its cache, which
+    :func:`prepare` makes first where it is missing: leave ``e`` out where they are not used."""
     for stmt in [*macros_sql(), *_VIEWS.split(";")]:
         if stmt.strip():
             con.execute(stmt).fetchall()
     if e is not None:
-        _keep(con, e)
+        for name, path in prepare(e).items():
+            _read_kept(con, name, path)
 
 
-def _keep(con: duckdb.DuckDBPyConnection, e: Engagement) -> None:
-    """Keep the :data:`KEPT` views of a large book as files in ``cache/``.
+def _read_kept(con: duckdb.DuckDBPyConnection, name: str, path: Path) -> None:
+    kept = f"read_parquet({sql_str(str(path))})"
+    con.execute(f"CREATE OR REPLACE TEMP VIEW {name} AS SELECT * FROM {kept}").fetchall()
 
-    The fee queries read the tranches several times over; on crores of loans that repeats a
-    sort of the whole book and runs out of memory. The files are named by a fingerprint of
-    what they are made from (data files, categories, fee grid, view definitions), so a change
-    makes new ones and the old are dropped. The folder can be deleted at any time."""
+
+_PREPARING = threading.Lock()
+
+
+def _kept_files(e: Engagement) -> dict[str, Path]:
+    """The cache file of each :data:`KEPT` view; empty for a book small enough without."""
     from bcfee.categories import saved
     from bcfee.storage.manifest import Manifest
 
     loads = [r for r in Manifest.read(e).current_loads() if r.silver_path]
     if sum(r.rows_silver for r in loads if r.report == "portfolio") < KEEP_ROWS:
-        return
+        return {}
     made_from = [
         sorted(r.silver_path for r in loads if r.report in ("portfolio", "disbursements")),
         saved(e),
@@ -394,30 +401,64 @@ def _keep(con: duckdb.DuckDBPyConnection, e: Engagement) -> None:
         macros_sql(),
     ]
     mark = hashlib.sha256(json.dumps(made_from, sort_keys=True).encode()).hexdigest()[:16]
-    folder = e.root / "cache"
-    folder.mkdir(exist_ok=True)
-    for name in KEPT:
-        path = folder / f"{name}-{mark}.parquet"
-        if not path.exists():
-            tmp = folder / f"{name}-{mark}.{uuid.uuid4().hex[:8]}.tmp"
+    return {name: e.root / "cache" / f"{name}-{mark}.parquet" for name in KEPT}
+
+
+def prepare(e: Engagement) -> dict[str, Path]:
+    """Keep the :data:`KEPT` views of a large book as files in ``cache/``; returns the files.
+
+    The fee queries read the tranches several times over; on crores of loans that repeats a
+    sort of the whole book and runs out of memory. The files are named by a fingerprint of
+    what they are made from (data files, categories, fee grid, view definitions), so a change
+    makes new ones and the old are dropped. The folder can be deleted at any time.
+
+    Making them takes minutes on a full book, so it is done once: at the end of a load, and
+    otherwise by whichever screen needs them first while the others wait. It does not open the
+    engagement's catalog, which other screens go on using."""
+    files = _kept_files(e)
+    if all(p.exists() for p in files.values()):
+        return files
+    with _PREPARING:
+        files = _kept_files(e)
+        if all(p.exists() for p in files.values()):
+            return files
+        from bcfee.storage.catalog import refresh_catalog
+
+        folder = e.root / "cache"
+        folder.mkdir(exist_ok=True)
+        spill = e.root / ".tmp"
+        spill.mkdir(exist_ok=True)
+        con = duckdb.connect(config={**limits.config(), "temp_directory": str(spill)})
+        try:
             con.execute("SET preserve_insertion_order = false").fetchall()
-            copy = f"COPY (SELECT * FROM {name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
-            try:
+            refresh_catalog(e, con=con)
+            install(con)
+            for name, path in files.items():
+                if not path.exists():
+                    _keep(con, name, path)
+                _read_kept(con, name, path)
+        finally:
+            con.close()
+        now = {p.name for p in files.values()}
+        for old in folder.glob("v_*.parquet"):
+            if old.name not in now:
                 try:
-                    con.execute(copy).fetchall()
-                except duckdb.OutOfMemoryException:  # each thread holds its own share: use one
-                    con.execute("SET threads = 1").fetchall()
-                    con.execute(copy).fetchall()
-                os.replace(tmp, path)
-            finally:
-                con.execute("SET preserve_insertion_order = true").fetchall()
-                con.execute(f"SET threads = {int(limits.THREADS)}").fetchall()
-                tmp.unlink(missing_ok=True)
-        kept = f"read_parquet({sql_str(str(path))})"
-        con.execute(f"CREATE OR REPLACE TEMP VIEW {name} AS SELECT * FROM {kept}").fetchall()
-    for old in folder.glob("v_*.parquet"):
-        if mark not in old.name:
-            try:
-                old.unlink()
-            except OSError:  # another window is still reading it
-                pass
+                    old.unlink()
+                except OSError:  # another screen is still reading it
+                    pass
+    return files
+
+
+def _keep(con: duckdb.DuckDBPyConnection, name: str, path: Path) -> None:
+    tmp = path.with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
+    copy = f"COPY (SELECT * FROM {name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
+    try:
+        try:
+            con.execute(copy).fetchall()
+        except duckdb.OutOfMemoryException:  # each thread holds its own share: use one
+            con.execute("SET threads = 1").fetchall()
+            con.execute(copy).fetchall()
+            con.execute(f"SET threads = {int(limits.THREADS)}").fetchall()
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
