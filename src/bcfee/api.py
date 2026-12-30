@@ -251,10 +251,12 @@ class Service:
         self._run_cache: dict[tuple, Any] = {}
         self._labels: tuple[str, list] = ("", [])  # the last category listing, and its key
         self.last_seen = time.monotonic()  # last API call: an app window is still open
+        self.last_used = self.last_seen  # last call other than the window's own polling
 
     def ping(self) -> dict[str, Any]:
         """The page calls this every half minute, so the engine knows a window is open."""
-        return {"ok": True, "busy": self.busy is not None}
+        idle = round(time.monotonic() - self.last_used)  # since a screen last asked for something
+        return {"ok": True, "busy": self.busy is not None, "idle": idle}
 
     # -- helpers
 
@@ -1803,6 +1805,8 @@ def make_handler(svc: Service, token: str, static_dir: Path | None, port: int):
             for m, pat, fn in _ROUTES:
                 hit = pat.match(url.path)
                 if m == method and hit:
+                    if fn not in ("state", "ping", "load_tasks", "job"):  # the window's own
+                        svc.last_used = time.monotonic()
                     try:
                         return self._call(fn, hit.groupdict(), q)
                     except ApiError as exc:

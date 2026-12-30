@@ -548,11 +548,16 @@ def _kept_files(e: Engagement) -> dict[str, Path]:
     made_from = [
         sorted(r.silver_path for r in loads if r.report in ("portfolio", "disbursements")),
         saved(e),
-        _VIEWS,
         macros_sql(),
     ]
-    mark = hashlib.sha256(json.dumps(made_from, sort_keys=True).encode()).hexdigest()[:16]
-    return {name: e.root / "cache" / f"{name}-{mark}.parquet" for name in KEPT}
+
+    def mark(name: str) -> str:
+        # Views build on earlier ones only: one that changes leaves the files before it.
+        upto = _VIEWS.index("CREATE OR REPLACE", _VIEWS.index(f"TEMP VIEW {name} AS"))
+        text = json.dumps([*made_from, _VIEWS[:upto]], sort_keys=True)
+        return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+    return {name: e.root / "cache" / f"{name}-{mark(name)}.parquet" for name in KEPT}
 
 
 def prepare(e: Engagement) -> dict[str, Path]:

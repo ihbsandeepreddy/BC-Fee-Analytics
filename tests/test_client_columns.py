@@ -284,6 +284,20 @@ def test_a_large_books_tranches_are_kept_and_follow_the_data(e, tmp_path, monkey
     assert fees() == tagged
 
 
+def test_a_changed_view_leaves_the_files_before_it(tmp_path, monkeypatch):
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path / "A1.txt", {}), date(2026, 11, 30), report="portfolio")
+    monkeypatch.setattr(sqlkit, "KEEP_ROWS", 1)
+    before = sqlkit.prepare(e)
+    old = "date_diff('day', prev_month, month) AS gap_days"
+    assert sqlkit._VIEWS.count(old) == 1
+    monkeypatch.setattr(sqlkit, "_VIEWS", sqlkit._VIEWS.replace(old, f"1 + {old}"))
+    after = sqlkit.prepare(e)
+    assert {n for n in before if before[n] != after[n]} == {"v_mom", "v_moves"}
+
+
 def test_fee_tranches_are_sent_in_part_with_full_totals(tmp_path):
     svc = Service(tmp_path / "ws")
     svc.create("eng")
