@@ -356,7 +356,8 @@ def customer_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None)
                  string_agg(DISTINCT product_type, ', ' ORDER BY product_type) AS products,
                  sum(closing_pos) AS closing_pos, max(dpd) AS dpd,
                  bool_or(coalesce(npa_flag, FALSE)) AS npa_flag
-          FROM _profile GROUP BY customer_id)
+          FROM _profile WHERE customer_id IN (SELECT customer_id FROM c)
+          GROUP BY customer_id)
         SELECT c.*, l.loans, l.branch_code, l.products, l.closing_pos, l.dpd, l.npa_flag,
                c.high * {float(sp["High"])} + c.medium * {float(sp["Medium"])}
                  + c.low * {float(sp["Low"])} AS pts_severity,
