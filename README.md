@@ -55,7 +55,7 @@ The left menu runs the audit in order, with **Overview** showing which steps are
 5. **Find records** - any LAN, customer, agent or value across every report.
 6. **Analytics settings** - client, FY, threshold, bank holidays, team and each test's
    parameters; export or import the configuration.
-7. **Run tests** - Basic Analytics and Fraud Risk Analytics, with a progress bar; click a test for its procedure.
+7. **Run tests** - confirm the files to use (one per month; two with the same data stop the run), then Basic Analytics and Fraud Risk Analytics, with a progress bar; click a test for its procedure.
 8. **Exceptions** - filter by test, severity or status; record a disposition (explained,
    misstatement, control deficiency, follow up); open a LAN's months and receipts.
 9. **MIS and Charts** - fee booked vs recomputed by stream and month, the fee computation

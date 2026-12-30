@@ -56,6 +56,8 @@ export const api = {
   loadTasks: (name) => call("GET", e(name) + "/load-tasks"),
   loadPaths: (name, body) => call("POST", e(name) + "/load-paths", { body: { ...body, background: true } }),
   overview: (name) => call("GET", e(name)),
+  files: (name) => call("GET", e(name) + "/files"),
+  freeSpace: (name) => call("POST", e(name) + "/free-space", { body: {} }),
   loads: (name) => call("GET", e(name) + "/loads"),
   upload: (name, file, opts) => file.arrayBuffer().then((buf) => call("POST", e(name) + "/upload", { raw: buf, query: { file: file.name, background: "1", ...opts } })),
   loadFolder: (name, body) => call("POST", e(name) + "/load-folder", { body: { ...body, background: true } }),
@@ -120,6 +122,8 @@ export const bytes = (v) => {
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return n.toLocaleString("en-IN", { maximumFractionDigits: i > 2 ? 1 : 0 }) + " " + u[i];
 };
+// 2026-10-31 as 31-10-2026
+export const dmy = (d) => (d ? String(d).slice(0, 10).split("-").reverse().join("-") : "");
 export const pct = (v, d = 1) => (v === null || v === undefined || v === "" ? "-" : Number(v).toFixed(d) + "%");
 
 // Tell the engine a window is still open. The one-click launcher stops the engine when no

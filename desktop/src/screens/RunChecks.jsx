@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import RunFiles, { useRunFiles } from "./RunFiles.jsx";
 import { Header, Card, Btn, Badge, Field, Msg, NeedEngagement, Stat, CategoryGap } from "../ui.jsx";
 import { api, waitJob, money, count, ist } from "../api.js";
 
@@ -20,6 +21,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
     setCfg(null);
     if (engagement) api.settings(engagement).then((d) => { setCfg(d); setPs(d.settings.review.period_start || ""); setPe(d.settings.review.period_end || ""); }).catch(() => {});
   }, [engagement]);
+  const pick = useRunFiles(engagement, overview);
   useEffect(() => { setData(null); if (engagement && runId) api.checks(engagement, runId).then(setData).catch((e) => setErr(e.message)); }, [engagement, runId, overview]);
   const groups = useMemo(() => [...new Set((data?.checks || []).map((c) => c.group))], [data]);
   const statuses = useMemo(() => [...new Set((data?.checks || []).map((c) => c.status))], [data]);
@@ -29,7 +31,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
   const start = async () => {
     setErr("");
     try {
-      const j = await waitJob(await api.runChecks(engagement, { sheets, period_start: ps, period_end: pe }), setJob);
+      const j = await waitJob(await api.runChecks(engagement, { sheets, period_start: ps, period_end: pe, load_ids: pick.chosen }), setJob);
       const o = await refresh();
       setRunId(j.result.run_id || o?.latest_run);
     } catch (e) { setErr(e.message); }
@@ -50,7 +52,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
   return (
     <>
       <Header eyebrow="Step 7" title="Run tests" step="run" go={go}>
-        <Btn disabled={running || !overview?.steps.readiness || !sheets.length} onClick={start}>{running ? "Running…" : "Run tests"}</Btn>
+        <Btn disabled={running || !overview?.steps.readiness || !sheets.length || !pick.ok} title={pick.why || undefined} onClick={start}>{running ? "Running…" : "Confirm files and run tests"}</Btn>
       </Header>
       <Card>
         <div className="grid4">
@@ -67,7 +69,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
             </Field>
           )}
         </div>
-        <CategoryGap engagement={engagement} go={go} version={overview} stale={data?.categories_changed} />
+        <CategoryGap engagement={engagement} go={go} version={overview} stale={data?.categories_changed} files={data?.files_changed} />
         {cfg && (
           <div className="inline small">
             <span className="muted">Settings for this run:</span>
@@ -92,6 +94,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
         )}
         <Msg tone="err">{err}</Msg>
       </Card>
+      <RunFiles pick={pick} running={running} lastRun={overview?.runs?.[0]} go={go} />
       {!data && runId && !err && <Msg>Loading the results of this run…</Msg>}
       {data && (
         <div className="grid4">

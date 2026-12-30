@@ -111,7 +111,7 @@ def import_config(
         out["settings"] = True
     if mappings:
         dic = load_dictionary()
-        current = {r.report for r in Manifest.read(e).current_loads()}
+        current = {r.report for r in Manifest.read(e).kept_loads()}
         for slug, confirmed in (doc.get("mappings") or {}).items():
             try:
                 spec = dic.report(slug)

@@ -50,7 +50,7 @@ from bcfee.checks.sql import prepare
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed
 from bcfee.schemas import Disposition
-from bcfee.storage import Engagement, Manifest, refresh_catalog
+from bcfee.storage import Engagement, Manifest, files, refresh_catalog
 from bcfee.types import clean_sql, quote_ident
 
 DEFAULT_PORT = 8512  # Loans Analytics uses 8502: both apps can run side by side
@@ -364,7 +364,7 @@ class Service:
         from bcfee.reporting.summary import has_working_papers
 
         e = self.eng(name)
-        loads = Manifest.read(e).current_loads()
+        loads = Manifest.read(e).kept_loads()
         runs = list_runs(e) if e.manifest_path.exists() else []
         latest = runs[0]["run_id"] if runs else None
         needs_mapping = [r.report for r in loads if r.status == "needs_mapping"]
@@ -404,7 +404,14 @@ class Service:
             "needs_mapping": sorted(set(needs_mapping)),
             "headers_to_review": to_review,
             "runs": [
-                jsonable({**r, "categories_changed": changed(e, r.get("categories"))}) for r in runs
+                jsonable(
+                    {
+                        **r,
+                        "categories_changed": changed(e, r.get("categories")),
+                        "files_changed": files.changed(e, r),
+                    }
+                )
+                for r in runs
             ],
             "latest_run": latest,
             "open_exceptions": open_,
@@ -634,11 +641,67 @@ class Service:
                 "warnings": r.warnings,
                 "loaded_at": r.loaded_at,
             }
-            for r in sorted(
-                Manifest.read(e).current_loads(), key=lambda x: (x.report, x.as_on_date)
-            )
+            for r in sorted(Manifest.read(e).kept_loads(), key=lambda x: (x.report, x.as_on_date))
         ]
         return jsonable(rows)
+
+    def files(self, name: str) -> dict[str, Any]:
+        """The files the tests can use, with what the auditor needs to choose between them
+        (month, rows, main amount, time loaded, disk space), the pairs that would count the
+        same rows twice, and the space of replaced files."""
+        e = self.eng(name)
+        d = load_dictionary()
+        m = Manifest.read(e)
+        order = {s.slug: i for i, s in enumerate(d.reports)}
+        kept = sorted(m.kept_loads(), key=lambda r: (order[r.report], r.as_on_date))
+        # While a load runs its new files are not recorded yet: they are not unused.
+        spare = [] if self.working else files.unused(e)
+        return jsonable(
+            {
+                "files": [
+                    {
+                        "load_id": r.load_id,
+                        "report": r.report,
+                        "name": d.report(r.report).name,
+                        "file": r.source_name,
+                        "as_on": r.as_on_date,
+                        "months": list(files.months(e, r)),
+                        "rows": r.rows_silver,
+                        "amount": r.control_totals.get("closing_pos"),
+                        "loaded_at": r.loaded_at,
+                        "version": r.silver_version,
+                        "size": files.size(e, r),
+                        "ready": r.status == "silver",
+                        "included": r.included,
+                    }
+                    for r in kept
+                ],
+                "clashes": files.clashes(e, [r for r in kept if r.status == "silver"]),
+                "replaced": [
+                    {
+                        "report": d.report(r.report).name,
+                        "file": r.source_name,
+                        "as_on": r.as_on_date,
+                        "loaded_at": r.loaded_at,
+                    }
+                    for r in m.loads
+                    if not r.current and r.removed_at is None
+                ],
+                "unused": sum(p.stat().st_size for p in spare if p.exists()),
+            }
+        )
+
+    def free_space(self, name: str, body: dict) -> dict[str, Any]:
+        """Delete the files of replaced loads (asked for by the auditor)."""
+        from bcfee import signoff
+
+        e = self.eng(name)
+        if self.loads_due:
+            raise ApiError(409, "Busy: files are still loading. Try again when they finish.")
+        with self._locked():
+            freed = files.free_space(e)
+            signoff.log(e, "replaced_files_removed", bytes=freed)
+        return {"freed": freed, **self.files(name)}
 
     # -- mapping
 
@@ -648,7 +711,7 @@ class Service:
         e = self.eng(name)
         d = load_dictionary()
         by_report: dict[str, list] = {}
-        for r in Manifest.read(e).current_loads():
+        for r in Manifest.read(e).kept_loads():
             by_report.setdefault(r.report, []).append(r)
         out = []
         for slug, recs in by_report.items():
@@ -717,7 +780,7 @@ class Service:
         k = self._key(key)
         if body.get("background"):
             try:
-                files = [r.source_name for r in Manifest.read(e).current_loads(slug)]
+                files = [r.source_name for r in Manifest.read(e).kept_loads(slug)]
             except KeyError as exc:
                 raise ApiError(400, str(exc).strip("'\"")) from exc
 
@@ -987,7 +1050,7 @@ class Service:
         st = cfg.load_settings(e)
         ps = _parse_date(body.get("period_start") or st["review"]["period_start"], "period start")
         pe = _parse_date(body.get("period_end") or st["review"]["period_end"], "period end")
-        loads = Manifest.read(e).current_loads()
+        loads = Manifest.read(e).kept_loads()
         if not any(r.status == "silver" for r in loads):
             if any(r.status == "needs_mapping" for r in loads):
                 raise ApiError(
@@ -997,8 +1060,29 @@ class Service:
                 )
             raise ApiError(400, "Load data first: no report is loaded yet.")
         params = cfg.check_params(e, load_catalog(sheets=sheets))
+        ready = {r.load_id: r for r in loads if r.status == "silver"}
+        chosen = body.get("load_ids")
+        if chosen is None:
+            chosen = [i for i, r in ready.items() if r.included]
+        if not chosen:
+            raise ApiError(400, "Choose at least one file for this run.")
+        if set(chosen) - set(ready):
+            raise ApiError(409, "A chosen file was replaced since. Check the files again.")
+        for c in files.clashes(e, [ready[i] for i in ready if i in chosen]):
+            names = " and ".join(ready[i].source_name for i in c["load_ids"])
+            what = (
+                f"both cover {files.month_name(c['month'])}" if c["month"] else "are the same file"
+            )
+            raise ApiError(
+                409, f"{names} {what}: their rows would count twice. Leave one out of this run."
+            )
+        waiting = [r.load_id for r in loads if r.status != "silver" and r.included]
 
         def work(job: Job):
+            files.drop_old_versions(e)
+            if files.use_only(e, [*chosen, *waiting]):
+                refresh_catalog(e)
+
             def tick(done: int, total: int, ref: str) -> None:
                 job.done, job.total, job.current = done, total, ref
 
@@ -1429,6 +1513,7 @@ class Service:
             "manifest": jsonable(run.manifest),
             "checks": jsonable(check_table(run)),
             "categories_changed": changed(e, run.manifest.get("categories")),
+            "files_changed": files.changed(e, run.manifest),
         }
 
     def exceptions(self, name: str, run_id: str, q: dict[str, str]) -> dict[str, Any]:
@@ -1632,6 +1717,8 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/pick-files", "pick_files"),
         ("GET", r"/e/(?P<name>[^/]+)", "overview"),
         ("GET", r"/e/(?P<name>[^/]+)/loads", "loads"),
+        ("GET", r"/e/(?P<name>[^/]+)/files", "files"),
+        ("POST", r"/e/(?P<name>[^/]+)/free-space", "free_space"),
         ("GET", r"/e/(?P<name>[^/]+)/load-tasks", "load_tasks"),
         ("POST", r"/e/(?P<name>[^/]+)/upload", "upload"),
         ("POST", r"/e/(?P<name>[^/]+)/load-folder", "load_folder"),

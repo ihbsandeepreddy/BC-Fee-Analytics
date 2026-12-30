@@ -64,6 +64,13 @@ class LoadRecord(BaseModel):
     status: str = Field("bronze", description="bronze | silver | needs_mapping")
     loaded_at: datetime
     superseded_by: str | None = None
+    included: bool = Field(True, description="Whether the tests and outputs use this file.")
+    months: dict[str, int] = Field(
+        default_factory=dict, description="Rows per month end, for reports with a month column."
+    )
+    removed_at: datetime | None = Field(
+        None, description="When the files of a replaced load were deleted to free space."
+    )
 
     @property
     def current(self) -> bool:
@@ -118,5 +125,14 @@ class Manifest(BaseModel):
                 return
         raise KeyError(record.load_id)
 
-    def current_loads(self, report: str | None = None) -> list[LoadRecord]:
+    def find_same_file(self, report: str, sha256: str) -> LoadRecord | None:
+        """A current load of these bytes, whatever its as-on date."""
+        return next((r for r in self.kept_loads(report) if r.sha256 == sha256), None)
+
+    def kept_loads(self, report: str | None = None) -> list[LoadRecord]:
+        """Every load not replaced by a later one, used or left out."""
         return [r for r in self.loads if r.current and (report is None or r.report == report)]
+
+    def current_loads(self, report: str | None = None) -> list[LoadRecord]:
+        """The loads the tests and outputs use: kept and not left out by the auditor."""
+        return [r for r in self.kept_loads(report) if r.included]

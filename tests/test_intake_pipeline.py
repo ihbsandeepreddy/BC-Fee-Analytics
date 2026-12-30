@@ -2,6 +2,7 @@ import os
 import stat
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -111,7 +112,10 @@ def test_new_file_supersedes_old_for_same_date(tmp_path, engagement):
 
 def test_two_tapes_union_in_one_view(tmp_path, engagement):
     ingest_file(engagement, register(tmp_path), date(2026, 12, 31), pii_key=PII_KEY)
-    ingest_file(engagement, register(tmp_path), TAPE, pii_key=PII_KEY)
+    # The same bytes under a second date would count twice; another period's file differs.
+    second = Path(register(tmp_path))
+    second.write_bytes(second.read_bytes().rstrip() + b"\n\n")
+    ingest_file(engagement, second, TAPE, pii_key=PII_KEY)
     con = open_catalog(engagement)
     got = con.execute(
         "SELECT _tape_date, count(*) FROM silver_disbursements GROUP BY 1 ORDER BY 1"

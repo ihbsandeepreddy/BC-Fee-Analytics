@@ -203,7 +203,15 @@ rec = restandardise(engagement, rec.load_id, pii_key=key)  # after editing mappi
   > `unmapped`. Two headers on one column -> `conflict`, neither loaded.
 - If a Key column is not mapped, the load stops at Bronze with status `needs_mapping`.
 - Same bytes, same report, same as-on date: returns the existing load. A different file for
-  the same report and date supersedes the earlier one.
+  the same report and date supersedes the earlier one. Same bytes under another date: refused
+  (rows would count twice); with `force` the load moves to the new date.
+- Portfolio and Customer master (`storage.files.SNAPSHOTS`): refused, before any copy is made,
+  when the rows sampled from the file are all of one month and it is not the as-on date's.
+- `LoadRecord.included`: whether tests, screens and outputs use the load.
+  `Manifest.current_loads()` = the loads in use; `kept_loads()` = also those left out.
+- Disk space (`storage.files`): files are written once and never changed. Earlier Silver
+  versions of a rebuilt load are deleted after the rebuild; files of replaced loads only when
+  the auditor asks (`free_space`). Manifest records always stay (`removed_at`).
 
 ## 5. Results contract (check engine)
 
@@ -399,7 +407,10 @@ is open.
   category column: `{key, heading, options, values: [{value, rows, standard, likely}], todo}`;
   POST `{maps: {"portfolio.asset_class": {"SUB": "NPA"}}}`),
   `GET /api/e/<e>/readiness`, `GET|POST /api/e/<e>/runs` (POST `{sheets: [a4a, a4b],
-  period_start, period_end}` starts a job), `GET /api/e/<e>/runs/<id>/checks`,
+  period_start, period_end, load_ids}` starts a job; `load_ids` = the files to use from now
+  on, 409 when two of them hold the same data; `run.json` keeps `loads` and `left_out`),
+  `GET /api/e/<e>/files` (`{files, clashes, replaced, unused}`: the files to choose from, and
+  the bytes nothing uses), `POST /api/e/<e>/free-space` (deletes the files of replaced loads), `GET /api/e/<e>/runs/<id>/checks`,
   `.../exceptions?check=&severity=&status=&q=&limit=`, `POST /api/e/<e>/dispositions`,
   `GET|POST /api/e/<e>/exports`, `GET /api/e/<e>/exports/file?path=`,
   `POST /api/e/<e>/exports/open`, `GET|POST /api/e/<e>/settings`,

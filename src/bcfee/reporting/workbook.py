@@ -2521,6 +2521,19 @@ def _config(wb, title, ctx: Ctx, e: Engagement, st: dict, run: RunData) -> None:
     pair("Period of the run", ctx.period)
     pair("Data as on", m.get("as_on_date"))
     s.append([])
+    if m.get("loads"):
+        names = {r.slug: r.name for r in load_dictionary().reports}
+
+        def said(x: dict) -> str:
+            text = f"{x['source_name']}, as on {date.fromisoformat(x['as_on_date']):%d-%m-%Y}"
+            return text + (f", {x['rows_silver']:,} rows" if "rows_silver" in x else "")
+
+        s.section("Files used in this run", 4)
+        for x in m["loads"]:
+            pair(names.get(x["report"], x["report"]), said(x))
+        for x in m.get("left_out") or []:
+            pair(f"Left out: {names.get(x['report'], x['report'])}", said(x))
+        s.append([])
     params = cfg.parameter_catalog(run.specs)
     s.section(f"Test parameters ({len(params)})", len(cols))
     s.cols = cols

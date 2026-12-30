@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Header, Card, Btn, Field, Badge, Msg, NeedEngagement, plural } from "../ui.jsx";
-import { api, count } from "../api.js";
+import { api, bytes, count, dmy } from "../api.js";
 
 const MAX_IN_WINDOW = 200 * 1024 * 1024; // larger files are read by the engine, from disk
 const OK = /\.(csv|txt|tsv|xlsx|xlsm)$/i;
@@ -68,13 +68,15 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   const [err, setErr] = useState("");
   const [outs, setOuts] = useState([]);
   const [loads, setLoads] = useState(null);
+  const [disk, setDisk] = useState(null); // the files kept, and the space replaced ones take
+  const [asked, setAsked] = useState(false);
   const [dirState, setDirState] = useState(""); // "", "looking", "missing", "empty", "ok"
   const [sub, setSub] = useState(true);
   const [preview, setPreview] = useState({}); // file -> {report, method, score, candidates}
   const [chosen, setChosen] = useState({}); // file -> report slug the auditor confirmed
   const [confirmed, setConfirmed] = useState(false);
 
-  useEffect(() => { if (engagement) api.loads(engagement).then(setLoads).catch(() => setLoads([])); }, [engagement, overview]);
+  useEffect(() => { if (engagement) { api.loads(engagement).then(setLoads).catch(() => setLoads([])); api.files(engagement).then(setDisk).catch(() => setDisk(null)); } }, [engagement, overview]);
   useEffect(() => {
     if (!folder.trim()) { setFound([]); setDirState(""); return; }
     setDirState("looking");
@@ -171,6 +173,11 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
     setBusy(""); setSent((n) => n + 1);
   };
   const [tone, note] = KEY_NOTE[ks];
+  const sameDate = (disk?.files || []).filter((f) => f.as_on === tape);
+  const free = async () => {
+    setAsked(false); setErr("");
+    try { setDisk(await api.freeSpace(engagement)); } catch (e) { setErr(e.message); }
+  };
   const active = tasks.filter((t) => t.state === "queued" || t.state === "running");
   const finished = tasks.filter((t) => t.state === "done" || t.state === "failed").reverse().flatMap((t) => t.result
     || [{ file: t.files.join(", "), ok: false, error: t.error, candidates: [], warnings: [] }]);
@@ -269,6 +276,7 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
             <Field id="hr" label="Header row (optional)"><input id="hr" type="number" min="1" value={hdr} onChange={(e) => setHdr(e.target.value)} /></Field>
           </div>
           <label className="check"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />Reload even if this exact file was loaded before</label>
+          {sameDate.length > 0 && <Msg tone="info">Already loaded as on {dmy(tape)}: {sameDate.map((f) => `${f.name} (${f.file})`).join(", ")}. A different file for the same report and date replaces it. Files of another month need their own month end here, and are kept beside it.</Msg>}
           <Msg tone="err">{err}</Msg>
           {tab === "upload"
             ? <Btn disabled={!good.length || !!busy} onClick={loadUploads}>{busy || `Load ${good.length || ""} file${good.length === 1 ? "" : "s"}`}</Btn>
@@ -294,6 +302,15 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
                 <td className="r">{count(r.rows)}</td><td className="r">{count(r.rejected)}</td><td className="r">{count(r.duplicate_keys)}</td><td>{r.missing_required.join(", ")}</td></tr>
             ))}</tbody>
           </table></div>
+        )}
+        {disk?.unused > 0 && active.length === 0 && (
+          <div className="stack">
+            <div className="between">
+              <span className="small">Files that nothing uses any more take <b>{bytes(disk.unused)}</b>{disk.replaced.length > 0 ? `: ${disk.replaced.map((r) => `${r.file} (${r.report}, as on ${dmy(r.as_on)}), since replaced`).join("; ")}` : " (left by loads that did not finish)"}.</span>
+              {!asked && <Btn kind="ghost" onClick={() => setAsked(true)}>Free up {bytes(disk.unused)}</Btn>}
+            </div>
+            {asked && <div className="between"><Msg tone="info">This deletes the app's copies of those files for good. The files in use and your own originals are not touched, and the record of each load stays.</Msg><div className="inline"><Btn kind="ghost" onClick={() => setAsked(false)}>Keep them</Btn><Btn onClick={free}>Delete the copies</Btn></div></div>}
+          </div>
         )}
       </Card>
     </>

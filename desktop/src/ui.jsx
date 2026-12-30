@@ -54,14 +54,15 @@ export const plural = (n, one, many) => `${Number(n).toLocaleString("en-IN")} ${
 
 // Loans whose category is not mapped have no fee, and a run made before a change of
 // categories is out of date: both are said wherever results are read.
-export function CategoryGap({ engagement, go, version, stale }) {
+export function CategoryGap({ engagement, go, version, stale, files }) {
   const [cats, setCats] = useState([]);
   useEffect(() => { setCats([]); if (engagement) api.categories(engagement).then(setCats).catch(() => {}); }, [engagement, version]);
   const open = cats.filter((c) => c.todo);
   const product = open.find((c) => c.column === "product_type");
-  if (!open.length && !stale) return null;
+  if (!open.length && !stale && !files) return null;
   return <>
     {open.length > 0 && <div className="between"><Msg tone={product ? "err" : "info"}>{product ? `${count(product.todo_rows)} loans have no product, so the BC fee leaves them out. Map ${product.heading} to MFI, BMS, BSS or Other. ` : ""}Not mapped yet: {open.map((c) => `${c.heading} (${count(c.todo)})`).join(", ")}. Tests that need them do not run.</Msg><Btn onClick={() => go("mapping")}>Map categories</Btn></div>}
+    {files && <div className="between"><Msg tone="err">The files in use have changed since this run (loaded, rebuilt, or left out). Run the tests again before using its results or exporting.</Msg><Btn onClick={() => go("run")}>Open Run tests</Btn></div>}
     {stale && <div className="between"><Msg tone="err">The categories have changed since this run. Run the tests again before using its results or exporting.</Msg><Btn onClick={() => go("run")}>Open Run tests</Btn></div>}
   </>;
 }

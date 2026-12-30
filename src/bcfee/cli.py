@@ -114,7 +114,7 @@ def _cmd_standardise(a: argparse.Namespace) -> int:
 def _cmd_status(a: argparse.Namespace) -> int:
     e = Engagement(Path(a.engagement).resolve())
     m = Manifest.read(e)
-    loads = m.current_loads()
+    loads = m.kept_loads()
     if not loads:
         print("no loads yet")
     for rec in loads:

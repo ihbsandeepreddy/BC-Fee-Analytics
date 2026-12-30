@@ -21,10 +21,12 @@ import yaml
 from bcfee.dictionary import load_dictionary
 from bcfee.intake import ingest_file, restandardise
 from bcfee.intake.mapping import read_confirmed
+from bcfee.intake.pipeline import LoadRefused
 from bcfee.intake.readers import CSV_SUFFIXES, XLSX_SUFFIXES
 from bcfee.intake.standardise import make_token
 from bcfee.storage import Engagement, Manifest
 from bcfee.storage.catalog import refresh_catalog
+from bcfee.storage.files import drop_old_versions
 from bcfee.storage.manifest import LoadRecord
 
 #: libyaml when available: about 5x faster on the large dictionary and catalog.
@@ -150,6 +152,8 @@ def _ingest_one(
     except DetectionError as exc:
         cands = [str(c[0]) for c in (exc.args[1] if len(exc.args) > 1 else [])]
         return LoadOutcome(label, error=str(exc.args[0]), candidates=cands)
+    except LoadRefused as exc:
+        return LoadOutcome(label, error=str(exc))
     except Exception as exc:  # noqa: BLE001 - shown to the auditor per file
         return LoadOutcome(label, error=f"{type(exc).__name__}: {exc}")
 
@@ -366,7 +370,7 @@ def confirm_mappings(
         ),
         encoding="utf-8",
     )
-    loads = [r for r in Manifest.read(e).current_loads() if r.report == report_slug]
+    loads = [r for r in Manifest.read(e).kept_loads() if r.report == report_slug]
     try:
         sizes = [max(r.rows_bronze, 1) for r in loads]
 
@@ -386,6 +390,7 @@ def confirm_mappings(
         ]
     finally:
         refresh_catalog(e)
+        drop_old_versions(e)
 
 
 def list_exports(e: Engagement) -> list[Path]:

@@ -68,7 +68,10 @@ The left menu lists the steps in order; **Overview** shows which are done.
    holidays, the engagement team and every test's parameters. **Export configuration**
    saves these settings and your confirmed column mappings to a small `.json` file (never
    client data); **Import configuration** applies it to another engagement.
-8. **Run tests.** Runs Basic Analytics and Fraud Risk Analytics with the saved
+8. **Run tests.** First check **Files for this run**: each file with its month, rows, POS and
+   whether it changed since the last run. Untick a file to leave it out; it stays loaded. Two
+   files holding the same month or the same data stop the run until one is unticked. Then press
+   **Confirm files and run tests**. Runs Basic Analytics and Fraud Risk Analytics with the saved
     settings (untick either to run only the
    other). A test whose report was not received shows *Not run, data not received*. Click a
    test for its analytical procedure and its exceptions.

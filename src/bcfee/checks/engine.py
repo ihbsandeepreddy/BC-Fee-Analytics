@@ -440,10 +440,18 @@ def _run_manifest(e: Engagement, run_id: str, ctx: RunContext, sheets, refs) -> 
             "sha256": r.sha256,
             "rows_silver": r.rows_silver,
             "rows_rejected": r.rows_rejected,
+            "silver_version": r.silver_version,
+            "months": r.months,
         }
         for r in Manifest.read(e).current_loads()
         if r.status == "silver"
     ]
+    left_out = [
+        {"load_id": r.load_id, "report": r.report, "as_on_date": r.as_on_date.isoformat(),
+         "source_name": r.source_name}
+        for r in Manifest.read(e).kept_loads()
+        if r.status == "silver" and not r.included
+    ]  # fmt: skip
     return {
         "run_id": run_id,
         "engagement": e.root.name,
@@ -459,6 +467,7 @@ def _run_manifest(e: Engagement, run_id: str, ctx: RunContext, sheets, refs) -> 
         "code_version": __version__,
         "categories": saved(e),
         "loads": loads,
+        "left_out": left_out,
     }
 
 

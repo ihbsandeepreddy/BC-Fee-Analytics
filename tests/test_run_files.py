@@ -1,0 +1,148 @@
+"""Which files a run uses: months side by side, no rows counted twice, no space wasted
+(synthetic values only)."""
+
+import csv
+import json
+from datetime import date
+
+import pytest
+from openpyxl import load_workbook
+
+from bcfee import workflow
+from bcfee.api import ApiError, Service
+from bcfee.intake.pipeline import ingest_file
+from bcfee.storage import Manifest, files
+from tests.test_api import _wait
+from tests.test_month_on_month import MONTHS, _row
+
+SEP, OCT = MONTHS[1], MONTHS[2]
+
+
+def _file(folder, i, name, lans=("L1", "L2"), rows=1):
+    path = folder / name
+    data = [_row(i, lan) for lan in lans] * rows
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, list(data[0]))
+        w.writeheader()
+        w.writerows(data)
+    return path
+
+
+@pytest.fixture
+def svc(tmp_path):
+    s = Service(tmp_path / "ws")
+    s.create("eng", {})
+    return s
+
+
+def _months(svc, e):
+    con = svc_connect(e)
+    try:
+        return con.execute("SELECT month FROM v_months ORDER BY 1").fetchall()
+    finally:
+        con.close()
+
+
+def svc_connect(e):
+    from bcfee.reporting.portfolio import connect
+
+    return connect(e)
+
+
+def test_two_months_stay_side_by_side_and_can_be_left_out(svc, tmp_path):
+    e = svc.eng("eng")
+    a = ingest_file(e, _file(tmp_path, 1, "PORTFOLIO_SEP.csv"), SEP, report="portfolio")
+    b = ingest_file(e, _file(tmp_path, 2, "PORTFOLIO_OCT.csv"), OCT, report="portfolio")
+    got = svc.files("eng")
+    assert [(f["months"], f["included"]) for f in got["files"]] == [
+        ([str(SEP)], True), ([str(OCT)], True)]  # fmt: skip
+    assert got["clashes"] == [] and got["unused"] == 0
+    assert _months(svc, e) == [(SEP,), (OCT,)]
+
+    job = _wait(svc, svc.start_run("eng", {"load_ids": [b.load_id]}))
+    assert job["state"] == "done", job
+    assert _months(svc, e) == [(OCT,)]
+    run = json.loads((e.results_dir(job["result"]["run_id"]) / "run.json").read_text())
+    assert [x["load_id"] for x in run["loads"]] == [b.load_id]
+    assert [x["load_id"] for x in run["left_out"]] == [a.load_id]
+    assert not svc.checks("eng", run["run_id"])["files_changed"]
+    assert len(svc.loads("eng")) == 2  # still loaded
+
+    svc.export("eng", {"kind": "xlsx", "run_id": run["run_id"]})
+    book = load_workbook(next(e.root.glob("exports/**/*.xlsx")), read_only=True)
+    text = {str(c) for ws in book for r in ws.iter_rows(values_only=True) for c in r if c}
+    assert any("PORTFOLIO_SEP.csv" in t for t in text) and any("Left out: " in t for t in text)
+
+    job = _wait(svc, svc.start_run("eng", {"load_ids": [a.load_id, b.load_id]}))
+    assert job["state"] == "done", job
+    assert _months(svc, e) == [(SEP,), (OCT,)]
+    assert svc.checks("eng", run["run_id"])["files_changed"]
+
+
+def test_the_same_file_is_not_counted_twice(svc, tmp_path):
+    e = svc.eng("eng")
+    path = _file(tmp_path, 1, "PORTFOLIO_SEP.csv")
+    first = ingest_file(e, path, SEP, report="portfolio")
+    with pytest.raises(ValueError, match="already loaded as on 30-09-2026"):
+        ingest_file(e, path, OCT, report="portfolio")
+    assert len(Manifest.read(e).loads) == 1
+    moved = ingest_file(e, path, date(2026, 9, 29), report="portfolio", force=True)
+    assert [r.load_id for r in Manifest.read(e).kept_loads()] == [moved.load_id]
+    assert Manifest.read(e).get(first.load_id).superseded_by == moved.load_id
+
+
+def test_the_reason_is_shown_plainly(svc, tmp_path):
+    e = svc.eng("eng")
+    path = _file(tmp_path, 1, "PORTFOLIO_SEP.csv")
+    outs = [workflow.ingest_paths(e, [path], d, report="portfolio")[0] for d in (OCT, SEP, OCT)]
+    assert [o.ok for o in outs] == [False, True, False]
+    assert outs[0].error.startswith("The rows of this file are for September 2026")
+    assert outs[2].error.startswith("This same file is already loaded")
+
+
+def test_a_month_entered_wrongly_does_not_replace_the_other(svc, tmp_path):
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path, 1, "PORTFOLIO_SEP.csv"), SEP, report="portfolio")
+    big = _file(tmp_path, 2, "PORTFOLIO_OCT.csv", rows=1500)
+    with pytest.raises(ValueError, match="for October 2026.*Enter 31-10-2026"):
+        ingest_file(e, big, SEP, report="portfolio")
+    assert [r.source_name for r in Manifest.read(e).kept_loads()] == ["PORTFOLIO_SEP.csv"]
+
+
+def test_two_files_of_one_month_stop_the_run(svc, tmp_path):
+    e = svc.eng("eng")
+    a = ingest_file(e, _file(tmp_path, 1, "P_A.csv"), SEP, report="portfolio")
+    b = ingest_file(e, _file(tmp_path, 1, "P_B.csv", ("L1", "L3")), date(2026, 9, 29),
+                    report="portfolio")  # fmt: skip
+    clash = svc.files("eng")["clashes"]
+    assert [c["month"] for c in clash] == [str(SEP)]
+    with pytest.raises(ApiError, match="both cover Sep 2026"):
+        svc.start_run("eng", {})
+    job = _wait(svc, svc.start_run("eng", {"load_ids": [b.load_id]}))
+    assert job["state"] == "done", job
+    assert not Manifest.read(e).get(a.load_id).included
+    assert ingest_file(e, tmp_path / "P_A.csv", SEP, report="portfolio").included
+    with pytest.raises(ApiError, match="at least one"):
+        svc.start_run("eng", {"load_ids": []})
+
+
+def test_old_versions_go_and_replaced_files_only_when_asked(svc, tmp_path):
+    e = svc.eng("eng")
+    a = ingest_file(e, _file(tmp_path, 1, "P_A.csv"), SEP, report="portfolio")
+    v1 = e.absolute(a.silver_path)
+    new = workflow.confirm_mappings(e, "portfolio", {"BranchName": None})[0]
+    assert new.silver_version == 2 and e.absolute(new.silver_path).exists()
+    assert not v1.exists()
+
+    b = ingest_file(e, _file(tmp_path, 1, "P_B.csv", ("L1", "L3")), SEP, report="portfolio")
+    got = svc.files("eng")
+    assert [r["file"] for r in got["replaced"]] == ["P_A.csv"] and got["unused"] > 0
+    assert e.absolute(a.landing_path).exists()
+    done = svc.free_space("eng", {})
+    assert done["freed"] == got["unused"] and done["unused"] == 0 and done["replaced"] == []
+    assert not e.absolute(a.landing_path).exists() and not e.absolute(a.bronze_path).exists()
+    m = Manifest.read(e)
+    assert m.get(a.load_id).removed_at and len(m.loads) == 2
+    assert all(e.absolute(p).exists() for p in (b.landing_path, b.bronze_path, b.silver_path))
+    assert files.unused(e) == []
+    assert _months(svc, e) == [(SEP,)]

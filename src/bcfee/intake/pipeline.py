@@ -2,8 +2,9 @@
 
 :func:`ingest_file` is the single call the CLI, UI and tests use. It is idempotent: loading
 the same bytes again for the same report and date returns the existing load unless
-``force=True``. Loading a different file for the same report and date supersedes the
-earlier load (its files stay on disk; the manifest and catalog stop reading them).
+``force=True``; under another date it is refused, as its rows would count twice. Loading a
+different file for the same report and date supersedes the earlier load (its files stay
+on disk until the auditor frees the space; the manifest and catalog stop reading them).
 """
 
 from __future__ import annotations
@@ -29,14 +30,15 @@ from bcfee.intake.mapping import (
     write_mapping_file,
 )
 from bcfee.intake.progress import REBUILD, LoadProgress
-from bcfee.intake.readers import read_file
+from bcfee.intake.readers import read_file, sample_column
 from bcfee.intake.standardise import standardise
 from bcfee.schemas.lineage import LINEAGE_COLUMNS
+from bcfee.storage import files
 from bcfee.storage.catalog import refresh_catalog
 from bcfee.storage.engagement import Engagement
 from bcfee.storage.manifest import LoadRecord, Manifest
 from bcfee.storage.parquet import write_query
-from bcfee.types import quote_ident, sql_str
+from bcfee.types import DataType, cast_sql, detect_date_format, quote_ident, sql_str
 
 #: DuckDB working memory for one load (override with ``BCFEE_MEMORY_LIMIT=4GB``). Beyond
 #: it work spills to the engagement's ``.tmp`` folder. Measured on 2 crore rows: 2 GB keeps
@@ -152,6 +154,7 @@ def _run_silver(
     if pending:
         rec.warnings.append(f"headers awaiting confirmation: {', '.join(pending)}")
     rec.blank_columns = res.blank_columns + missing_keys
+    rec.months = files.month_rows(e, rec.silver_path) if report.slug in files.SNAPSHOTS else {}
     if missing_keys:
         rec.warnings.append(
             f"key column(s) not mapped: {', '.join(missing_keys)}. The tests that need them "
@@ -161,6 +164,35 @@ def _run_silver(
         rec.warnings.append(f"required columns not found: {', '.join(rec.missing_required)}")
     rec.status = "silver"
     return rec
+
+
+class LoadRefused(ValueError):
+    """A file not loaded because its rows would count twice or replace another month."""
+
+
+def _check_month(src: Path, raw, column: str | None, as_on_date: date) -> None:
+    """Stop before a long load when every row looked at (the start, middle and end of the
+    file) is of one month and it is not the as-on date's: the date is a slip, and the file
+    would replace that other month's."""
+    if column is None:
+        return
+    values = sample_column(src, raw, column)
+    con = duckdb.connect()
+    try:
+        fmt = detect_date_format(con, values)
+        found = con.execute(
+            f"SELECT DISTINCT last_day({cast_sql('v', DataType.DATE, 'report_month', fmt)}) "
+            "FROM (SELECT unnest(?::VARCHAR[]) AS v)",
+            [values],
+        ).fetchall()
+    finally:
+        con.close()
+    seen = {m for (m,) in found if m}
+    if len(seen) == 1 and (m := seen.pop()).replace(day=1) != as_on_date.replace(day=1):
+        raise LoadRefused(
+            f"The rows of this file are for {m:%B %Y}, but the as-on date entered is "
+            f"{as_on_date:%d-%m-%Y}. It was not loaded. Enter {m:%d-%m-%Y} and load it again."
+        )
 
 
 def ingest_file(
@@ -195,9 +227,23 @@ def ingest_file(
     manifest = Manifest.read(e)
     existing = manifest.find_hash(spec.slug, as_on_date, sha)
     if existing and not force:
+        if not existing.included:  # left out of the runs earlier: loading it is to use it
+            existing.included = True
+            manifest.write(e)
         return existing
+    twin = manifest.find_same_file(spec.slug, sha)
+    if twin and twin.as_on_date != as_on_date and not force:
+        raise LoadRefused(
+            f"This same file is already loaded as on {twin.as_on_date:%d-%m-%Y}. Loading it "
+            f"again as on {as_on_date:%d-%m-%Y} would count its rows twice, so it was not "
+            'loaded. To correct the date, tick "Reload even if this exact file was loaded '
+            'before": it then moves to the new date.'
+        )
 
     mapping = map_headers(d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug)))
+
+    if spec.slug in files.SNAPSHOTS and not force:
+        _check_month(src, raw, loaded_columns(mapping).get("report_month"), as_on_date)
 
     loaded_at = datetime.now(UTC).replace(tzinfo=None)
     load_id = f"{loaded_at:%Y%m%dT%H%M%S%f}-{sha[:8]}"
@@ -272,7 +318,10 @@ def ingest_file(
         con.close()
 
     write_mapping_file(e.mapping_path(spec.slug), spec.slug, rec.mapping)
+    manifest = Manifest.read(e)
     manifest.add(rec)
+    if twin and twin.current:  # the same file under a corrected date
+        manifest.get(twin.load_id).superseded_by = rec.load_id
     manifest.write(e)
     if refresh:
         refresh_catalog(e, d)

@@ -559,3 +559,27 @@ def peek_headers(path: str | Path, known: set[str]) -> list[str]:
     if not rows:
         return []
     return [h for h in clean_headers(rows[find_header_row(rows, known)]) if h]
+
+
+def sample_column(path: str | Path, raw: RawTable, column: str) -> list[str]:
+    """Values of one column from the start, middle and end of a client file, without reading
+    the rest: enough to see which month a file is for."""
+    if isinstance(raw.table, pa.Table):
+        return [v for v in raw.table.column(column).unique().to_pylist() if v]
+    path = Path(path)
+    delim, encoding = _sniff(path)
+    if encoding == "utf-16":  # a jump may land inside a character
+        return []
+    at, size, chunk = raw.headers.index(column), path.stat().st_size, 1 << 16
+    out: set[str] = set()
+    with path.open("rb") as f:
+        for part in range(9):
+            start = max(size - chunk, 0) * part // 8
+            f.seek(start)
+            lines = f.read(chunk).decode(encoding, errors="replace").splitlines()
+            # The first line is cut by the jump (or is the header), the last by the chunk.
+            lines = lines[1 if start else raw.header_row : -1]
+            for row in csv.reader(lines, delimiter=delim):
+                if len(row) == len(raw.headers) and row[at].strip():
+                    out.add(row[at])
+    return sorted(out)
