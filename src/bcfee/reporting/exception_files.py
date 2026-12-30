@@ -221,31 +221,35 @@ def install_links(con, d: Dictionary, report_of: dict[str, str]) -> None:
         if not _has(con, view):
             continue
         names = {c.name for c in rep.columns}
-        conds = []
-        # The exception names its row.
-        conds.append("x.source_load_id = r._load_id AND x.source_row_no = r._row_no")
+        types = {
+            t
+            for (t,) in con.execute(
+                f"SELECT DISTINCT entity_type FROM _xr WHERE report = '{slug}'"
+            ).fetchall()
+        }
+        if not types:
+            continue
+        # How an exception finds its rows: (which exceptions, their value, the row's value).
+        # Each is a join of its own, matched by equality: one join on "this OR that" would
+        # compare every exception with every row, which never ends on crores of loans.
+        ways = []
         # The flagged key is one of the report's columns (after a 'report|' prefix).
         k = f"regexp_replace(x.entity_id, '^{slug}( \\([a-z ]+\\))?\\|', '')"
         for et, col in RECORD_KEYS.items():
             if col in names:
-                extra = (
-                    " OR regexp_replace(" + k + ", '^[A-Z_]+\\|', '') = r.complaint_id"
-                    if et == "complaint"
-                    else ""
-                )
-                conds.append(
-                    f"(x.entity_type = '{et}' AND ({k} = CAST(r.{col} AS VARCHAR){extra}))"
-                )
+                ways.append((et, k, f"CAST(r.{col} AS VARCHAR)"))
+                if et == "complaint":
+                    bare = f"regexp_replace({k}, '^[A-Z_]+\\|', '')"
+                    ways.append((et, bare, "CAST(r.complaint_id AS VARCHAR)"))
         if slug == "cash_transactions":
-            conds.append(
-                "(x.entity_type = 'account_day' AND x.entity_id = r.account_number_masked || '|' "
-                "|| CAST(r.transaction_date AS VARCHAR) || '|' || r.transaction_type)"
+            row = (
+                "r.account_number_masked || '|' || CAST(r.transaction_date AS VARCHAR) || '|' "
+                "|| r.transaction_type"
             )
+            ways.append(("account_day", "x.entity_id", row))
         if slug == "charges":
-            conds.append(
-                "(x.entity_type = 'charge' AND x.entity_id = r.lan || '|' || r.charge_type || '|' "
-                "|| CAST(r.charge_date AS VARCHAR))"
-            )
+            row = "r.lan || '|' || r.charge_type || '|' || CAST(r.charge_date AS VARCHAR)"
+            ways.append(("charge", "x.entity_id", row))
         keys = [c for c in rep.key_columns if c in names]
         if keys:
             kexpr = " || '|' || ".join(f"CAST(r.{c} AS VARCHAR)" for c in keys)
@@ -253,30 +257,40 @@ def install_links(con, d: Dictionary, report_of: dict[str, str]) -> None:
                 month = "last_day(coalesce(r.report_month, r._tape_date))"
                 kexpr = f"r.lan || '|' || CAST({month} AS VARCHAR)"
             ident = keys[-1] if slug in ("customer_master", "complaints") else keys[0]
-            conds.append(
-                f"(x.entity_type = 'record' AND ({k} = {kexpr} OR list_contains("
-                f"string_split({k}, ','), CAST(r.{ident} AS VARCHAR))))"
+            ways.append(("record", k, kexpr))
+            ways.append(
+                ("record", f"unnest(string_split({k}, ','))", f"CAST(r.{ident} AS VARCHAR)")
             )
+        found = "SELECT x.xid, x.entity_type, r._load_id AS _lid, r._row_no AS _rno, "
+        dated = slug in ("portfolio", "customer_master")
+        found += f"{'coalesce(r.report_month, r._tape_date)' if dated else 'NULL'} AS _on"
+        joins = [
+            # The exception names its row.
+            f"{found} FROM _xr x JOIN {view} r ON x.source_load_id = r._load_id "
+            f"AND x.source_row_no = r._row_no WHERE x.report = '{slug}'"
+        ]
+        joins += [
+            f"{found} FROM (SELECT x.xid, x.entity_type, {mine} AS _k FROM _xr x "
+            f"WHERE x.report = '{slug}' AND x.entity_type = '{et}') x "
+            f"JOIN {view} r ON x._k = {row}"
+            for et, mine, row in ways
+            if et in types
+        ]
         # Portfolio rows: the month of the exception, else the latest month of the loan.
         pf = (
             " QUALIFY x.entity_type <> 'lan' OR row_number() OVER (PARTITION BY x.xid ORDER BY "
-            "(last_day(coalesce(r.report_month, r._tape_date)) = last_day(x_as_on)) DESC, "
-            "coalesce(r.report_month, r._tape_date) DESC) = 1"
+            "(last_day(x._on) = last_day(xx.as_on_date)) DESC, x._on DESC) = 1"
             if slug == "portfolio"
-            else " QUALIFY row_number() OVER (PARTITION BY x.xid ORDER BY "
-            "coalesce(r.report_month, r._tape_date) DESC) = 1"
+            else " QUALIFY row_number() OVER (PARTITION BY x.xid ORDER BY x._on DESC) = 1"
             if slug == "customer_master"
             else ""
         )
         con.execute(
             f"""INSERT INTO _xlink
                 SELECT xid, '{slug}', _lid, _rno FROM (
-                  SELECT x.xid, r._load_id AS _lid, r._row_no AS _rno, xx.as_on_date AS x_as_on,
-                         x.entity_type,
-                         row_number() OVER (PARTITION BY x.xid ORDER BY r._row_no) AS _n
-                  FROM _xr x JOIN _x xx ON xx.xid = x.xid
-                  JOIN {view} r ON ({" OR ".join(conds)})
-                  WHERE x.report = '{slug}'
+                  SELECT x.xid, x._lid, x._rno,
+                         row_number() OVER (PARTITION BY x.xid ORDER BY x._rno) AS _n
+                  FROM ({" UNION ".join(joins)}) x JOIN _x xx ON xx.xid = x.xid
                   {pf})
                 WHERE _n <= {MAX_LINKED}"""
         ).fetchall()
