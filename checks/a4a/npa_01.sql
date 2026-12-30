@@ -1,6 +1,7 @@
 -- NPA-01 Standard vs NPA tagging: our tag is Standard at DPD 0-90 and NPA above 90. Flags
 -- loans above 90 DPD tagged STANDARD (they stay in the fee base) and the reverse.
 -- requires: portfolio
+-- needs: portfolio.asset_class, portfolio.dpd
 -- population: SELECT count(*) FROM v_portfolio
 SELECT lan AS entity_id, 'lan' AS entity_type, lan, branch_code, product_type,
        max(month) AS as_on_date, 'NPA' AS expected, 'STANDARD' AS actual, max(dpd) AS max_dpd,

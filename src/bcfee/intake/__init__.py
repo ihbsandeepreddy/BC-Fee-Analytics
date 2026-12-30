@@ -7,12 +7,11 @@ from bcfee.intake.detect import Detection, DetectionError, detect_report
 from bcfee.intake.mapping import map_headers
 from bcfee.intake.pipeline import ingest_file, pii_key_from_env, restandardise
 from bcfee.intake.readers import RawTable, UnsupportedFileError, read_file
-from bcfee.intake.standardise import PiiKeyMissing, make_token
+from bcfee.intake.standardise import make_token
 
 __all__ = [
     "Detection",
     "DetectionError",
-    "PiiKeyMissing",
     "RawTable",
     "UnsupportedFileError",
     "detect_report",

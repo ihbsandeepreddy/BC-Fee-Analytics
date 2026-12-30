@@ -3,6 +3,7 @@
 -- DPD is back to zero within 3 months; loans that leave the portfolio with POS, no receipt
 -- and no event.
 -- requires: portfolio, loan_events
+-- partial: collections
 -- population: SELECT count(*) FROM silver_loan_events
 -- param follow_months = 3
 WITH after AS (
@@ -25,7 +26,7 @@ gone AS (
   SELECT p.lan, 'left the portfolio with POS and no receipt or event', p.month, p.closing_pos,
          NULL, p.branch_code, 'High'
   FROM v_portfolio p JOIN seen s ON s.lan = p.lan AND s.last_month = p.month
-  WHERE p.month < (SELECT max(month) FROM v_portfolio) AND p.closing_pos > 0
+  WHERE EXISTS (SELECT 1 FROM v_coll) AND p.month < (SELECT max(month) FROM v_portfolio) AND p.closing_pos > 0
     AND NOT coalesce(p.write_off_flag, FALSE)
     AND NOT EXISTS (SELECT 1 FROM v_coll c WHERE c.lan = p.lan AND NOT c.is_reversed
                     AND c.month = last_day(p.month + INTERVAL 1 MONTH))

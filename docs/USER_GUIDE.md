@@ -57,8 +57,8 @@ The left menu lists the steps in order; **Overview** shows which are done.
    in the background with a percentage. When an update teaches the engine more headings, the
    same screen offers a rebuild, so the file does not need loading again. If the Portfolio has
    no MFI, BMS or BSS column, tag each business vertical there under **Product of each business
-   vertical**: it sets the fee rate and applies at once. Files with customer names need the PII
-   key to load or rebuild.
+   vertical**: it sets the fee rate and applies at once. Every heading is listed with examples from the
+   file: press **Confirm** on each one you have checked. Without the PII key names stay blank.
 5. **Data readiness.** What was received, rejected rows, and missing required columns.
 6. **Find records.** Look up a LAN, customer, agent or any value across every loaded report.
 7. **Analytics settings.** The yellow cells of the Basic Analytics and Fraud Risk

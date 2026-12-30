@@ -1,7 +1,9 @@
 -- FBF-07 Product relabelled for a higher rate: PRODUCT_TYPE in the portfolio file against the
 -- disbursement register, and loans whose PRODUCT_TYPE changes during their life. Flags any
 -- loan moved into BSS or OTHER after disbursement.
--- requires: portfolio, disbursements
+-- requires: portfolio
+-- partial: disbursements
+-- needs: portfolio.product_type
 -- population: SELECT count(DISTINCT lan) FROM v_portfolio
 WITH p AS (
   SELECT lan, month, product_type, closing_pos, branch_code,

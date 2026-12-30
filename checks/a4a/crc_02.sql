@@ -1,7 +1,8 @@
 -- CRC-02 Disbursements reach the portfolio: every loan disbursed in the period is in the
 -- month-end portfolio (with CLOSING_POS not above DISBURSEMENT_AMOUNT) and has a
 -- processing fee row in report 6.
--- requires: disbursements, portfolio, charges
+-- requires: disbursements, portfolio
+-- partial: charges
 -- population: SELECT count(*) FROM silver_disbursements WHERE disbursement_date BETWEEN {{fy_start}} AND {{fy_end}}
 WITH d AS (
   SELECT * FROM silver_disbursements
@@ -24,4 +25,4 @@ FROM d LEFT JOIN first_pf p ON p.lan = d.lan
 WHERE p.lan IS NULL
    OR p.first_month > last_day(d.disbursement_date + INTERVAL 1 MONTH)
    OR p.max_pos > d.disbursement_amount
-   OR d.lan NOT IN (SELECT lan FROM fee)
+   OR (EXISTS (SELECT 1 FROM fee) AND d.lan NOT IN (SELECT lan FROM fee))

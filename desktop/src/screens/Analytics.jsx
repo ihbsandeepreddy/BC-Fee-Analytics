@@ -55,9 +55,9 @@ export default function Analytics({ go, engagement, overview }) {
         <span className="muted">Latest month {mon(d.latest_month)} · {months.length} months</span>
       </Header>
       <div className="grid3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
-        <Stat tone="violet" label="BC fee recomputed" value={inr(k.recomputed)} sub="Months with a booking, F1 to F9" />
-        <Stat tone="lime" label="BC fee booked" value={inr(k.booked)} sub="Fee ledger (report GL)" />
-        <Stat tone={Math.abs(n(k.difference) || 0) > 0 ? "dark" : "white"} label="Booked minus recomputed" value={inr(k.difference)} sub={k.difference_pct === null || k.difference_pct === undefined ? "No booking loaded" : `${pct(k.difference_pct, 2)} of booked`} />
+        <Stat tone="violet" label="BC fee recomputed" value={inr(k.recomputed)} sub={k.booked === null ? "Every month loaded, F1 to F9" : "Months with a booking, F1 to F9"} />
+        <Stat tone="lime" label="BC fee booked" value={k.booked === null ? "Not loaded" : inr(k.booked)} sub="Fee ledger (report GL)" />
+        <Stat tone={Math.abs(n(k.difference) || 0) > 0 ? "dark" : "white"} label="Booked minus recomputed" value={k.difference === null ? "-" : inr(k.difference)} sub={k.difference_pct === null || k.difference_pct === undefined ? "No booking loaded" : `${pct(k.difference_pct, 2)} of booked`} />
         <Stat label="Standard AUM (average)" value={inr(k.std_aum)} sub={`${count(k.loans)} loans · POS ${inr(k.pos)}`} />
         <Stat label="Highest 90+ DPD %" value={pct(k.npa_pct, 2)} sub={`By product, ${mon(d.latest_month)}: drives the performance fee slab`} />
       </div>

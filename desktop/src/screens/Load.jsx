@@ -5,7 +5,7 @@ import { api, count } from "../api.js";
 const MAX_IN_WINDOW = 200 * 1024 * 1024; // larger files are read by the engine, from disk
 const OK = /\.(csv|txt|tsv|xlsx|xlsm)$/i;
 const KEY_NOTE = {
-  none: ["orange", "No PII key entered: files with PAN, names, phones or account numbers cannot be loaded."],
+  none: ["orange", "No PII key entered: files still load, with customer and employee names left blank. Enter the key to fill them."],
   new: ["violet", "This engagement has no key yet. The key is remembered (as a check value, never the key) at the first load."],
   match: ["lime", "Key matches this engagement."],
   mismatch: ["orange", "This is not the key this engagement was loaded with."],
@@ -14,11 +14,9 @@ const KEY_NOTE = {
 function Outcomes({ outs }) {
   if (!outs.length) return null;
   const ok = outs.filter((o) => o.ok);
-  const keyless = outs.filter((o) => o.needs_key);
   return (
     <Card>
       <h2>{ok.length} of {plural(outs.length, "file")} loaded</h2>
-      {keyless.length > 0 && <Msg tone="err">{plural(keyless.length, "file")} {keyless.length === 1 ? "holds" : "hold"} personal data and need the engagement's PII key. Enter it in the PII key box, then load {keyless.length === 1 ? "that file" : "those files"} again (the files that loaded are kept).</Msg>}
       <div className="stack">
         {outs.map((o, i) => (
           <div className="row" key={i}>

@@ -120,7 +120,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
                   <tr className="detail"><td colSpan={9}>
                     <div className="stack">
                       {c.procedure && <div><span className="label">Analytical procedure</span><p className="small" style={{ margin: "4px 0 0" }}>{c.procedure}</p></div>}
-                      {c.message && c.message.includes("\n") && <pre className="small muted">{c.message}</pre>}
+                      {c.message && (c.message.includes("\n") ? <pre className="small muted">{c.message}</pre> : <p className="small" style={{ margin: "4px 0 0" }}>{c.message}</p>)}
                       {c.exceptions > 0 && <div><Btn kind="ghost" onClick={() => openExceptions(c.ref)}>Review {count(c.exceptions)} exception{c.exceptions === 1 ? "" : "s"} of {c.ref}</Btn></div>}
                     </div>
                   </td></tr>

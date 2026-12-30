@@ -2,6 +2,7 @@
 -- receipt in the month and no reschedule / restructure. Branches where more than 5% of cures
 -- have no cash are flagged too.
 -- requires: portfolio, collections
+-- partial: loan_events
 -- population: SELECT count(*) FROM v_portfolio
 -- param branch_share_pct = 5
 -- param min_cures = 10

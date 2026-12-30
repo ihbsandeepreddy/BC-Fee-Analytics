@@ -1,7 +1,8 @@
 -- FEF-06 Receipts reversed and not reposted: reversed receipts with no new receipt of the
 -- same amount on the loan within 7 days, and branches whose reversal rate is more than 2
 -- standard deviations above the branches of its state.
--- requires: collections, portfolio
+-- requires: collections
+-- partial: portfolio
 -- population: SELECT count(*) FROM silver_collections WHERE reversal_flag
 -- param days = 7
 -- param sd_limit = 2

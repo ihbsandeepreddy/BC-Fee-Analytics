@@ -305,6 +305,32 @@ def ingest_paths(
         refresh_catalog(e)
 
 
+def _same_columns(r: LoadRecord, spec, confirmed, pii_key: bytes | None) -> bool:
+    """Whether the confirmed mappings load exactly what this load already holds."""
+    from bcfee.intake.mapping import loaded_columns, map_headers
+
+    if r.status != "silver" or (pii_key and any(spec.column(c).pii for c in r.blank_columns)):
+        return False
+    new = map_headers(load_dictionary(), spec, [m.source for m in r.mapping], confirmed)
+    return loaded_columns(new) == loaded_columns(r.mapping)
+
+
+def _confirm_only(e: Engagement, r: LoadRecord, spec, confirmed) -> LoadRecord:
+    """Record the confirmed mappings of a load whose data does not change."""
+    from bcfee.intake.mapping import map_headers
+
+    m = Manifest.read(e)
+    rec = m.get(r.load_id).model_copy(deep=True)
+    rec.mapping = map_headers(load_dictionary(), spec, [x.source for x in r.mapping], confirmed)
+    waiting = [x.source for x in rec.mapping if x.method in ("fuzzy", "conflict")]
+    rec.warnings = [w for w in rec.warnings if not w.startswith("headers awaiting confirmation")]
+    if waiting:
+        rec.warnings.append(f"headers awaiting confirmation: {', '.join(waiting)}")
+    m.replace(rec)
+    m.write(e)
+    return rec
+
+
 def confirm_mappings(
     e: Engagement,
     report_slug: str,
@@ -351,7 +377,9 @@ def confirm_mappings(
             )
 
         return [
-            restandardise(e, r.load_id, pii_key=pii_key, refresh=False, on_progress=follow(i))
+            _confirm_only(e, r, spec, confirmed)
+            if updates and _same_columns(r, spec, confirmed, pii_key)
+            else restandardise(e, r.load_id, pii_key=pii_key, refresh=False, on_progress=follow(i))
             for i, r in enumerate(loads)
         ]
     finally:

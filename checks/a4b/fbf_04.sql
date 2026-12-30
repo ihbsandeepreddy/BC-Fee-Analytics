@@ -1,7 +1,9 @@
 -- FBF-04 DPD aged faster than the calendar: DPD at a month end can rise by at most the days
 -- in the month; DPD_MONTH_START on a receipt should equal the previous month-end DPD. Flags
 -- larger rises, and receipts whose DPD crossed 180 or 360 just before the receipt.
--- requires: portfolio, collections
+-- requires: portfolio
+-- partial: collections
+-- needs: portfolio.dpd
 -- population: SELECT count(*) FROM v_portfolio
 WITH p AS (
   SELECT lan, month, dpd, branch_code, lag(dpd) OVER (PARTITION BY lan ORDER BY month) AS prev_dpd,

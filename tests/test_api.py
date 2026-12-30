@@ -434,13 +434,3 @@ def test_open_export_opens_the_file_on_this_computer(tmp_path, monkeypatch):
     assert len(calls) == 2 and "summary_x.pdf" in str(calls[0][1])
     # Reveal selects the file (Windows, macOS) or opens its folder (Linux: xdg-open).
     assert "run_id=r1" in str(calls[1][1])
-
-
-def test_missing_pii_key_message_says_what_to_do():
-    o = workflow.LoadOutcome(
-        "CIF Master.xlsx",
-        error="PiiKeyMissing: Customer Master has PII columns; set BCFEE_PII_KEY to standardise",
-    )
-    out = Service._outcome(o)
-    assert out["needs_key"] and "BCFEE_PII_KEY" not in out["error"]
-    assert out["error"].startswith("Customer Master holds personal data")

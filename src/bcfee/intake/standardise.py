@@ -41,10 +41,6 @@ TOTAL_ROW_PATTERN = r"^(GRAND |SUB ?)?TOTALS?\b"
 TOKEN_HEX_CHARS = 20
 
 
-class PiiKeyMissing(RuntimeError):
-    """A report with PII columns was standardised without an engagement key."""
-
-
 @dataclass
 class StandardiseResult:
     rows_silver: int
@@ -54,6 +50,7 @@ class StandardiseResult:
     date_formats: dict[str, str | None]
     warnings: list[str] = field(default_factory=list)
     rejects_written: bool = False
+    blank_columns: list[str] = field(default_factory=list)
 
 
 def make_token(key: bytes, value: str) -> str:
@@ -92,14 +89,6 @@ def _pii_normalised(raw: str, name: str, data_type: DataType, date_format: str |
     return f"upper(regexp_replace(nfc_normalize({v}), '\\s+', ' ', 'g'))"
 
 
-def need_pii_key(report: ReportSpec, cols: dict[str, str]) -> None:
-    """Raise unless none of the mapped columns holds personal data (there is no key)."""
-    if any(report.column(s).pii for s in cols):
-        raise PiiKeyMissing(
-            f"{report.name} has PII columns; set BCFEE_PII_KEY (engagement key) to standardise"
-        )
-
-
 def standardise(
     con: duckdb.DuckDBPyConnection,
     report: ReportSpec,
@@ -114,8 +103,10 @@ def standardise(
 
     progress = progress or LoadProgress()
     cols = loaded_columns(mappings)
-    if not pii_key:
-        need_pii_key(report, cols)
+    # Without the engagement's key names cannot be tokenised: they are left blank, never
+    # written in clear, and the rest of the file is still analysed.
+    no_key = [] if pii_key else [n for n in cols if report.column(n).pii]
+    cols = {n: h for n, h in cols.items() if n not in no_key}
     if pii_key:
         register_tokeniser(con, pii_key)
 
@@ -199,7 +190,14 @@ def standardise(
             f"CREATE OR REPLACE TEMP VIEW _judged AS SELECT *, {reasons_sql} AS _reasons FROM "
             f"read_parquet({sql_str(str(staged))}, hive_partitioning=false)"
         )
-        return _finish(con, report, cols, date_formats, silver_path, rejects_path, progress)
+        res = _finish(con, report, cols, date_formats, silver_path, rejects_path, progress)
+        if no_key:
+            res.blank_columns = no_key
+            res.warnings.append(
+                f"{', '.join(no_key)}: left blank, no PII key was entered (enter it and rebuild "
+                "on Column mapping to fill it)"
+            )
+        return res
     finally:
         con.execute("DROP VIEW IF EXISTS _judged")
         con.execute("DROP VIEW IF EXISTS _bronze")

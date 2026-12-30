@@ -32,7 +32,9 @@ _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 #: Repository ``checks/`` folder; override with ``BCFEE_CHECKS_DIR``.
 DEFAULT_CHECKS_DIR = Path(__file__).resolve().parents[3] / "checks"
 
-_DIRECTIVE = re.compile(r"^--\s*(?:(requires|population)\s*:|(param|severity)\s)\s*(.*?)\s*$", re.I)
+_DIRECTIVE = re.compile(
+    r"^--\s*(?:(requires|population|needs|partial)\s*:|(param|severity)\s)\s*(.*?)\s*$", re.I
+)
 
 
 def checks_dir() -> Path:
@@ -48,6 +50,9 @@ class Implementation:
     sql: str | None = None
     module: ModuleType | None = None
     requires: list[str] | None = None  # report slugs; None = derive from the spec
+    # Reports only a part of the test reads: without them that part is skipped and said so.
+    partial: list[str] = field(default_factory=list)
+    needs: list[str] = field(default_factory=list)  # "report.column": not run without it
     population: str | None = None  # SQL returning one count
     params: dict[str, Any] = field(default_factory=dict)  # implementation defaults
     severity: dict[str, str] = field(default_factory=dict)  # level -> SQL condition
@@ -139,7 +144,11 @@ def parse_sql(path: Path) -> Implementation:
         if not m:
             continue
         key, val = (m.group(1) or m.group(2)).lower(), m.group(3)
-        if key == "requires":
+        if key == "needs":
+            impl.needs = [s.strip() for s in val.split(",") if s.strip()]
+        elif key == "partial":
+            impl.partial = [s.strip() for s in val.split(",") if s.strip()]
+        elif key == "requires":
             impl.requires = [s.strip() for s in val.split(",") if s.strip()]
         elif key == "population":
             impl.population = val

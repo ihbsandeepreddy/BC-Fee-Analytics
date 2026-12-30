@@ -138,13 +138,18 @@ def _received(con: duckdb.DuckDBPyConnection) -> set[str]:
 
 def received_columns(e: Engagement) -> dict[str, set[str]]:
     """Per report, the standard columns that at least one current load supplied."""
+    from bcfee import settings
     from bcfee.intake.mapping import loaded_columns
     from bcfee.storage import Manifest
 
+    tagged = settings.load_settings(e)["product_tags"]
     out: dict[str, set[str]] = {}
     for r in Manifest.read(e).current_loads():
         if r.status == "silver":
-            out.setdefault(r.report, set()).update(loaded_columns(r.mapping))
+            got = set(loaded_columns(r.mapping)) - set(r.blank_columns)
+            if r.report == "portfolio" and tagged and "business_vertical" in got:
+                got.add("product_type")  # filled from the auditor's product tags
+            out.setdefault(r.report, set()).update(got)
     return out
 
 
@@ -164,8 +169,30 @@ def missing_columns(spec: CheckSpec, d: Dictionary, got: dict[str, set[str]]) ->
     return out
 
 
+def lacking_columns(
+    spec: CheckSpec, impl: Implementation, need: list[str], d: Dictionary, got: dict[str, set[str]]
+) -> list[str]:
+    """Columns without which a clean result would mean nothing: the ``-- needs:`` columns of
+    the test, and the Key columns it uses of the reports it requires (the period aside: the
+    as-on date stands in for it)."""
+    from bcfee.intake.pipeline import PERIOD_KEYS
+
+    out = [n for n in impl.needs if n.partition(".")[2] not in got.get(n.partition(".")[0], set())]
+    cols_used = spec.raw.get("columns") if isinstance(spec.raw.get("columns"), dict) else {}
+    for name, cols in cols_used.items():
+        try:
+            rep = d.report(name)
+        except KeyError:
+            continue
+        if rep.slug in need:
+            keys = set(rep.key_columns) - PERIOD_KEYS - got.get(rep.slug, set())
+            out += [f"{rep.slug}.{c}" for c in cols or [] if c in keys]
+    return list(dict.fromkeys(out))
+
+
 def required_reports(spec: CheckSpec, impl: Implementation | None, d: Dictionary) -> list[str]:
-    """Report slugs a check needs. ``-- requires:`` wins; else the spec's reports."""
+    """Report slugs a check needs. ``-- requires:`` wins; else the spec's reports. An entry
+    ``a|b`` is met by any of its reports."""
     if impl is not None and impl.requires is not None:
         return list(impl.requires)
     out: list[str] = []
@@ -530,7 +557,7 @@ def run_checks(
                 )
                 continue
             need = required_reports(spec, impl, d)
-            lacking = [s for s in need if s not in received]
+            lacking = [s for s in need if received.isdisjoint(s.split("|"))]
             if lacking:
                 results[ref] = CheckResult(
                     ref,
@@ -540,11 +567,31 @@ def run_checks(
                     {},
                     now,
                     0.0,
-                    "not received: " + ", ".join(lacking),
+                    "not received: " + ", ".join(s.replace("|", " or ") for s in lacking),
+                )
+                continue
+            short = lacking_columns(spec, impl, need, d, got_cols)
+            if short:
+                results[ref] = CheckResult(
+                    ref,
+                    CheckStatus.NOT_RUN,
+                    None,
+                    None,
+                    {},
+                    now,
+                    0.0,
+                    "column not in the files: " + ", ".join(short),
                 )
                 continue
             src = need[0] if need else None
+            skipped = [s for s in impl.partial if s not in received]
             results[ref] = run_check(ctx, spec, impl, run_id, src, (params or {}).get(ref))
+            if skipped and results[ref].status is not CheckStatus.FAILED:
+                r = results[ref]
+                part = "Run in part. The part that reads these reports was skipped: " + ", ".join(
+                    d.report(s).name for s in skipped
+                )
+                r.message = f"{part}. {r.message}" if r.message else part
             gaps = missing_columns(spec, d, got_cols)
             if gaps:
                 # Run on what was received; say which columns were blank, so the team knows

@@ -4,7 +4,7 @@ import { api, waitJob, count, money } from "../api.js";
 
 const IGNORE = "__ignore__";
 const NOTE = {
-  exact: ["lime", "Matched"], confirmed: ["lime", "Confirmed"], ignored: ["gray", "Ignored"],
+  exact: ["violet", "Matched: please confirm"], confirmed: ["lime", "Confirmed"], ignored: ["gray", "Ignored"],
   fuzzy: ["violet", "Suggestion: please confirm"], conflict: ["orange", "Two headers for one column"],
   other_report: ["gray", "Belongs to another report"], unmapped: ["orange", "No match"],
 };
@@ -20,6 +20,7 @@ const acceptable = (headers) => {
   }
   return out;
 };
+const settled = (h) => ["confirmed", "ignored"].includes(h.method);
 const current = (h) => (["exact", "confirmed", "fuzzy"].includes(h.method) && h.standard ? h.standard : h.method === "ignored" ? IGNORE : "");
 
 // Which product each business vertical is: the fee rate depends on it.
@@ -62,23 +63,27 @@ export default function Mapping({ go, engagement, overview, refresh }) {
   const [reports, setReports] = useState(null);
   const [slug, setSlug] = useState("");
   const [pick, setPick] = useState({});
-  const [only, setOnly] = useState(true);
+  const [only, setOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState(null);
   const [msg, setMsg] = useState(["", ""]);
   const load = () => api.mapping(engagement).then((r) => { setReports(r); setSlug((s) => (r.some((x) => x.report === s) ? s : r[0]?.report || "")); }).catch((e) => setMsg(["err", e.message]));
   useEffect(() => { if (engagement) load(); }, [engagement]);
   const rep = useMemo(() => reports?.find((r) => r.report === slug), [reports, slug]);
-  useEffect(() => { setPick({}); if (rep) setOnly(rep.to_review > 0); }, [slug, reports]);
+  useEffect(() => { setPick({}); }, [slug, reports]);
   if (!engagement) return <><Header eyebrow="Step 3" title="Column mapping" /><NeedEngagement go={go} /></>;
   if (reports && reports.length === 0) return <><Header eyebrow="Step 3" title="Column mapping" /><Card><b>Nothing loaded yet.</b><div><Btn onClick={() => go("load")}>Go to Load data</Btn></div></Card></>;
   if (!rep) return <><Header eyebrow="Step 3" title="Column mapping" /><Msg tone={msg[0]}>{msg[1] || "Loading…"}</Msg></>;
 
-  const changes = Object.entries(pick).filter(([h, v]) => v !== current(rep.headers.find((x) => x.header === h)) || rep.headers.find((x) => x.header === h).method === "fuzzy");
-  const shown = only ? rep.headers.filter((h) => h.review) : rep.headers;
+  // A matched heading that is picked as it stands is the auditor confirming it.
+  const changes = Object.entries(pick).filter(([h, v]) => { const x = rep.headers.find((y) => y.header === h); return v !== "" && (v !== current(x) || x.method !== "confirmed"); });
+  const shown = only ? rep.headers.filter((h) => !settled(h)) : rep.headers;
+  const about = Object.fromEntries(rep.columns.map((c) => [c.name, c.about]));
+  const waiting = rep.headers.filter((h) => h.method === "exact" && !(h.header in pick));
+  const toggle = (h) => { const { [h.header]: was, ...rest } = pick; setPick(was === undefined ? { ...pick, [h.header]: h.standard } : rest); };
   const save = async () => {
     const updates = Object.fromEntries(changes.filter(([, v]) => v !== "").map(([h, v]) => [h, v === IGNORE ? null : v]));
-    if (!Object.keys(updates).length && !rep.rebuild) return setMsg(["info", "No changes to save."]);
+    if (!Object.keys(updates).length && !rep.rebuild && !rep.no_key.length) return setMsg(["info", "No changes to save."]);
     setBusy(true);
     try {
       const done = await waitJob(await api.saveMapping(engagement, slug, updates), setJob);
@@ -93,7 +98,7 @@ export default function Mapping({ go, engagement, overview, refresh }) {
   return (
     <>
       <Header eyebrow="Step 3" title="Column mapping" step="mapping" go={go}>
-        <Btn disabled={busy || (changes.length === 0 && !rep.rebuild)} onClick={save}>{busy ? `Rebuilding… ${job?.percent ?? 0}%` : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
+        <Btn disabled={busy || (changes.length === 0 && !rep.rebuild && !rep.no_key.length)} onClick={save}>{busy ? `Rebuilding… ${job?.percent ?? 0}%` : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
       </Header>
       <Card>
         <div className="between">
@@ -107,40 +112,46 @@ export default function Mapping({ go, engagement, overview, refresh }) {
       </Card>
       <div className="grid4">
         <Stat label="Headers in the file" value={rep.headers.length} />
-        <Stat tone="lime" label="Mapped to standard columns" value={mapped} />
-        <Stat tone={rep.to_review ? "violet" : "white"} label="To review" value={rep.to_review} />
-        <Stat label="Standard columns not in the file" value={rep.not_in_file.length} />
+        <Stat label="Mapped to standard columns" value={mapped} />
+        <Stat tone="lime" label="Confirmed by you" value={rep.headers.filter(settled).length} />
+        <Stat tone={rep.to_review ? "violet" : "white"} label="Not mapped or to choose" value={rep.to_review} />
       </div>
       {job && <Card><div className="between"><b>{job.state === "queued" ? "Waiting for the task before it" : `Rebuilding ${job.current || rep.file}`}</b><b>{job.percent}%</b></div>
         <div className="bar run" role="progressbar" aria-label="Rebuilding" aria-valuenow={job.percent} aria-valuemin={0} aria-valuemax={100}><div style={{ width: job.percent + "%" }} /></div>
         <p className="muted small">{job.stage || "Preparing"}. You can leave this screen: the rebuild goes on.</p></Card>}
       <Msg tone={msg[0]}>{msg[1]}</Msg>
+      {rep.no_key.length > 0 && <Msg tone="info">Loaded without the PII key, so {rep.no_key.join(", ")} is blank. Everything else works. To fill it, enter the key on Load data and rebuild here.</Msg>}
       {rep.rebuild && !busy && <Msg tone="info">The engine now recognises more columns of this file than when it was loaded. Check the list below, then press Save mapping and rebuild. The file does not need to be loaded again.</Msg>}
       {rep.missing_required.length > 0 && <Msg tone="err">Required columns not found: {rep.missing_required.join(", ")}</Msg>}
       {slug === "portfolio" && <ProductTags engagement={engagement} stamp={reports} />}
       <Card>
         <div className="between">
-          <h2>{only ? "Headers to review" : "All headers in the file"}</h2>
+          <h2>{only ? "Headers you have not confirmed" : "All headers in the file"}</h2>
           {rep.headers.some((h) => acceptable(rep.headers)[h.header]) && <Btn kind="ghost" onClick={() => setPick({ ...pick, ...acceptable(rep.headers) })}>Accept all suggestions</Btn>}
-          <label className="check small"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />Show only headers to review</label>
+          {waiting.length > 0 && <Btn kind="ghost" onClick={() => setPick({ ...pick, ...Object.fromEntries(waiting.map((h) => [h.header, h.standard])) })}>Confirm all {waiting.length} matched</Btn>}
+          <label className="check small"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />Show only what I have not confirmed</label>
         </div>
-        {rep.to_review === 0 && <p className="muted">Every header of this report is mapped. You can still change any of them.</p>}
-        {shown.length === 0 && only && <p className="muted">Nothing to review. Untick the box to see every header.</p>}
+        <p className="muted small">Check each column against its examples (the first rows of the file). Press Confirm if it is right, or choose another column, then save. Tests already use the matched columns; confirming records that you checked them.</p>
+        {shown.length === 0 && only && <p className="muted">You have confirmed every header. Untick the box to see them.</p>}
         <div className="stack">
           {shown.map((h) => {
             const [tone, note] = NOTE[h.method] || ["gray", h.method];
             // A suggestion for a column that another heading already fills: nothing is preset.
             const by = h.method === "fuzzy" && rep.headers.find((x) => ["exact", "confirmed"].includes(x.method) && x.standard === h.standard);
             const val = pick[h.header] ?? (by ? "" : current(h));
+            const ticked = h.method === "exact" && pick[h.header] === h.standard;
             return (
               <div className="row" key={h.header}>
-                <span className="grow left"><span className="muted small">Header in file</span><br /><b>{h.header}</b>{by && <><br /><span className="muted small">Could be {h.standard}, which {by.header} already fills. Choose it to use {h.header} instead, or ignore it.</span></>}</span>
-                <Badge tone={tone}>{note}{h.method === "fuzzy" && h.score ? ` (${Math.round(h.score * 100)}%)` : ""}</Badge>
+                <span className="grow left"><span className="muted small">Header in file</span><br /><b>{h.header}</b>{by && <><br /><span className="muted small">Could be {h.standard}, which {by.header} already fills. Choose it to use {h.header} instead, or ignore it.</span></>}
+                  {h.samples.length > 0 && <><br /><span className="muted small">Examples: {h.samples.join(" · ")}</span></>}
+                  {val && about[val] && <><br /><span className="muted small">{val}: {about[val]}</span></>}</span>
+                <Badge tone={ticked ? "lime" : tone}>{ticked ? "Confirmed, not saved yet" : note}{h.method === "fuzzy" && h.score ? ` (${Math.round(h.score * 100)}%)` : ""}</Badge>
                 <select aria-label={"Map " + h.header} value={val} onChange={(e) => setPick({ ...pick, [h.header]: e.target.value })}>
                   <option value="">Choose a column…</option>
                   <option value={IGNORE}>(ignore this column)</option>
                   {rep.columns.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.type}{c.required !== "N" ? " · required" : ""}</option>)}
                 </select>
+                {h.method === "exact" && <Btn kind="ghost" onClick={() => toggle(h)}>{ticked ? "Undo" : "Confirm"}</Btn>}
               </div>
             );
           })}

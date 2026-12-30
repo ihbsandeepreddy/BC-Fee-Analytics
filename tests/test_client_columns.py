@@ -6,11 +6,11 @@ import duckdb
 import pytest
 
 from bcfee.api import ApiError, Service
+from bcfee.checks import run_checks
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.detect import detect_report
 from bcfee.intake.mapping import map_headers
 from bcfee.intake.pipeline import ingest_file
-from bcfee.intake.standardise import PiiKeyMissing
 from bcfee.reporting.portfolio import connect
 from bcfee.storage import Manifest, open_catalog, refresh_catalog
 from bcfee.workflow import confirm_mappings
@@ -70,9 +70,6 @@ def test_every_heading_maps_and_ucid_is_only_a_suggestion():
 
 def test_loads_and_keeps_rows_with_a_bad_additional_value(e, tmp_path):
     src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2", "MaxDPD": "many"})
-    with pytest.raises(PiiKeyMissing):  # said before the file is read
-        ingest_file(e, src, date(2026, 11, 30), report="portfolio")
-    assert not list(e.root.glob("bronze/**/*.parquet"))
     rec = ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
     assert (rec.status, rec.rows_silver, rec.rows_rejected) == ("silver", 2, 0)
     assert any(w.startswith("max_dpd: 1 value(s)") for w in rec.warnings)
@@ -143,11 +140,21 @@ def test_mapping_screen_offers_a_rebuild(tmp_path):
     assert pf["rebuild"] and pf["to_review"] == 1 and pf["missing_required"] == []
     assert "max_dpd" not in pf["not_in_file"]
     body = {"report": "portfolio", "updates": {}, "rebuild": True, "background": True}
-    failed = _wait(svc, svc.save_mapping("eng", body, ""))
-    assert failed["state"] == "failed" and "PII key" in failed["error"]
+    nokey = _wait(svc, svc.save_mapping("eng", body, ""))
+    assert nokey["state"] == "done" and svc.mapping("eng")[0]["no_key"] == ["customer_name"]
     done = _wait(svc, svc.save_mapping("eng", body, "k"))
     assert done["state"] == "done" and done["result"][0]["status"] == "silver"
     assert not svc.mapping("eng")[0]["rebuild"]
+    pf = svc.mapping("eng")[0]
+    assert pf["no_key"] == []
+    heads = {h["header"]: h for h in pf["headers"]}
+    assert heads["Stage"]["samples"] == ["[1 To 30]"] and heads["CustomerName"]["samples"] == []
+    # Confirming what is already matched records it, without writing the data again.
+    before = Manifest.read(e).loads[0].silver_path
+    svc.save_mapping("eng", {"report": "portfolio", "updates": {"State": "state"}}, "")
+    after = Manifest.read(e).loads[0]
+    assert after.silver_path == before
+    assert {m.source: m.method for m in after.mapping}["State"] == "confirmed"
     with pytest.raises(ApiError, match="No changes"):
         svc.save_mapping("eng", {"report": "portfolio", "updates": {}}, "k")
 
@@ -176,3 +183,26 @@ def test_product_comes_from_the_tagged_vertical(tmp_path):
     ]
     # Clearing a tag takes the product away again.
     assert svc.save_product_tags("eng", {"tags": {"SMPT": ""}})["untagged"] == 1
+
+
+def test_tests_run_on_what_the_files_have(e, tmp_path):
+    """A report with gaps still runs: tests that need what is missing say so."""
+    src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2", "Total POS": "not a number"})
+    rec = ingest_file(e, src, date(2026, 11, 30), report="portfolio")
+    assert (rec.rows_silver, rec.rows_rejected) == (1, 1)  # the good row is analysed
+    s = run_checks(e)
+    assert s.by_status().get("Run failed") is None
+    r = s.results["NPA-01"]  # the file has no asset class to compare the DPD with
+    assert r.status.value == "Not run, data not received" and "portfolio.asset_class" in r.message
+    assert s.results["DBR-05"].status.value.startswith("Run")
+
+
+def test_a_missing_key_does_not_hold_up_the_rest(e, tmp_path):
+    src = tmp_path / "Collections.csv"
+    src.write_text("LAN,Receipt Date,Amount Collected,Principal Paid\nL1,05-11-2026,10,8\n")
+    rec = ingest_file(e, src, date(2026, 11, 30), report="collections")
+    assert rec.status == "silver" and rec.rows_silver == 1
+    assert rec.blank_columns == ["receipt_id"]
+    s = run_checks(e)
+    r = s.results["DCI-02"]
+    assert r.status.value.startswith("Not run") or "receipt_id" in (r.message or "")

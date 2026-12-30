@@ -30,7 +30,7 @@ from bcfee.intake.mapping import (
 )
 from bcfee.intake.progress import REBUILD, LoadProgress
 from bcfee.intake.readers import read_file
-from bcfee.intake.standardise import need_pii_key, standardise
+from bcfee.intake.standardise import standardise
 from bcfee.schemas.lineage import LINEAGE_COLUMNS
 from bcfee.storage.catalog import refresh_catalog
 from bcfee.storage.engagement import Engagement
@@ -102,6 +102,10 @@ def _land(
     return dest
 
 
+#: Keys the as-on date of the load stands in for when the file does not carry them.
+PERIOD_KEYS = frozenset({"report_month"})
+
+
 def _missing_required(report: ReportSpec, loaded: dict[str, str]) -> list[str]:
     return [c for c in report.required_columns if c not in loaded]
 
@@ -118,7 +122,10 @@ def _run_silver(
     loaded = loaded_columns(rec.mapping)
     rec.missing_required = _missing_required(report, loaded)
     missing_keys = [k for k in report.key_columns if k not in loaded]
-    if missing_keys:
+    # A key some heading may be waits for the auditor to say so. One that no heading is like
+    # (or the period, which the as-on date gives) does not hold up the rest of the file.
+    offered = {m.standard for m in rec.mapping if m.method in ("fuzzy", "conflict")}
+    if offered & (set(missing_keys) - PERIOD_KEYS) or len(loaded) < 2:
         rec.status = "needs_mapping"
         rec.warnings = [f"key column(s) not mapped: {', '.join(missing_keys)}"]
         return rec
@@ -144,6 +151,12 @@ def _run_silver(
     rec.warnings = list(res.warnings)
     if pending:
         rec.warnings.append(f"headers awaiting confirmation: {', '.join(pending)}")
+    rec.blank_columns = res.blank_columns + missing_keys
+    if missing_keys:
+        rec.warnings.append(
+            f"key column(s) not mapped: {', '.join(missing_keys)}. The tests that need them "
+            "are not run"
+        )
     if rec.missing_required:
         rec.warnings.append(f"required columns not found: {', '.join(rec.missing_required)}")
     rec.status = "silver"
@@ -185,9 +198,6 @@ def ingest_file(
         return existing
 
     mapping = map_headers(d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug)))
-    mapped = loaded_columns(mapping)
-    if not pii_key and all(k in mapped for k in spec.key_columns):
-        need_pii_key(spec, mapped)  # now, not after minutes of reading a large file
 
     loaded_at = datetime.now(UTC).replace(tzinfo=None)
     load_id = f"{loaded_at:%Y%m%dT%H%M%S%f}-{sha[:8]}"

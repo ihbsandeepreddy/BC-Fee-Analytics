@@ -6,7 +6,7 @@ from decimal import Decimal
 import openpyxl
 import pytest
 
-from bcfee.intake import PiiKeyMissing, ingest_file, make_token, restandardise
+from bcfee.intake import ingest_file, make_token, restandardise
 from bcfee.storage import LayerWriteError, Manifest, open_catalog, write_query
 
 from .conftest import PII_KEY, write_csv
@@ -198,12 +198,21 @@ def test_pii_is_tokenised_consistently_across_reports(tmp_path, engagement):
     con.close()
 
 
-def test_pii_requires_key(tmp_path, engagement):
+def test_names_are_left_blank_without_the_key(tmp_path, engagement):
     cm = write_csv(
         tmp_path / "Customer Master.csv", ["Month End,Cust ID,Name", "31-03-2027,C1,Ramesh"]
     )
-    with pytest.raises(PiiKeyMissing):
-        ingest_file(engagement, cm, TAPE)
+    rec = ingest_file(engagement, cm, TAPE)
+    assert rec.status == "silver" and rec.blank_columns == ["customer_name"]
+    assert any("no PII key" in w for w in rec.warnings)
+    assert b"RAMESH" not in engagement.absolute(rec.silver_path).read_bytes().upper()
+    with open_catalog(engagement) as con:
+        assert con.execute(
+            "SELECT customer_id, customer_name FROM silver_customer_master"
+        ).fetchall() == [("C1", None)]
+    # With the key later, a rebuild fills the name.
+    again = restandardise(engagement, rec.load_id, pii_key=PII_KEY)
+    assert again.blank_columns == []
 
 
 def test_missing_key_column_needs_mapping_then_confirm(tmp_path, engagement):

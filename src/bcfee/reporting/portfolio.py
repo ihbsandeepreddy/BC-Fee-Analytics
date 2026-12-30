@@ -97,14 +97,17 @@ def fee_comparison(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
 
 def fee_summary(con: duckdb.DuckDBPyConnection, start=None, end=None) -> pd.DataFrame:
     """Recomputed vs booked fee by stream over the period (months between ``start`` and
-    ``end``, default: months with a booking), with the difference and its % of booked."""
+    ``end``, default: months with a booking, or every
+    month recomputed when no fee ledger is loaded), with the difference and its % of booked."""
     where = []
     if start:
         where.append(f"fee_month >= {sql_str(str(start))}::DATE")
     if end:
         where.append(f"fee_month <= {sql_str(str(end))}::DATE")
-    if not where:
+    ledger = _df(con, "SELECT count(*) AS n FROM v_fee_booked").n[0] > 0
+    if not where and ledger:
         where.append("booked_fee IS NOT NULL")
+    where = where or ["TRUE"]
     df = _df(
         con,
         f"""SELECT fee_code, CAST(sum(recomputed_fee) AS DOUBLE) AS recomputed,
@@ -114,8 +117,14 @@ def fee_summary(con: duckdb.DuckDBPyConnection, start=None, end=None) -> pd.Data
             FROM v_fee_compare WHERE {" AND ".join(where)} GROUP BY fee_code ORDER BY fee_code""",
     )
     if not df.empty:
+        if not ledger:  # nothing to compare with: a difference would only be our own figure
+            df["booked"] = df["difference"] = None
+            df["months_with_difference"] = 0
         df.insert(1, "stream", df.fee_code.map(fee_streams()).fillna(df.fee_code))
-        df["difference_pct"] = (df.difference / df.booked.where(df.booked != 0) * 100).round(2)
+        df["difference_pct"] = None
+        if ledger:
+            share = df.difference / df.booked.where(df.booked != 0) * 100
+            df["difference_pct"] = share.round(2)
     return df
 
 

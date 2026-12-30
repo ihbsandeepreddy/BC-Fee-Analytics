@@ -69,7 +69,16 @@ heading belongs to the additional column even where another column lists it as a
 (`suggestions:` in `aliases.yaml`, `c.hints`) are headings only ever suggested for a column,
 such as `UCID` for `customer_id`.
 
-**Product tags.** Where a Portfolio row has no `product_type`, `silver_portfolio` fills it from
+**Gaps in a file do not stop the rest.** Rows with an unreadable value or a blank Key go to
+`rejects_<report>` and the other rows are analysed. Without the PII key the personal columns are
+left blank (`LoadRecord.blank_columns`); a rebuild with the key fills them. A Key column that no
+heading resembles is left blank too; one that a heading may be waits for confirmation
+(`needs_mapping`). Test directives: `-- requires: a, b|c` (reports needed; `|` = any of),
+`-- partial: d` (reports only a part of the test reads: it runs without them and its message says
+so) and `-- needs: portfolio.asset_class` (without the column the test is *Not run* rather than
+clean). Confirming headings that are already matched is recorded without a rebuild.
+
+**Product tags. Where a Portfolio row has no `product_type`, `silver_portfolio` fills it from
 `product_tags` in the settings, by the row's `business_vertical`. Untagged rows stay blank and
 the fee views count them as `OTHER` (F7).
 

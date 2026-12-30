@@ -2,7 +2,9 @@
 -- after 1 January 2026. Flags OTHER loans disbursed before that date (an older product
 -- billed at the new rate) and F7 months where the booked fee is outside 8% to 10% of the
 -- average AUM.
--- requires: portfolio, fee_ledger
+-- requires: portfolio
+-- partial: fee_ledger
+-- needs: portfolio.product_type
 -- population: SELECT count(DISTINCT lan) FROM v_portfolio WHERE product_type = 'OTHER'
 -- param launch_from = 2026-01-01
 -- param rate_min_pct = 8

@@ -55,6 +55,11 @@ class LoadRecord(BaseModel):
     missing_required: list[str] = Field(
         default_factory=list, description="Key/Y columns of the report not found in the file."
     )
+    blank_columns: list[str] = Field(
+        default_factory=list,
+        description="Mapped columns left blank: personal data loaded without the PII key, and "
+        "Key columns the file does not have.",
+    )
     warnings: list[str] = Field(default_factory=list)
     status: str = Field("bronze", description="bronze | silver | needs_mapping")
     loaded_at: datetime

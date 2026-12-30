@@ -42,12 +42,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+import duckdb
+
 from bcfee import review, workflow
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed
-from bcfee.intake.standardise import PiiKeyMissing
 from bcfee.schemas import Disposition
 from bcfee.storage import Engagement, Manifest, refresh_catalog
+from bcfee.types import clean_sql, quote_ident
 
 DEFAULT_PORT = 8512  # Loans Analytics uses 8502: both apps can run side by side
 STATIC_DIR = Path(__file__).resolve().parents[2] / "desktop" / "dist"
@@ -182,6 +184,35 @@ def _map_again(d, spec, rec, confirmed: dict[str, str | None]) -> list:
 #: After a load that outlived its window, a call this recent means the app is open again
 #: (an open page calls at least once a minute, even minimised).
 REOPEN_SECONDS = 90
+
+
+def _personal(d, column: str) -> bool:
+    c = d.standard_columns.get(column)
+    return bool(c and c.pii)
+
+
+def _samples(e: Engagement, rec, hide: set[str]) -> dict[str, list[str]]:
+    """Up to three different values of each heading from the first rows of the file, so the
+    auditor can see what they are confirming. Personal data is not shown."""
+    heads = [m.source for m in rec.mapping if m.source not in hide]
+    path = e.absolute(rec.bronze_path)
+    if not heads or not path.exists():
+        return {}
+    with duckdb.connect() as con:
+        cols = ", ".join(
+            f"list_slice(list(DISTINCT left(trim({quote_ident(h)}), 40)) FILTER (WHERE "
+            f"{clean_sql(quote_ident(h))} IS NOT NULL), 1, 3)"
+            for h in heads
+        )
+        try:
+            row = con.execute(
+                f"SELECT {cols} FROM (SELECT * FROM read_parquet(?, hive_partitioning=false) "
+                "LIMIT 2000)",
+                [str(path)],
+            ).fetchall()[0]
+        except duckdb.Error:
+            return {}
+    return {h: list(v or []) for h, v in zip(heads, row, strict=True)}
 
 
 @contextmanager
@@ -406,20 +437,11 @@ class Service:
     @staticmethod
     def _outcome(o: workflow.LoadOutcome) -> dict[str, Any]:
         r = o.record
-        error, needs_key = o.error, False
-        m = re.match(r"PiiKeyMissing: (.+?) has PII columns", error or "")
-        if m:  # the engine's wording names an environment variable; say what to do here
-            needs_key = True
-            error = (
-                f"{m.group(1)} holds personal data (PAN, names, phone or account numbers). "
-                "Enter the engagement's PII key at the top of this page, then load this file again."
-            )
         return jsonable(
             {
                 "file": o.file,
                 "ok": o.ok,
-                "error": error,
-                "needs_key": needs_key,
+                "error": o.error,
                 "candidates": o.candidates,
                 "load_id": r.load_id if r else None,
                 "report": r.report if r else None,
@@ -635,6 +657,8 @@ class Service:
             )
             now = fresh[rec.load_id]
             mapped = set(loaded_columns(now))
+            hide = {m.source for m in now if m.standard and _personal(d, m.standard)}
+            samples = _samples(e, rec, hide)
             headers = [
                 {
                     "header": m.source,
@@ -642,6 +666,7 @@ class Service:
                     "standard": m.standard,
                     "score": round(m.score, 3) if m.score is not None else None,
                     "review": m.method in TO_REVIEW,
+                    "samples": samples.get(m.source, []),
                 }
                 for m in now
             ]
@@ -651,12 +676,18 @@ class Service:
                     "name": spec.name,
                     "file": rec.source_name,
                     "tape": rec.as_on_date,
+                    "no_key": sorted({c for r in recs for c in r.blank_columns if _personal(d, c)}),
                     "needs_mapping": any(x.status == "needs_mapping" for x in recs),
                     "key_columns": list(spec.key_columns),
                     "rebuild": rebuild,
                     "missing_required": [c for c in spec.required_columns if c not in mapped],
                     "columns": [
-                        {"name": c.name, "type": c.data_type.value, "required": c.required.value}
+                        {
+                            "name": c.name,
+                            "type": c.data_type.value,
+                            "required": c.required.value,
+                            "about": c.description,
+                        }
                         for c in spec.columns
                     ],
                     "not_in_file": [
@@ -695,12 +726,6 @@ class Service:
                     recs = workflow.confirm_mappings(
                         e, slug, updates, pii_key=k, on_progress=follow
                     )
-                except PiiKeyMissing as exc:
-                    raise ApiError(
-                        400,
-                        "This file holds customer names. Enter the engagement's PII key on the "
-                        "Load data screen, then rebuild again.",
-                    ) from exc
                 except (KeyError, ValueError) as exc:
                     raise ApiError(400, str(exc).strip("'\"")) from exc
                 job.done = len(recs)
@@ -858,11 +883,12 @@ class Service:
             )
             rec = sum(float(r["recomputed"] or 0) for r in out["fees"])
             bok = sum(float(r["booked"] or 0) for r in out["fees"])
+            ledger = any(r["booked"] is not None for r in out["fees"])
             npa_last = [r for r in out["npa"] if r["month"] == out["latest_month"]]
             out["kpis"] = {
                 "recomputed": rec,
-                "booked": bok,
-                "difference": bok - rec,
+                "booked": bok if ledger else None,
+                "difference": bok - rec if ledger else None,
                 "difference_pct": (bok - rec) / bok * 100 if bok else None,
                 "pos": total_pos,
                 "std_aum": sum(float(r["avg_std_aum"] or 0) for r in last),

@@ -1,7 +1,8 @@
 -- COL-03 Receipts that do not stick: reversed receipts dated in the last 3 days of a month,
 -- and branches whose share of cash receipts in the last 3 days of the month is more than 2
 -- standard deviations above the branches of its state.
--- requires: collections, portfolio
+-- requires: collections
+-- partial: portfolio
 -- population: SELECT count(*) FROM silver_collections
 -- param last_days = 3
 -- param sd_limit = 2
