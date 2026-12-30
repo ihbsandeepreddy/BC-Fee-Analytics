@@ -127,7 +127,7 @@ export default function Analytics({ go, engagement, overview }) {
 }
 
 const CELL = {
-  month: (v) => (v ? mon(v) : ""), text: (v) => v ?? "", int: (v) => count(v), amount: (v) => money(v),
+  month: (v) => (v ? mon(v) : ""), text: (v) => v ?? "", int: (v) => count(v), amount: (v) => (v === null || v === undefined ? "" : Math.round(Number(v)).toLocaleString("en-IN")),
   num: (v) => (v === null || v === undefined ? "" : Number(v).toFixed(2)),
 };
 
@@ -154,11 +154,11 @@ function MonthOnMonth({ engagement, stamp, go }) {
         <ChartCard title="90+ DPD % by product" sub="Share of the live book"><Lines labels={npa.labels} series={npa.series} fmt={(v) => pct(v, 2)} yfmt={(v) => v.toFixed(1) + "%"} title="90+ DPD %" /><Legend items={npa.series.map((s) => s.name)} /></ChartCard>
       </div>}
       {t.tables.map((x) => (
-        <ChartCard key={x.key} title={x.title} sub={x.note}>
+        <ChartCard key={x.key} title={x.title} sub={x.note + (x.cols.some(([, k]) => k === "amount") ? " Amounts in ₹." : "")}>
           <div className="table-wrap" style={{ maxHeight: 420 }}>
             <table>
               <thead><tr>{x.cols.map(([h, k]) => <th key={h} className={k === "text" || k === "month" ? "" : "r"}>{h}</th>)}</tr></thead>
-              <tbody>{x.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={["text", "month"].includes(x.cols[j][1]) ? "" : "r"}>{CELL[x.cols[j][1]](v)}</td>)}</tr>)}</tbody>
+              <tbody>{x.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} style={{ whiteSpace: "nowrap" }} className={["text", "month"].includes(x.cols[j][1]) ? "" : "r"}>{CELL[x.cols[j][1]](v)}</td>)}</tr>)}</tbody>
             </table>
           </div>
         </ChartCard>
