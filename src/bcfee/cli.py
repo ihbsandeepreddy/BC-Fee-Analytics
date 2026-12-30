@@ -218,11 +218,12 @@ def _cmd_desktop(a: argparse.Namespace) -> int:
 
     try:
         # The app window has no Stop button: the engine ends when the window is closed,
-        # or when no page has called it for 10 minutes and nothing is running (an open
-        # window calls every 30 s; a minimised one may be slowed to once a minute).
+        # or when no page has called it for 10 minutes, nothing is running and no app
+        # window is open (Windows can pause the page of an open window for hours).
         serve(
             a.workspace, a.port, token=a.token, ready=ready,
             idle_exit=600 if a.window else None, stop=stop,
+            window_open=window.already_open,
         )  # fmt: skip
     except OSError as exc:
         # Started twice (a second double-click): show the app that is already running.

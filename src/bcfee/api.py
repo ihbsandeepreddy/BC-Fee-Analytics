@@ -1795,11 +1795,14 @@ def serve(
     ready=None,
     idle_exit: float | None = None,
     stop: threading.Event | None = None,
+    window_open=None,
 ) -> None:
     """Run the server until interrupted. ``ready(url)`` is called once it listens, with the
     address that opens the app (token included). With ``idle_exit`` (seconds) the server
     stops when no page has called it for that long and no task is running, which is how
-    the app-window launcher ends when its window is closed; setting ``stop`` stops it too."""
+    the app-window launcher ends when its window is closed (never while
+    ``window_open()`` is true: Windows pauses the page of a minimised window or a sleeping
+    computer, which then cannot call); setting ``stop`` stops it too."""
     from bcfee.tools import load_engine_limits
 
     load_engine_limits()  # memory / threads the auditor set on the System screen
@@ -1844,6 +1847,8 @@ def serve(
                 tick = now
                 idle = now - svc.last_seen
                 if idle_exit and idle > idle_exit and not svc.working:
+                    if window_open is not None and window_open():
+                        continue
                     break
             httpd.shutdown()
 

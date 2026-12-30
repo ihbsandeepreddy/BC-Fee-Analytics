@@ -226,6 +226,28 @@ def test_window_mode_engine_stops_when_idle_or_told(tmp_path, monkeypatch):
         assert not t.is_alive()
 
 
+def test_idle_engine_stays_while_its_window_is_open(tmp_path, monkeypatch):
+    """A paused page (the computer slept, the window is minimised) must not lose its engine."""
+    import threading
+
+    from bcfee import api, window
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    lock = window.profile_dir() / "lockfile"  # held by the browser while a window is open
+    lock.parent.mkdir(parents=True)
+    lock.touch()
+    t = threading.Thread(
+        target=api.serve, args=(tmp_path / "ws", 0), daemon=True,
+        kwargs={"static_dir": None, "idle_exit": 0.1, "window_open": window.already_open},
+    )  # fmt: skip
+    t.start()
+    t.join(timeout=7)
+    assert t.is_alive()
+    lock.unlink()
+    t.join(timeout=12)
+    assert not t.is_alive()
+
+
 def test_a_load_outlives_its_window(tmp_path, monkeypatch):
     """Closing the window during a load finishes the load, then stops the engine."""
     import threading

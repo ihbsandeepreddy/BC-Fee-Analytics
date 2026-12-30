@@ -362,7 +362,8 @@ React screens in `desktop/` (Vite, built to `desktop/dist`; Electron shell in
 with a JSON API over `bcfee.workflow`, `run_checks`, `bcfee.review`, `bcfee.signoff` and
 `bcfee.reporting`. It is the Loans Analytics desktop app with the BC programs; the default
 port is 8512 (Loans Analytics: 8502) so both run side by side. `--window` opens an Edge or
-Chrome app window and stops the engine when it closes (`bcfee.window`).
+Chrome app window and stops the engine when it closes (`bcfee.window`), never while a window
+is open.
 
 * Security, request limits, jobs and the token: as in Loans Analytics (see
   `docs/SECURITY.md`). Headers: `X-Bcfee-Token` (every `/api/` call), `X-Bcfee-Key` (the PII
