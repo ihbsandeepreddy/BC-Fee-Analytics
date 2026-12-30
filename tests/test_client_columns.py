@@ -5,8 +5,10 @@ from datetime import date
 import duckdb
 import pytest
 
+from bcfee import categories, settings
 from bcfee.api import ApiError, Service
 from bcfee.checks import run_checks
+from bcfee.checks import sql as sqlkit
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.detect import detect_report
 from bcfee.intake.mapping import map_headers
@@ -159,30 +161,64 @@ def test_mapping_screen_offers_a_rebuild(tmp_path):
         svc.save_mapping("eng", {"report": "portfolio", "updates": {}}, "k")
 
 
-def test_product_comes_from_the_tagged_vertical(tmp_path):
+def test_categories_are_mapped_in_a_window(tmp_path):
     svc = Service(tmp_path / "ws")
     svc.create("eng")
-    assert svc.product_tags("eng")["needed"] is False
-    src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2", "BussinessVertical": "Smpt "})
-    ingest_file(svc.eng("eng"), src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
-    got = svc.product_tags("eng")
-    assert got["needed"] and got["untagged"] == 2
-    assert sorted(v["value"] for v in got["values"]) == ["RLMS", "SMPT"]
+    assert svc.categories("eng") == []
+    src = _file(
+        tmp_path / "A1.txt",
+        {"DPD": "120"},
+        {"AgreementNo": "L2", "BussinessVertical": "Smpt ", "NPACategory": "SUB"},
+        {"AgreementNo": "L3", "NPACategory": "Standard", "DPD": "5"},
+        {"AgreementNo": "L4", "NPACategory": "", "DPD": "200"},
+    )
+    e = svc.eng("eng")
+    ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    got = {c["key"]: c for c in svc.categories("eng")}
+    assert list(got) == ["portfolio.product_type", "portfolio.asset_class"]
+    prod, npa = got.values()
+    assert prod["heading"] == "BussinessVertical" and prod["todo"] == 2
+    assert {v["value"]: v["rows"] for v in prod["values"]} == {"RLMS": 3, "SMPT": 1}
+    assert {v["value"]: (v["standard"], v["likely"]) for v in npa["values"]} == {
+        "STANDARD": (None, "STANDARD"), "SUB": (None, "NPA"), "": (None, None),
+    }  # fmt: skip
+    assert run_checks(e, ["NPA-01"], write=False).results["NPA-01"].status.value.startswith("Not")
     with pytest.raises(ApiError, match="must be one of"):
-        svc.save_product_tags("eng", {"tags": {"RLMS": "GOLD"}})
-    svc.save_product_tags("eng", {"tags": {"RLMS": "MFI"}})
-    assert svc.save_product_tags("eng", {"tags": {"SMPT": "BSS"}})["untagged"] == 0
-    con = connect(svc.eng("eng"))
-    rows = con.execute(
-        "SELECT product_type, base_pct, avg_std FROM v_fee_tranche ORDER BY 1"
-    ).fetchall()
+        svc.save_categories("eng", {"maps": {"portfolio.product_type": {"RLMS": "GOLD"}}})
+    maps = {
+        "portfolio.product_type": {"RLMS": "MFI", "SMPT": "BSS"},
+        "portfolio.asset_class": {"STANDARD": "STANDARD", "SUB": "NPA", "": ""},
+    }
+    assert [c["todo"] for c in svc.save_categories("eng", {"maps": maps})] == [0, 0]
+    con = connect(e)
+    fees = con.execute("SELECT product_type, base_pct FROM v_fee_tranche ORDER BY 1").fetchall()
     con.close()
-    assert [(p, float(b), float(a)) for p, b, a in rows] == [
-        ("BSS", 8.0, 950.5),
-        ("MFI", 6.75, 950.5),
-    ]
-    # Clearing a tag takes the product away again.
-    assert svc.save_product_tags("eng", {"tags": {"SMPT": ""}})["untagged"] == 1
+    assert [(p, float(b)) for p, b in fees] == [("BSS", 8.0), ("MFI", 6.75)]
+    # L1 is above 90 DPD but tagged Standard; L2 the reverse; L4 has no tag, so it is left out.
+    r = run_checks(e, ["NPA-01"], write=False).results["NPA-01"]
+    assert sorted(r.exceptions.column("entity_id").to_pylist()) == ["L1", "L2"]
+    maps = {"portfolio.product_type": {"SMPT": ""}}
+    assert svc.save_categories("eng", {"maps": maps})[0]["todo"] == 1
+
+
+def test_a_reports_own_categories_are_mapped_too(e, tmp_path):
+    src = tmp_path / "Cash transactions.csv"
+    src.write_text(
+        "Txn ID,Txn Date,Txn Type,Txn Amount,Txn Status\n"
+        "T1,05-11-2026,WITHDRAWAL,100,Txn OK\nT2,05-11-2026,DEPOSIT,100,SUCCESS\n"
+    )
+    ingest_file(e, src, date(2026, 11, 30), report="cash_transactions")
+    with duckdb.connect() as con:
+        got = {c["key"]: c for c in categories.listing(e, con)}
+    status = got["cash_transactions.transaction_status"]
+    assert status["todo"] == 1 and got["cash_transactions.transaction_type"]["todo"] == 0
+    st = settings.load_settings(e)
+    st["categories"] = {status["key"]: {"Txn OK": "SUCCESS", "SUCCESS": "SUCCESS"}}
+    assert settings.save_settings(e, st)["categories"] == {status["key"]: {"TXN OK": "SUCCESS"}}
+    with open_catalog(e) as con:
+        assert con.execute(
+            "SELECT DISTINCT transaction_status FROM silver_cash_transactions"
+        ).fetchall() == [("SUCCESS",)]
 
 
 def test_tests_run_on_what_the_files_have(e, tmp_path):
@@ -206,3 +242,39 @@ def test_a_missing_key_does_not_hold_up_the_rest(e, tmp_path):
     s = run_checks(e)
     r = s.results["DCI-02"]
     assert r.status.value.startswith("Not run") or "receipt_id" in (r.message or "")
+
+
+def test_tags_saved_by_an_older_version_are_kept(e):
+    path = e.root / "settings.yaml"
+    path.write_text("product_tags:\n  RLMS: MFI\n", encoding="utf-8")
+    assert categories.saved(e) == {"portfolio.product_type": {"RLMS": "MFI"}}
+
+
+def test_a_large_books_tranches_are_kept_and_follow_the_data(e, tmp_path, monkeypatch):
+    def fees():
+        con = connect(e)
+        try:
+            return con.execute("SELECT * FROM v_fee_tranche ORDER BY ALL").fetchall()
+        finally:
+            con.close()
+
+    def tag(maps):
+        s = settings.load_settings(e)
+        settings.save_settings(e, {**s, "categories": {"portfolio.product_type": maps}})
+
+    src = _file(tmp_path / "A1.txt", {}, {"AgreementNo": "L2", "BussinessVertical": "SMPT"})
+    ingest_file(e, src, date(2026, 11, 30), report="portfolio", pii_key=b"k")
+    tag({"RLMS": "MFI"})
+    plain = fees()
+    assert plain and not (e.root / "cache").exists()
+    monkeypatch.setattr(sqlkit, "KEEP_ROWS", 1)
+    assert fees() == plain == fees()
+    first = {p.name for p in (e.root / "cache").iterdir()}
+    assert len(first) == len(sqlkit.KEPT)
+    tag({"RLMS": "MFI", "SMPT": "BSS"})
+    tagged = fees()
+    assert tagged != plain
+    second = {p.name for p in (e.root / "cache").iterdir()}
+    assert len(second) == len(sqlkit.KEPT) and not first & second
+    monkeypatch.setattr(sqlkit, "KEEP_ROWS", 10**9)
+    assert fees() == tagged

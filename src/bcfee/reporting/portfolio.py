@@ -30,7 +30,7 @@ def connect(e: Engagement | str | Path, refresh: bool = True) -> duckdb.DuckDBPy
     from bcfee.storage.catalog import connect_file
 
     con = limits.apply(connect_file(e.catalog_path, read_only=True))
-    sqlkit.install(con)
+    sqlkit.install(con, e)
     return con
 
 

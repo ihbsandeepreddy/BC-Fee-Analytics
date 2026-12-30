@@ -15,11 +15,11 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
   const [status, setStatus] = useState("");
   const [text, setText] = useState("");
   const [open, setOpen] = useState(null); // the check whose procedure is shown
-  const [tags, setTags] = useState(null); // products of the business verticals
+  const [cats, setCats] = useState([]); // category columns of the loaded files
   const [cfg, setCfg] = useState(null); // saved analytics settings
   useEffect(() => {
-    setCfg(null); setTags(null);
-    if (engagement) api.productTags(engagement).then(setTags).catch(() => {});
+    setCfg(null); setCats([]);
+    if (engagement) api.categories(engagement).then(setCats).catch(() => {});
     if (engagement) api.settings(engagement).then((d) => { setCfg(d); setPs(d.settings.review.period_start || ""); setPe(d.settings.review.period_end || ""); }).catch(() => {});
   }, [engagement]);
   useEffect(() => { setData(null); if (engagement && runId) api.checks(engagement, runId).then(setData).catch((e) => setErr(e.message)); }, [engagement, runId, overview]);
@@ -69,7 +69,7 @@ export default function RunChecks({ go, engagement, overview, refresh, runId, se
             </Field>
           )}
         </div>
-        {tags?.untagged > 0 && <Msg tone="err">{count(tags.untagged)} loan rows have no product (MFI, BMS, BSS). The fee treats them as other loan products (F7): tag their business vertical on Column mapping first.</Msg>}
+        {cats.some((c) => c.todo) && <div className="between"><Msg tone="info">Some categories in your files have no standard category yet ({cats.filter((c) => c.todo).map((c) => `${c.heading}: ${c.todo}`).join(", ")}). Tests that need them are not run{cats.some((c) => c.todo && c.column === "product_type") ? ", and those loans are charged as other loan products (F7)" : ""}.</Msg><Btn kind="ghost" onClick={() => go("mapping")}>Map categories</Btn></div>}
         {cfg && (
           <div className="inline small">
             <span className="muted">Settings for this run:</span>

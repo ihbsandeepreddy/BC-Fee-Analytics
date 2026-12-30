@@ -45,6 +45,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import duckdb
 
 from bcfee import review, workflow
+from bcfee.categories import norm as categories_norm
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed
 from bcfee.schemas import Disposition
@@ -743,57 +744,34 @@ class Service:
             [{"tape": r.as_on_date, "status": r.status, "rows": r.rows_silver} for r in recs]
         )
 
-    def product_tags(self, name: str) -> dict[str, Any]:
-        """Each business vertical in the portfolio with its rows and latest-month POS, and the
-        product it is tagged as. ``needed`` is False when the files carry a product type."""
-        from bcfee import settings as cfg
-        from bcfee.reporting import portfolio as pf
+    def categories(self, name: str) -> list[dict[str, Any]]:
+        """The categories in the loaded files and the standard category of each (the *Map
+        categories* window). See :func:`bcfee.categories.listing`."""
+        from bcfee import categories
 
         e = self.eng(name)
-        out: dict[str, Any] = {"needed": False, "products": cfg.PRODUCTS, "values": []}
-        loads = [r for r in Manifest.read(e).current_loads("portfolio") if r.silver_path]
-        heads = [loaded_columns(r.mapping) for r in loads]
-        if not any("business_vertical" in h and "product_type" not in h for h in heads):
-            return out
-        tags = cfg.load_settings(e)["product_tags"]
-        with self._locked():
-            con = pf.connect(e)
-        try:
-            rows = con.execute(
-                """WITH p AS (
-                     SELECT upper(regexp_replace(trim(business_vertical), '\\s+', ' ', 'g')) AS v,
-                            closing_pos, last_day(coalesce(report_month, _tape_date)) AS m
-                     FROM silver_portfolio)
-                   SELECT v, count(*), sum(closing_pos) FILTER (WHERE m = (SELECT max(m) FROM p))
-                   FROM p GROUP BY v ORDER BY 2 DESC LIMIT 500"""
-            ).fetchall()
-        finally:
-            con.close()
-        out["needed"] = True
-        out["values"] = [
-            {"value": v, "rows": n, "pos": pos, "tag": tags.get(v) if v else None}
-            for v, n, pos in rows
-        ]
-        out["untagged"] = sum(x["rows"] for x in out["values"] if not x["tag"])
-        return jsonable(out)
+        with duckdb.connect() as con:
+            return jsonable(categories.listing(e, con))
 
-    def save_product_tags(self, name: str, body: dict) -> dict[str, Any]:
-        """Tag business verticals: ``{tags: {value: MFI | BMS | BSS | OTHER | ""}}``."""
+    def save_categories(self, name: str, body: dict) -> list[dict[str, Any]]:
+        """``{maps: {"portfolio.asset_class": {"SUB": "NPA", "DB1": ""}}}`` ("" = not mapped)."""
         from bcfee import settings as cfg
         from bcfee import signoff
 
         e = self.eng(name)
         with self._locked():
             st = cfg.load_settings(e)
-            st["product_tags"] = {**st["product_tags"], **(body.get("tags") or {})}
+            for key, values in (body.get("maps") or {}).items():
+                new = {categories_norm(v): std for v, std in (values or {}).items()}
+                st["categories"][key] = {**st["categories"].get(key, {}), **new}
             try:
                 cfg.save_settings(e, st)
             except ValueError as exc:
                 raise ApiError(400, str(exc)) from exc
             refresh_catalog(e)
             self._run_cache.clear()
-        signoff.log(e, "product_tags_saved")
-        return self.product_tags(name)
+        signoff.log(e, "categories_saved")
+        return self.categories(name)
 
     # -- readiness and portfolio
 
@@ -1576,8 +1554,8 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/e/(?P<name>[^/]+)/load-paths", "load_paths"),
         ("GET", r"/e/(?P<name>[^/]+)/mapping", "mapping"),
         ("POST", r"/e/(?P<name>[^/]+)/mapping", "save_mapping"),
-        ("GET", r"/e/(?P<name>[^/]+)/product-tags", "product_tags"),
-        ("POST", r"/e/(?P<name>[^/]+)/product-tags", "save_product_tags"),
+        ("GET", r"/e/(?P<name>[^/]+)/categories", "categories"),
+        ("POST", r"/e/(?P<name>[^/]+)/categories", "save_categories"),
         ("GET", r"/e/(?P<name>[^/]+)/readiness", "readiness"),
         ("GET", r"/e/(?P<name>[^/]+)/portfolio", "portfolio"),
         ("GET", r"/e/(?P<name>[^/]+)/fee-tranches", "fee_tranches"),

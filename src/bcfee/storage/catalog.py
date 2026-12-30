@@ -48,22 +48,6 @@ def _file_list(e: Engagement, rels: list[str]) -> str:
     return "[" + ", ".join(sql_str(str(e.absolute(r))) for r in rels) + "]"
 
 
-def _tagged(e: Engagement, query: str) -> str:
-    """The portfolio with a blank product type filled from the auditor's tag for the loan's
-    business vertical (``product_tags`` in the settings)."""
-    from bcfee.settings import load_settings
-
-    tags = load_settings(e)["product_tags"]
-    if not tags:
-        return query
-    whens = " ".join(f"WHEN {sql_str(k)} THEN {sql_str(v)}" for k, v in tags.items())
-    return (
-        "SELECT * REPLACE (coalesce(product_type, CASE "
-        f"upper(regexp_replace(trim(business_vertical), '\\s+', ' ', 'g')) {whens} END) "
-        f"AS product_type) FROM ({query})"
-    )
-
-
 def _empty_silver(report) -> str:
     cols = [f"CAST(NULL AS {c.physical_type}) AS {quote_ident(c.name)}" for c in report.columns]
     cols += [f"CAST(NULL AS {t}) AS {quote_ident(n)}" for n, t in _LINEAGE_DUCK.items()]
@@ -98,6 +82,8 @@ def refresh_catalog(
     con: duckdb.DuckDBPyConnection | None = None,
 ) -> None:
     """(Re)create every view in the engagement's catalog from the manifest."""
+    from bcfee import categories
+
     d = dictionary or load_dictionary()
     own = con is None
     con = con or connect_file(e.catalog_path)
@@ -133,8 +119,7 @@ def refresh_catalog(
                     for c in report.columns
                 ] + [quote_ident(n) for n in _LINEAGE_DUCK]
                 view_q = f"SELECT {', '.join(cols)} FROM {src}"
-                if s == "portfolio":
-                    view_q = _tagged(e, view_q)
+                view_q = categories.apply(e, s, view_q)
                 con.execute(f"CREATE OR REPLACE VIEW {quote_ident('silver_' + s)} AS " + view_q)
             else:
                 view = quote_ident("silver_" + s)

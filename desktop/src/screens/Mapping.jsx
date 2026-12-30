@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Header, Card, Btn, Badge, Msg, NeedEngagement, Stat } from "../ui.jsx";
-import { api, waitJob, count, money } from "../api.js";
+import Categories from "./Categories.jsx";
+import { api, waitJob, count } from "../api.js";
 
 const IGNORE = "__ignore__";
 const NOTE = {
@@ -23,52 +24,20 @@ const acceptable = (headers) => {
 const settled = (h) => ["confirmed", "ignored"].includes(h.method);
 const current = (h) => (["exact", "confirmed", "fuzzy"].includes(h.method) && h.standard ? h.standard : h.method === "ignored" ? IGNORE : "");
 
-// Which product each business vertical is: the fee rate depends on it.
-const PRODUCT = { MFI: "MFI", BMS: "BMS", BSS: "BSS", OTHER: "Other loan products (F7)" };
-function ProductTags({ engagement, stamp }) {
-  const [data, setData] = useState(null);
-  const [pick, setPick] = useState({});
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(["", ""]);
-  useEffect(() => { setData(null); setPick({}); setMsg(["", ""]); api.productTags(engagement).then(setData).catch((e) => setMsg(["err", e.message])); }, [engagement, stamp]);
-  if (!data?.needed) return msg[1] ? <Msg tone={msg[0]}>{msg[1]}</Msg> : null;
-  const save = async () => {
-    setBusy(true);
-    try { setData(await api.saveProductTags(engagement, pick)); setPick({}); setMsg(["ok", "Saved. The fee now uses these products."]); }
-    catch (e) { setMsg(["err", e.message]); }
-    setBusy(false);
-  };
-  return (
-    <Card>
-      <div className="between"><h2>Product of each business vertical</h2><Btn disabled={busy || !Object.keys(pick).length} onClick={save}>{busy ? "Saving…" : "Save products"}</Btn></div>
-      <p className="muted">The file has no MFI, BMS or BSS column, so tag each business vertical. The fee rate depends on it. Nothing is loaded again.</p>
-      {data.untagged > 0 && <Msg tone="err">{count(data.untagged)} loan rows have no product yet. Until they are tagged, the fee treats them as other loan products (F7).</Msg>}
-      <Msg tone={msg[0]}>{msg[1]}</Msg>
-      <div className="stack">
-        {data.values.map((v) => (
-          <div className="row" key={v.value || "(blank)"}>
-            <span className="grow left"><b>{v.value || "(blank)"}</b><br /><span className="muted small">{count(v.rows)} loan rows · closing POS {money(v.pos)} in the latest month</span></span>
-            {v.value && <select aria-label={"Product of " + v.value} value={pick[v.value] ?? v.tag ?? ""} onChange={(e) => setPick({ ...pick, [v.value]: e.target.value })}>
-              <option value="">Choose a product…</option>
-              {data.products.map((p) => <option key={p} value={p}>{PRODUCT[p]}</option>)}
-            </select>}
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
 export default function Mapping({ go, engagement, overview, refresh }) {
   const [reports, setReports] = useState(null);
   const [slug, setSlug] = useState("");
   const [pick, setPick] = useState({});
   const [only, setOnly] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [cats, setCats] = useState([]); // category columns of the loaded files
+  const [showCats, setShowCats] = useState(false);
   const [job, setJob] = useState(null);
   const [msg, setMsg] = useState(["", ""]);
   const load = () => api.mapping(engagement).then((r) => { setReports(r); setSlug((s) => (r.some((x) => x.report === s) ? s : r[0]?.report || "")); }).catch((e) => setMsg(["err", e.message]));
   useEffect(() => { if (engagement) load(); }, [engagement]);
+  useEffect(() => { if (engagement && reports) api.categories(engagement).then(setCats).catch(() => setCats([])); }, [engagement, reports]);
+  const todo = cats.reduce((s, c) => s + c.todo, 0);
   const rep = useMemo(() => reports?.find((r) => r.report === slug), [reports, slug]);
   useEffect(() => { setPick({}); }, [slug, reports]);
   if (!engagement) return <><Header eyebrow="Step 3" title="Column mapping" /><NeedEngagement go={go} /></>;
@@ -123,7 +92,11 @@ export default function Mapping({ go, engagement, overview, refresh }) {
       {rep.no_key.length > 0 && <Msg tone="info">Loaded without the PII key, so {rep.no_key.join(", ")} is blank. Everything else works. To fill it, enter the key on Load data and rebuild here.</Msg>}
       {rep.rebuild && !busy && <Msg tone="info">The engine now recognises more columns of this file than when it was loaded. Check the list below, then press Save mapping and rebuild. The file does not need to be loaded again.</Msg>}
       {rep.missing_required.length > 0 && <Msg tone="err">Required columns not found: {rep.missing_required.join(", ")}</Msg>}
-      {slug === "portfolio" && <ProductTags engagement={engagement} stamp={reports} />}
+      {cats.length > 0 && <Card>
+        <div className="between"><div><h2>Categories in your files</h2><p className="muted" style={{ margin: "4px 0 0" }}>{todo ? `${count(todo)} categories have no standard category yet: ${cats.filter((c) => c.todo).map((c) => c.heading).join(", ")}. The tests that need them wait for you.` : "Every category has a standard category. You can change any of them."}</p></div>
+          <Btn onClick={() => setShowCats(true)}>Map categories{todo ? ` (${count(todo)})` : ""}</Btn></div>
+      </Card>}
+      {showCats && <Categories engagement={engagement} data={cats} onClose={() => setShowCats(false)} onSaved={(r) => { setCats(r); setShowCats(false); setMsg(["ok", "Categories saved. The fee and the tests now use them."]); refresh(); }} />}
       <Card>
         <div className="between">
           <h2>{only ? "Headers you have not confirmed" : "All headers in the file"}</h2>

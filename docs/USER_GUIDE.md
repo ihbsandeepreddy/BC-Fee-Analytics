@@ -55,9 +55,10 @@ The left menu lists the steps in order; **Overview** shows which are done.
 4. **Column mapping.** Reports with headers to review are listed first. Pick the standard
    column for each header (or ignore it) and save; the data is rebuilt
    in the background with a percentage. When an update teaches the engine more headings, the
-   same screen offers a rebuild, so the file does not need loading again. If the Portfolio has
-   no MFI, BMS or BSS column, tag each business vertical there under **Product of each business
-   vertical**: it sets the fee rate and applies at once. Every heading is listed with examples from the
+   same screen offers a rebuild, so the file does not need loading again. **Map categories** opens a window
+   listing every category in the files (business vertical, NPA category, transaction status ...)
+   with the standard category to choose beside each; it applies at once, and the business
+   vertical sets the fee rate. Every heading is listed with examples from the
    file: press **Confirm** on each one you have checked. Without the PII key names stay blank.
 5. **Data readiness.** What was received, rejected rows, and missing required columns.
 6. **Find records.** Look up a LAN, customer, agent or any value across every loaded report.

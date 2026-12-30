@@ -57,7 +57,11 @@ engagement folder, see :mod:`bcfee.settings`): ``threshold`` (rupees), ``fy_star
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -65,6 +69,7 @@ from typing import Any
 import duckdb
 
 from bcfee.feegrid import macros_sql
+from bcfee.storage.engagement import Engagement
 from bcfee.types import sql_str
 
 _PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
@@ -287,8 +292,63 @@ CREATE OR REPLACE TEMP VIEW v_fee_compare AS
 """
 
 
-def install(con: duckdb.DuckDBPyConnection) -> None:
-    """Create the fee-grid macros, the helper views and macros on a catalog connection."""
+#: Helper views that read every loan of every month, in the order they build on each other.
+#: On a large book each is worked out once and kept (see :func:`_keep`).
+KEPT = ("v_disb", "v_std_aum", "v_tranche")
+#: Portfolio rows from which they are kept: below it, working them out again takes no time.
+KEEP_ROWS = 500_000
+
+
+def install(con: duckdb.DuckDBPyConnection, e: Engagement | None = None) -> None:
+    """Create the fee-grid macros, the helper views and macros on a catalog connection. With
+    the engagement, the views in :data:`KEPT` of a large book are read from its cache."""
     for stmt in [*macros_sql(), *_VIEWS.split(";")]:
         if stmt.strip():
             con.execute(stmt).fetchall()
+    if e is not None:
+        _keep(con, e)
+
+
+def _keep(con: duckdb.DuckDBPyConnection, e: Engagement) -> None:
+    """Keep the :data:`KEPT` views of a large book as files in ``cache/``.
+
+    The fee queries read the tranches several times over; on crores of loans that repeats a
+    sort of the whole book and runs out of memory. The files are named by a fingerprint of
+    what they are made from (data files, categories, fee grid, view definitions), so a change
+    makes new ones and the old are dropped. The folder can be deleted at any time."""
+    from bcfee.categories import saved
+    from bcfee.storage.manifest import Manifest
+
+    loads = [r for r in Manifest.read(e).current_loads() if r.silver_path]
+    if sum(r.rows_silver for r in loads if r.report == "portfolio") < KEEP_ROWS:
+        return
+    made_from = [
+        sorted(r.silver_path for r in loads if r.report in ("portfolio", "disbursements")),
+        saved(e),
+        _VIEWS,
+        macros_sql(),
+    ]
+    mark = hashlib.sha256(json.dumps(made_from, sort_keys=True).encode()).hexdigest()[:16]
+    folder = e.root / "cache"
+    folder.mkdir(exist_ok=True)
+    for name in KEPT:
+        path = folder / f"{name}-{mark}.parquet"
+        if not path.exists():
+            tmp = folder / f"{name}-{mark}.{uuid.uuid4().hex[:8]}.tmp"
+            con.execute("SET preserve_insertion_order = false").fetchall()
+            try:
+                con.execute(
+                    f"COPY (SELECT * FROM {name}) TO {sql_str(str(tmp))} (FORMAT parquet)"
+                ).fetchall()
+                os.replace(tmp, path)
+            finally:
+                con.execute("SET preserve_insertion_order = true").fetchall()
+                tmp.unlink(missing_ok=True)
+        kept = f"read_parquet({sql_str(str(path))})"
+        con.execute(f"CREATE OR REPLACE TEMP VIEW {name} AS SELECT * FROM {kept}").fetchall()
+    for old in folder.glob("v_*.parquet"):
+        if mark not in old.name:
+            try:
+                old.unlink()
+            except OSError:  # another window is still reading it
+                pass

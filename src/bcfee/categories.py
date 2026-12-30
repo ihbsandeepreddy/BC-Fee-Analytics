@@ -1,0 +1,180 @@
+"""Categories: the client's own values mapped to the standard ones the tests use.
+
+A test can only read ``SUCCESS`` or ``NPA``; a client's file says ``Txn OK`` or ``SUB``. The
+auditor maps each value once, in the *Map categories* window on Column mapping. The map is kept
+in ``settings.yaml`` (``categories: {"portfolio.asset_class": {"SUB": "NPA"}}``) and applied in
+the ``silver_<report>`` views, so a change applies at once and no layer file is rewritten.
+
+A standard column the file does not carry can come from another column of it
+(:data:`SOURCES`): the product from the business vertical, the asset class from the NPA
+category. Nothing is mapped until the auditor saves it; :data:`LIKELY` only pre-selects.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from bcfee.dictionary import Dictionary, load_dictionary
+from bcfee.storage.engagement import Engagement
+from bcfee.types import DataType, quote_ident, sql_str
+
+#: Standard column -> the additional column of the client's file it can be read from.
+SOURCES: dict[str, str] = {
+    "portfolio.product_type": "business_vertical",
+    "portfolio.asset_class": "npa_category",
+}
+
+#: Values with one ordinary meaning (the RBI asset classes), offered as the first choice.
+LIKELY: dict[str, dict[str, str]] = {
+    "portfolio.asset_class": {
+        **dict.fromkeys(("STD", "REGULAR", "SMA", "SMA0", "SMA1", "SMA2"), "STANDARD"),
+        **dict.fromkeys(
+            ("SUB", "SUBSTANDARD", "SUB-STANDARD", "DB1", "DB2", "DB3", "DOUBTFUL", "LOS", "LOSS"),
+            "NPA",
+        ),
+    },
+}
+
+MAX_VALUES = 300
+
+
+def norm(value: Any) -> str:
+    return " ".join(str(value or "").upper().split())
+
+
+def _norm_sql(column: str) -> str:
+    c = quote_ident(column)
+    return f"coalesce(upper(regexp_replace(trim({c}), '\\s+', ' ', 'g')), '')"
+
+
+def allowed(d: Dictionary, key: str) -> tuple[str, ...]:
+    """The standard categories of ``report.column``; empty when it is not a category."""
+    report, _, column = key.partition(".")
+    try:
+        c = d.report(report).column(column)
+    except KeyError:
+        return ()
+    return c.allowed_values if c.data_type is DataType.CODE else ()
+
+
+def validate(maps: dict[str, dict[str, str]] | None) -> dict[str, dict[str, str]]:
+    """Clean a saved map: normalised values, blanks dropped, only standard categories."""
+    d = load_dictionary()
+    out: dict[str, dict[str, str]] = {}
+    for key, values in (maps or {}).items():
+        ok = allowed(d, key)
+        if not ok:
+            raise ValueError(f"{key} has no standard categories")
+        clean = {norm(v): str(std).upper() for v, std in (values or {}).items() if std}
+        bad = sorted(set(clean.values()) - set(ok))
+        if bad:
+            raise ValueError(f"{key} must be one of {', '.join(ok)}, not {', '.join(bad)}")
+        if key not in SOURCES:  # a value that already is the standard one needs no entry
+            clean = {v: std for v, std in clean.items() if v != std}
+        if clean:
+            out[key] = clean
+    return out
+
+
+def saved(e: Engagement) -> dict[str, dict[str, str]]:
+    from bcfee.settings import load_settings
+
+    return load_settings(e)["categories"]
+
+
+def filled(e: Engagement, report: str) -> set[tuple[str, str]]:
+    """``(source column, standard column)`` pairs the auditor's map fills for ``report``."""
+    return {
+        (src, key.partition(".")[2])
+        for key, src in SOURCES.items()
+        if key.startswith(report + ".") and saved(e).get(key)
+    }
+
+
+def apply(e: Engagement, report: str, query: str) -> str:
+    """``query`` (a report's typed rows) with the auditor's categories in place."""
+    parts = []
+    for key, values in saved(e).items():
+        rep, _, column = key.partition(".")
+        if rep != report:
+            continue
+        own = quote_ident(column)
+        whens = " ".join(f"WHEN {sql_str(v)} THEN {sql_str(std)}" for v, std in values.items())
+        named = " ".join(
+            f"WHEN {sql_str(v)} THEN {sql_str(std)}" for v, std in values.items() if v
+        ) or "WHEN NULL THEN NULL"  # fmt: skip
+        expr = f"CASE {_norm_sql(column)} {named} ELSE {own} END"
+        if key in SOURCES:
+            expr = f"coalesce({expr}, CASE {_norm_sql(SOURCES[key])} {whens} END)"
+        parts.append(f"{expr} AS {own}")
+    return f"SELECT * REPLACE ({', '.join(parts)}) FROM ({query})" if parts else query
+
+
+def listing(e: Engagement, con) -> list[dict[str, Any]]:
+    """Every category column in the loaded files: each value received with its rows, the
+    standard category it stands for and, when none is saved, a likely one. ``todo`` counts the
+    values the tests cannot read yet."""
+    from bcfee.intake.mapping import loaded_columns
+    from bcfee.storage.manifest import Manifest
+
+    d = load_dictionary()
+    maps = saved(e)
+    loads: dict[str, list] = {}
+    for r in Manifest.read(e).current_loads():
+        if r.status == "silver" and r.silver_path:
+            loads.setdefault(r.report, []).append(r)
+    out = []
+    for spec in d.reports:
+        recs = loads.get(spec.slug)
+        if not recs:
+            continue
+        heads: dict[str, str] = {}
+        for r in recs:
+            heads |= loaded_columns(r.mapping)
+        files = ", ".join(sql_str(str(e.absolute(r.silver_path))) for r in recs)
+        src = f"read_parquet([{files}], union_by_name=true, hive_partitioning=false)"
+        for c in spec.columns:
+            key = f"{spec.slug}.{c.name}"
+            ok = allowed(d, key)
+            read = c.name if c.name in heads else SOURCES.get(key)
+            if not ok or read not in heads:
+                continue
+            derived = read != c.name
+            rows = con.execute(
+                f"SELECT {_norm_sql(read)} AS v, count(*) FROM {src} GROUP BY 1 "
+                f"ORDER BY 2 DESC, 1 LIMIT {MAX_VALUES}"
+            ).fetchall()
+            total = sum(n for _, n in rows) or 1
+            likely = LIKELY.get(key, {})
+            values = []
+            for v, n in rows:
+                if not v and not derived:
+                    continue
+                std = maps.get(key, {}).get(v) or (v if v in ok and not derived else None)
+                values.append(
+                    {
+                        "value": v,
+                        "rows": n,
+                        "share": round(100.0 * n / total, 1),
+                        "standard": std,
+                        "likely": None if std else (v if v in ok else likely.get(v)),
+                    }
+                )
+            todo = [x for x in values if x["value"] and not x["standard"]]
+            out.append(
+                {
+                    "key": key,
+                    "report": spec.slug,
+                    "report_name": spec.name,
+                    "column": c.name,
+                    "about": c.description,
+                    "heading": heads[read],
+                    "derived": derived,
+                    "options": ok,
+                    "values": values,
+                    "todo": len(todo),
+                    "todo_rows": sum(x["rows"] for x in todo),
+                }
+            )
+    out.sort(key=lambda x: (x["key"] not in SOURCES, not x["todo"], x["report"]))
+    return out

@@ -138,17 +138,16 @@ def _received(con: duckdb.DuckDBPyConnection) -> set[str]:
 
 def received_columns(e: Engagement) -> dict[str, set[str]]:
     """Per report, the standard columns that at least one current load supplied."""
-    from bcfee import settings
+    from bcfee import categories
     from bcfee.intake.mapping import loaded_columns
     from bcfee.storage import Manifest
 
-    tagged = settings.load_settings(e)["product_tags"]
     out: dict[str, set[str]] = {}
     for r in Manifest.read(e).current_loads():
         if r.status == "silver":
             got = set(loaded_columns(r.mapping)) - set(r.blank_columns)
-            if r.report == "portfolio" and tagged and "business_vertical" in got:
-                got.add("product_type")  # filled from the auditor's product tags
+            # Standard categories read from another column of the file, as the auditor mapped.
+            got |= {std for src, std in categories.filled(e, r.report) if src in got}
             out.setdefault(r.report, set()).update(got)
     return out
 
@@ -530,7 +529,7 @@ def run_checks(
     run_id = str(uuid.uuid4())
     con = open_catalog(e, d, read_only=True)  # checks write only TEMP objects
     try:
-        sqlkit.install(con)
+        sqlkit.install(con, e)
         con.register("v_run_exceptions", EXCEPTIONS_SCHEMA.empty_table())
         ctx = _context(con, e, period_start, period_end)
         received = _received(con)

@@ -10,9 +10,8 @@ default, so an engagement with no file runs as before.
 * ``params`` - values for the tests' parameters, by ``"<ref>:<name>"`` (``"CTT-01:sd_limit"``).
   A value set here replaces the default in that test's SQL. :func:`parameter_catalog` lists
   every parameter, grouped by type of analytics for the settings screen.
-* ``product_tags`` - what each business vertical of the client's portfolio file is for the
-  fee: ``{"RLMS": "MFI"}`` (:data:`PRODUCTS`). The catalog fills a blank product type from
-  it, so a change applies at once, with nothing to reload.
+* ``categories`` - the client's categories mapped to the standard ones, by
+  ``"<report>.<column>"`` (see :mod:`bcfee.categories`).
 * ``review`` - the review period (blank = the financial year).
 * ``team`` - the engagement team shown on the working papers and offered on sign-offs.
 
@@ -50,14 +49,11 @@ ENGAGEMENT: dict[str, Any] = {
     "holidays": [],
 }
 
-#: The fee's products: MFI and BMS (F1), BSS (F3), OTHER (F7, other loan products).
-PRODUCTS = ("MFI", "BMS", "BSS", "OTHER")
-
 DEFAULTS: dict[str, Any] = {
     **ENGAGEMENT,
     "review": {"period_start": None, "period_end": None},
     "params": {},
-    "product_tags": {},
+    "categories": {},
     "team": {"firm": "", "frn": "", "partner": "", "preparer": "", "reviewer": ""},
     # The analytics workbook: the sheet password (cells other than the team's inputs are
     # locked; Excel's sheet protection stops edits, it is not encryption), how many
@@ -89,7 +85,7 @@ def _merge(base: dict, over: dict) -> dict:
         if (
             isinstance(v, dict)
             and isinstance(out.get(k), dict)
-            and k not in ("params", "product_tags")
+            and k not in ("params", "categories")
         ):
             out[k] = _merge(out[k], v)
         else:
@@ -110,7 +106,10 @@ def load_settings(e: Engagement | str | Path) -> dict[str, Any]:
     """The whole settings document, with defaults for anything not set."""
     p = settings_path(e)
     doc = yaml.load(p.read_text(encoding="utf-8"), Loader=_YAML_LOADER) if p.exists() else {}
-    doc = {k: v for k, v in (doc or {}).items() if k in DEFAULTS}
+    doc = doc or {}
+    if doc.get("product_tags") and "categories" not in doc:  # as versions before Dec 30 saved it
+        doc["categories"] = {"portfolio.product_type": doc["product_tags"]}
+    doc = {k: v for k, v in doc.items() if k in DEFAULTS}
     s = _merge(DEFAULTS, doc)
     s["holidays"] = sorted(_as_date(d, "holiday") for d in s["holidays"] or [])
     for k in ("fy_start", "fy_end"):
@@ -157,10 +156,9 @@ def _validate(s: dict[str, Any]) -> dict[str, Any]:
         wb["tolerable_deviation_pct"] = float(wb.get("tolerable_deviation_pct") or 0)
     except (TypeError, ValueError) as exc:
         raise ValueError("the tolerable deviation must be a percentage") from exc
-    tags = {" ".join(str(k).upper().split()): v for k, v in (s.get("product_tags") or {}).items()}
-    s["product_tags"] = {k: str(v).upper() for k, v in tags.items() if v not in ("", None)}
-    if bad := sorted({v for v in s["product_tags"].values() if v not in PRODUCTS}):
-        raise ValueError(f"a product must be one of {', '.join(PRODUCTS)}, not {', '.join(bad)}")
+    from bcfee.categories import validate
+
+    s["categories"] = validate(s.get("categories"))
     s["params"] = {k: v for k, v in (s.get("params") or {}).items() if v not in ("", None)}
     return s
 

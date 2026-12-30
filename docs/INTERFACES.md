@@ -78,9 +78,12 @@ heading resembles is left blank too; one that a heading may be waits for confirm
 so) and `-- needs: portfolio.asset_class` (without the column the test is *Not run* rather than
 clean). Confirming headings that are already matched is recorded without a rebuild.
 
-**Product tags. Where a Portfolio row has no `product_type`, `silver_portfolio` fills it from
-`product_tags` in the settings, by the row's `business_vertical`. Untagged rows stay blank and
-the fee views count them as `OTHER` (F7).
+**Categories** (`bcfee.categories`). The client's values of a Code column are mapped to the
+standard ones by the auditor (`categories: {"cash_transactions.transaction_status": {"TXN OK":
+"SUCCESS"}}` in `settings.yaml`) and applied in the `silver_<report>` views. Where the Portfolio
+has no `product_type` or `asset_class`, they are read from `business_vertical` and
+`npa_category` (`SOURCES`) once mapped. Unmapped loans stay blank and the fee views count a blank
+product as `OTHER` (F7).
 
 ## 2. Data types
 
@@ -118,6 +121,7 @@ expected tokens. The key comes from `BCFEE_PII_KEY`.
   exports/run_id=<uuid>/Analytics_Workbook_<stamp>-<id>.xlsx       analytics workbook
   exports/run_id=<uuid>/Analytics_Workbook_<stamp>-<id>_csv/        full exception lists (CSV)
   exports/run_id=<uuid>/summary_<stamp>-<id>.pdf                   PDF summary
+  cache/v_*-<fingerprint>.parquet     tranche views of a large book (500,000+ rows), safe to delete
   settings.yaml                                                    client, FY, threshold, sign-off
   mappings/<report>.yaml                                           header mapping, auditor-edited
   manifest.json                                                    every load
@@ -386,9 +390,9 @@ is open.
   the as-on date), `POST /api/e/<e>/load-folder`, `GET|POST /api/e/<e>/mapping`
   (each report's `rebuild` is true when the engine now recognises more headings than when the
   file was loaded; POST `{report, updates, rebuild, background}`, with `background` a load task
-  with its percentage), `GET|POST /api/e/<e>/product-tags` (`{needed, products, untagged,
-  values: [{value, rows, pos, tag}]}`; POST `{tags: {<business vertical>: MFI | BMS | BSS |
-  OTHER | ""}}`, kept as `product_tags` in `settings.yaml`),
+  with its percentage), `GET|POST /api/e/<e>/categories` (one entry per
+  category column: `{key, heading, options, values: [{value, rows, standard, likely}], todo}`;
+  POST `{maps: {"portfolio.asset_class": {"SUB": "NPA"}}}`),
   `GET /api/e/<e>/readiness`, `GET|POST /api/e/<e>/runs` (POST `{sheets: [a4a, a4b],
   period_start, period_end}` starts a job), `GET /api/e/<e>/runs/<id>/checks`,
   `.../exceptions?check=&severity=&status=&q=&limit=`, `POST /api/e/<e>/dispositions`,
