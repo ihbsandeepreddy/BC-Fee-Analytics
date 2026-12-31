@@ -13,7 +13,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from bcfee import review
-from bcfee.checks import load_catalog
+from bcfee.checks import load_catalog, load_implementation
 from bcfee.schemas import CheckStatus, Disposition
 from bcfee.storage import Engagement
 from bcfee.timeutil import IST
@@ -54,6 +54,30 @@ def fit(folder: Path, name: str, suffix: str = ".csv") -> Path:
         n += 1
         out = folder / f"{name[: room - 3]} {n}{suffix}"
     return out
+
+
+def _reports_text(spec) -> str:
+    """The program's reports of a test, saying which ones it runs without."""
+    from bcfee.dictionary import load_dictionary
+
+    impl, d = load_implementation(spec), load_dictionary()
+    need = (
+        None
+        if impl is None or impl.requires is None
+        else {"portfolio" if "portfolio" in r.split("|") else r for r in impl.requires}
+    )
+    out = []
+    for x in spec.raw.get("reports") or []:
+        name = str(x.get("name"))
+        text = f"{x.get('number')}. {name}" if str(x.get("number")).isdigit() else name
+        try:
+            slug = d.report(name).slug
+        except KeyError:
+            slug = None
+        out.append(
+            text + (" (if loaded)" if need is not None and slug and slug not in need else "")
+        )
+    return ", ".join(out)
 
 
 def list_runs(e: Engagement | str | Path) -> list[dict[str, Any]]:
@@ -217,12 +241,7 @@ def check_table(run: RunData) -> list[dict[str, Any]]:
                 "frequency": raw.get("frequency", ""),
                 "assertions": ", ".join(raw.get("assertions") or []),
                 "data_source": raw.get("data_source_raw", ""),
-                "reports": ", ".join(
-                    f"{x.get('number')}. {x.get('name')}"
-                    if str(x.get("number")).isdigit()
-                    else str(x.get("name"))
-                    for x in raw.get("reports") or []
-                ),
+                "reports": _reports_text(spec),
                 "columns": _columns_text(raw.get("columns")),
                 "automation": (spec.judgment or {}).get("automation", ""),
                 "judgment_note": (spec.judgment or {}).get("note", ""),

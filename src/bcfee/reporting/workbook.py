@@ -2103,6 +2103,14 @@ _DUPLICATE_COLS = [
     Col("Closing POS of extra rows", "dup_pos", "amount"),
     Col("Fee on extra rows", "dup_fee", "amount"),
 ]
+#: Shown while the disbursed amount of each tranche can only come from the Portfolio file.
+NO_REGISTER_NOTE = (
+    "Disbursed amounts are taken from the Portfolio file, as no Disbursement register is loaded. "
+    "Loans repaid in full before the first month loaded are not in that file, so the disbursed "
+    "amount of older tranches is too low, their 90+DPD % too high and their performance fee may "
+    "be too low."
+)
+
 DUPLICATES_NOTE = (
     "Every row of the Portfolio file is counted. Where a loan's whole row is repeated exactly, "
     "the description, count and amount of the extra rows are shown; 'each loan once' leaves the "
@@ -2154,6 +2162,8 @@ def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None, once=False)
     if not total:
         s.note("No portfolio or disbursement file loaded: the computation needs reports 1 and 2.")
         return
+    if not con.execute("SELECT 1 FROM silver_disbursements LIMIT 1").fetchall():
+        s.note(NO_REGISTER_NOTE)
     s.note(
         "Average Standard AUM = (Standard POS previous month + this month) / 2; the first "
         "month uses this month's. 90+ DPD % = (GNPA POS + written-off POS) / total loan "

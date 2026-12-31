@@ -170,6 +170,8 @@ def missing_columns(spec: CheckSpec, d: Dictionary, got: dict[str, set[str]]) ->
             continue
         known = {c.name for c in rep.columns}
         have = got.get(rep.slug, set())
+        if rep.slug == "disbursements" and not have:
+            have = got.get("portfolio", set())  # v_disb takes them from there
         out += [f"{rep.name}: {c}" for c in cols or [] if c in known and c not in have]
     return out
 
