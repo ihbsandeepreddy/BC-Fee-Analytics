@@ -18,7 +18,6 @@ The PDF carries keys and amounts only, never raw PII (it reads Silver and result
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -26,11 +25,11 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from bcfee.reporting import summary
-from bcfee.reporting.results import RunData, _eng, check_table, load_run
+from bcfee.reporting.results import RunData, _eng, check_table, load_run, new_export
 from bcfee.schemas import CheckStatus
 from bcfee.storage import Engagement
 from bcfee.storage.parquet import LayerWriteError
-from bcfee.timeutil import IST, ist_text
+from bcfee.timeutil import ist_text
 
 _INK = "#1F2933"
 _MUTED = "#616E7C"
@@ -139,8 +138,7 @@ def write_summary_pdf(
     e = _eng(engagement)
     run: RunData = load_run(e, run_id)
     if out is None:
-        stamp = datetime.now(IST).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
-        out = e.root / "exports" / f"run_id={run.run_id}" / f"summary_{stamp}.pdf"
+        out = new_export(e, run.run_id, "summary", ".pdf")
     out = Path(out)
     if out.exists():
         raise LayerWriteError(f"{out} already exists; exports are written once")

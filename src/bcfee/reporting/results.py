@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,10 +16,44 @@ from bcfee import review
 from bcfee.checks import load_catalog
 from bcfee.schemas import CheckStatus, Disposition
 from bcfee.storage import Engagement
+from bcfee.timeutil import IST
 
 
 def _eng(e: Engagement | str | Path) -> Engagement:
     return e if isinstance(e, Engagement) else Engagement(Path(e).resolve())
+
+
+#: Longest path Excel opens. Windows itself stops at 260 characters, and a workspace deep in
+#: a client's folders already takes half of that.
+MAX_PATH = 218
+
+
+def export_folder(e: Engagement, run_id: str) -> Path:
+    """``exports/run_id=<first 8 characters>``: exports of earlier versions have the full id."""
+    return e.root / "exports" / f"run_id={run_id[:8]}"
+
+
+def new_export(e: Engagement, run_id: str, name: str, suffix: str) -> Path:
+    """A path for a new export of a run, stamped with the time: nothing is overwritten."""
+    stem = export_folder(e, run_id) / f"{name}_{datetime.now(IST):%Y%m%dT%H%M%S}"
+    out, n = stem.with_name(stem.name + suffix), 1
+    while out.exists():
+        n += 1
+        out = stem.with_name(f"{stem.name}-{n}{suffix}")
+    return out
+
+
+def fit(folder: Path, name: str, suffix: str = ".csv") -> Path:
+    """``<folder>/<name><suffix>``, the name cut at a word so that the path can be opened."""
+    room = max(MAX_PATH - len(str(folder.absolute())) - 1 - len(suffix), 16)
+    if len(name) > room:
+        cut = name[: room + 1].rsplit(" ", 1)[0] if " " in name[8:room] else name[:room]
+        name = cut[:room].rstrip(" -,.")
+    out, n = folder / f"{name}{suffix}", 1
+    while out.exists():
+        n += 1
+        out = folder / f"{name[: room - 3]} {n}{suffix}"
+    return out
 
 
 def list_runs(e: Engagement | str | Path) -> list[dict[str, Any]]:

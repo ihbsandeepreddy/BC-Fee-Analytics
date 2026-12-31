@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import csv
 import json
-import uuid
+import shutil
 from collections.abc import Iterable, Iterator
 from copy import copy
 from dataclasses import dataclass, field
@@ -68,10 +68,10 @@ from openpyxl.xml.constants import SHEET_MAIN_NS
 
 from bcfee.dictionary import load_dictionary
 from bcfee.reporting import insights, summary
-from bcfee.reporting.results import RunData, _eng, check_table, load_run, program_name
+from bcfee.reporting.results import RunData, _eng, check_table, load_run, new_export, program_name
 from bcfee.storage import Engagement, Manifest
 from bcfee.storage.parquet import LayerWriteError
-from bcfee.timeutil import IST, ist_text
+from bcfee.timeutil import ist_text
 from bcfee.types import sql_str
 
 EXCEL_MAX_ROWS = 1_048_576
@@ -733,8 +733,7 @@ def write_working_papers(
     e = _eng(engagement)
     run = load_run(e, run_id)
     if out is None:
-        stamp = datetime.now(IST).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
-        out = e.root / "exports" / f"run_id={run.run_id}" / f"Analytics_Workbook_{stamp}.xlsx"
+        out = new_export(e, run.run_id, "Analytics_Workbook", ".xlsx")
     out = Path(out)
     if out.exists():
         raise LayerWriteError(f"{out} already exists; exports are written once")
@@ -765,6 +764,10 @@ def write_working_papers(
     con = _catalog(e)
     try:
         _build(out, e, run, ctx, con)
+    except BaseException:  # a half-written export would look like a finished one
+        shutil.rmtree(csv_dir, ignore_errors=True)
+        out.unlink(missing_ok=True)
+        raise
     finally:
         con.close()
     return out

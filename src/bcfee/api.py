@@ -1633,10 +1633,16 @@ class Service:
                 return round(sum(c.stat().st_size for c in f.glob("*.csv")) / 1024)
             return round(f.stat().st_size / 1024)
 
+        full = {p.name[7:15]: p.name[7:] for p in (e.root / "results").glob("run_id=*")}
+
+        def run_of(f: Path) -> str:
+            tag = f.parent.name.split("=", 1)[-1]
+            return full.get(tag, tag)
+
         return [
             {
                 "file": f.name,
-                "run_id": f.parent.name.split("=", 1)[-1],
+                "run_id": run_of(f),
                 "kind": kind(f),
                 "folder": f.is_dir(),
                 "size_kb": size(f),
@@ -1664,7 +1670,16 @@ class Service:
                 else:
                     raise ApiError(400, "kind must be xlsx or pdf")
             except FileNotFoundError as exc:
-                raise ApiError(400, "No check run yet: run the checks first.") from exc
+                from bcfee.reporting import list_runs
+
+                if not list_runs(e):
+                    raise ApiError(400, "No test run yet: run the tests first.") from exc
+                path = str(exc.filename or exc)
+                raise ApiError(
+                    500,
+                    f"The export stopped: Windows could not write {Path(path).name} (its full "
+                    f"path has {len(path)} characters; Windows allows 259). Nothing was saved.",
+                ) from exc
             except RuntimeError as exc:  # ReportLab missing
                 raise ApiError(400, str(exc)) from exc
             from bcfee import signoff

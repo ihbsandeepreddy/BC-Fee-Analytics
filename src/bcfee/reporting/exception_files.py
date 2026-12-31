@@ -28,6 +28,7 @@ from pathlib import Path
 import duckdb
 
 from bcfee.dictionary import Dictionary, load_dictionary
+from bcfee.reporting.results import fit
 from bcfee.storage import Engagement, Manifest
 from bcfee.types import quote_ident, sql_str
 
@@ -356,7 +357,7 @@ def write_files(
                 LEFT JOIN _xlink l ON l.xid = x.xid AND l.report = '{slug}'
                 LEFT JOIN ({sql}) rec ON rec._lid = l._lid AND rec._rno = l._rno
                 WHERE {where} {order}"""
-        path = out_dir / folder / f"{_slug(name)}.csv"
+        path = fit(out_dir / folder, _slug(name))
         n = _copy(con, q, path)
         high = con.execute(
             f"SELECT count(*) FROM _x x WHERE {where} AND severity = 'High'"
@@ -515,7 +516,7 @@ def write_files(
                 LEFT JOIN _profile p ON p.lan = x.lan_key
                 LEFT JOIN _names pn ON pn.customer_id = coalesce(p.customer_id, x.cust_key)
                 WHERE {where} {order}"""
-        path = out_dir / "2 By test" / f"{_slug(name)}.csv"
+        path = fit(out_dir / "2 By test", _slug(name))
         n = _copy(con, q, path)
         high = con.execute(
             f"SELECT count(*) FROM _x x WHERE {where} AND severity = 'High'"

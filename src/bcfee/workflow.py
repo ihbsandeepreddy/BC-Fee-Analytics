@@ -403,7 +403,11 @@ def list_exports(e: Engagement) -> list[Path]:
         for p in d.glob("run_id=*/*")
         # "~$..." is the lock file Excel keeps beside a workbook while it is open.
         if not p.name.startswith("~$")
-        and (p.suffix.lower() in (".xlsx", ".pdf") or (p.is_dir() and p.name.endswith("_csv")))
+        and (
+            p.suffix.lower() in (".xlsx", ".pdf")
+            # the lists of a workbook; without one they are what a stopped export left
+            or (p.name.endswith("_csv") and p.with_name(p.name[:-4] + ".xlsx").exists())
+        )
     ]
     return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
 

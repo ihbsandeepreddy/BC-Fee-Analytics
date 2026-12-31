@@ -160,3 +160,39 @@ def test_settings_and_find_open_while_the_catalog_is_busy(svc, tmp_path, monkeyp
     tables = {t["name"]: t["columns"] for t in svc.sources("eng")["tables"]}
     assert "AgreementNo" in {c["name"] for c in tables["bronze_portfolio"]}
     assert {"name": "lan", "type": "VARCHAR"} in tables["silver_portfolio"]
+
+
+def test_an_export_deep_in_the_clients_folders_stays_within_the_path_limit(tmp_path, monkeypatch):
+    from bcfee.reporting import results
+
+    deep = tmp_path / "Limited Review" / "Specifical Purpose Financial Statements Review"
+    s = Service(deep)
+    s.create("eng", {})
+    e = s.eng("eng")
+    for i, name, day in ((1, "SEP", SEP), (2, "OCT", OCT)):
+        lans = [f"L{n}" for n in range(30 * i)]  # half of October's loans are not in September
+        ingest_file(e, _file(tmp_path, i, f"P_{name}.csv", lans), day, report="portfolio")
+    run = _wait(s, s.start_run("eng", {}))["result"]["run_id"]
+    room = len(str(e.root / "exports")) + 1 + 15 + 1 + 39 + 1 + 14 + 26  # a short name's worth
+    monkeypatch.setattr(results, "MAX_PATH", room)
+    s.export("eng", {"kind": "xlsx", "run_id": run})
+    made = [p for p in (e.root / "exports").rglob("*.csv") if p.parent.name[0].isdigit()]
+    assert made and len({p.name for p in made}) and max(len(str(p)) for p in made) <= room
+    assert {f["run_id"] for f in s.exports("eng")} == {run}
+    assert s.overview("eng")["steps"]["outputs"]
+
+
+def test_a_failed_export_says_what_went_wrong_and_leaves_nothing(svc, tmp_path, monkeypatch):
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path, 1, "P.csv"), SEP, report="portfolio")
+    with pytest.raises(ApiError, match="No test run yet"):
+        svc.export("eng", {"kind": "xlsx"})
+    assert _wait(svc, svc.start_run("eng", {}))["state"] == "done"
+
+    def fail(*a, **k):
+        raise FileNotFoundError(2, "No such file", "x" * 270 + ".csv")
+
+    monkeypatch.setattr("bcfee.reporting.exception_files.write_files", fail)
+    with pytest.raises(ApiError, match="has 274 characters"):
+        svc.export("eng", {"kind": "xlsx"})
+    assert svc.exports("eng") == []

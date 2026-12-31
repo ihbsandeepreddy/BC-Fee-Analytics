@@ -121,9 +121,9 @@ expected tokens. The key comes from `BCFEE_PII_KEY`.
   silver/_rejects/<report>/as_on_date=YYYY-MM-DD/part-<load_id>[.vN].parquet
   results/run_id=<uuid>/exceptions.parquet, check_runs.parquet, run.json   (check engine)
   review/dispositions/part-<stamp>-<id>.parquet                    auditor decisions, append-only
-  exports/run_id=<uuid>/Analytics_Workbook_<stamp>-<id>.xlsx       analytics workbook
-  exports/run_id=<uuid>/Analytics_Workbook_<stamp>-<id>_csv/        full exception lists (CSV)
-  exports/run_id=<uuid>/summary_<stamp>-<id>.pdf                   PDF summary
+  exports/run_id=<first 8 of uuid>/Analytics_Workbook_<stamp>.xlsx  analytics workbook
+  exports/run_id=<first 8 of uuid>/Analytics_Workbook_<stamp>_csv/  full exception lists (CSV)
+  exports/run_id=<first 8 of uuid>/summary_<stamp>.pdf             PDF summary
   cache/v_*-<fingerprint>.parquet     loan and tranche views of a large book (500,000+ rows), safe to delete;
                                      made at the end of a load (`checks.sql.prepare`)
   settings.yaml                                                    client, FY, threshold, sign-off
@@ -473,7 +473,8 @@ standard column names as headers and the programs' file names
 ### Changes of 18 Dec 2026 (outputs, phase 1)
 
 * Exception files (`bcfee.reporting.exception_files.write_files`) replace the per-report
-  CSVs and `Exc - <report>` sheets. In the `_csv` folder:
+  CSVs and `Exc - <report>` sheets. CSV names are cut so that no path passes 218 characters
+  (Excel's limit; `results.fit`). In the `_csv` folder:
   `1 By report/<report> - tests on this report only.csv` (tests whose only report is that
   one and whose exceptions are its records, with a `Test details` column);
   `2 By test/<code> <title>.csv` (every other test; the linked record's columns when all

@@ -99,7 +99,7 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
     monkeypatch.setenv("BCFEE_CHECKS_DIR", str(root))
     review.record(e, [("T-01", "L2")], Disposition.MISSTATEMENT, "CD", "over limit")
     out = write_working_papers(e)
-    assert out.parent == e.root / "exports" / f"run_id={s.run_id}"
+    assert out.parent == e.root / "exports" / f"run_id={s.run_id[:8]}"
     assert out.name.startswith("Analytics_Workbook_")
     wb = openpyxl.load_workbook(out, read_only=True)
     assert wb.sheetnames == [
@@ -224,7 +224,7 @@ def test_summary_pdf(ran, monkeypatch, capsys):
     e, s, root = ran
     monkeypatch.setenv("BCFEE_CHECKS_DIR", str(root))
     out = write_summary_pdf(e)
-    assert out.parent == e.root / "exports" / f"run_id={s.run_id}"
+    assert out.parent == e.root / "exports" / f"run_id={s.run_id[:8]}"
     assert out.read_bytes()[:5] == b"%PDF-" and out.stat().st_size > 2000
     with pytest.raises(LayerWriteError):
         write_summary_pdf(e, out=out)
