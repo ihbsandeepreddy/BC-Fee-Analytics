@@ -59,7 +59,7 @@ export default function RunFiles({ pick, running, lastRun, go }) {
             <tr key={f.load_id}>
               <td><input type="checkbox" aria-label={`Use ${f.file}`} disabled={running || !f.ready} checked={chosen.includes(f.load_id)} onChange={(ev) => pick.set(f.load_id, ev.target.checked)} /></td>
               <td>{f.name}</td><td>{months(f)}<br /><span className="muted small">As on {dmy(f.as_on)}</span></td>
-              <td>{f.file}{bad.has(f.load_id) && <> <Badge tone="orange">Same data twice</Badge></>}</td>
+              <td>{f.file}{bad.has(f.load_id) && <> <Badge tone="orange">Same data twice</Badge></>}{f.ready && !f.columns_checked && <><br /><button className="link small" onClick={() => go("mapping")}>Columns not confirmed yet: check them</button></>}</td>
               <td className="r">{count(f.rows)}</td><td className="r">{f.amount == null ? "" : money(f.amount)}</td>
               <td>{ist(f.loaded_at)}{f.version > 1 && <><br /><span className="muted small">Version {f.version}, rebuilt</span></>}</td>
               <td>{!f.ready ? <Btn kind="ghost" onClick={() => go("mapping")}>Needs mapping</Btn> : c && <Badge tone={c[0]}>{c[1]}</Badge>}</td>

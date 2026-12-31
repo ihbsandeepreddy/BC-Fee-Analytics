@@ -407,7 +407,10 @@ is open.
   the as-on date), `POST /api/e/<e>/load-folder`, `GET|POST /api/e/<e>/mapping`
   (each report's `rebuild` is true when the engine now recognises more headings than when the
   file was loaded; POST `{report, updates, rebuild, background}`, with `background` a load task
-  with its percentage), `GET|POST /api/e/<e>/categories` (one entry per
+  with its percentage; each report's `files` are its loads, newest first, each with its own
+  `headers`, `samples`, `checked_at` and `previous` (`{file, tape, new, gone}` headings against the
+  file loaded before it); a `load_id` in the POST records that file's columns as confirmed,
+  unless a heading still waits for a choice), `GET|POST /api/e/<e>/categories` (one entry per
   category column: `{key, heading, options, values: [{value, rows, standard, likely}], todo}`;
   POST `{maps: {"portfolio.asset_class": {"SUB": "NPA"}}}`),
   `GET /api/e/<e>/readiness`, `GET|POST /api/e/<e>/runs` (POST `{sheets: [a4a, a4b],

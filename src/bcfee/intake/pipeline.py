@@ -354,7 +354,10 @@ def restandardise(
             ).fetchall()
             if r[0] not in LINEAGE_COLUMNS
         ]
+        before = loaded_columns(rec.mapping)
         rec.mapping = map_headers(d, spec, headers, read_confirmed(e.mapping_path(spec.slug)))
+        if loaded_columns(rec.mapping) != before:
+            rec.columns_checked_at = None  # not what the auditor confirmed any more
         rec = _run_silver(con, e, spec, rec, pii_key, LoadProgress(on_progress, REBUILD))
     finally:
         con.close()

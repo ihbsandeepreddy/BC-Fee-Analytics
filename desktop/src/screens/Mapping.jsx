@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Header, Card, Btn, Badge, Msg, NeedEngagement, Stat } from "../ui.jsx";
 import Categories from "./Categories.jsx";
-import { api, waitJob, count } from "../api.js";
+import { api, waitJob, count, dmy, ist } from "../api.js";
 
 const IGNORE = "__ignore__";
 const NOTE = {
@@ -27,6 +27,7 @@ const current = (h) => (["exact", "confirmed", "fuzzy"].includes(h.method) && h.
 export default function Mapping({ go, engagement, overview, refresh, piiKey }) {
   const [reports, setReports] = useState(null);
   const [slug, setSlug] = useState("");
+  const [fileId, setFileId] = useState(""); // the file shown: each has its own headings
   const [pick, setPick] = useState({});
   const [only, setOnly] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,8 +39,14 @@ export default function Mapping({ go, engagement, overview, refresh, piiKey }) {
   useEffect(() => { if (engagement) load(); }, [engagement]);
   useEffect(() => { if (engagement && reports) api.categories(engagement).then(setCats).catch(() => setCats([])); }, [engagement, reports]);
   const todo = cats.reduce((s, c) => s + c.todo, 0);
-  const rep = useMemo(() => reports?.find((r) => r.report === slug), [reports, slug]);
-  useEffect(() => { setPick({}); }, [slug, reports]);
+  // The file chosen, else the newest one still to confirm. Files are listed newest first.
+  const rep = useMemo(() => {
+    const r = reports?.find((x) => x.report === slug);
+    if (!r) return undefined;
+    const f = r.files.find((x) => x.load_id === fileId) || r.files.find((x) => !x.checked_at) || r.files[0];
+    return { ...r, ...f };
+  }, [reports, slug, fileId]);
+  useEffect(() => { setPick({}); }, [slug, reports, rep?.load_id]);
   if (!engagement) return <><Header eyebrow="Step 3" title="Column mapping" /><NeedEngagement go={go} /></>;
   if (reports && reports.length === 0) return <><Header eyebrow="Step 3" title="Column mapping" /><Card><b>Nothing loaded yet.</b><div><Btn onClick={() => go("load")}>Go to Load data</Btn></div></Card></>;
   if (!rep) return <><Header eyebrow="Step 3" title="Column mapping" /><Msg tone={msg[0]}>{msg[1] || "Loading…"}</Msg></>;
@@ -52,15 +59,19 @@ export default function Mapping({ go, engagement, overview, refresh, piiKey }) {
   const toggle = (h) => { const { [h.header]: was, ...rest } = pick; setPick(was === undefined ? { ...pick, [h.header]: h.standard } : rest); };
   // A rebuild takes minutes on a full file: offered only where it changes the data.
   const fills = rep.no_key.length > 0 && !!piiKey;
-  const save = async () => {
-    const updates = Object.fromEntries(changes.filter(([, v]) => v !== "").map(([h, v]) => [h, v === IGNORE ? null : v]));
-    if (!Object.keys(updates).length && !rep.rebuild && !fills) return setMsg(["info", "No changes to save."]);
+  // Headings with no column chosen yet, after what is picked on the screen.
+  const open = rep.headers.filter((h) => h.review && !pick[h.header]);
+  const save = async (all) => {
+    const picked = all ? [...waiting.map((h) => [h.header, h.standard]), ...changes] : changes;
+    const updates = Object.fromEntries(picked.filter(([, v]) => v !== "").map(([h, v]) => [h, v === IGNORE ? null : v]));
+    if (!all && !Object.keys(updates).length && !rep.rebuild && !fills) return setMsg(["info", "No changes to save."]);
     setBusy(true);
     try {
-      const done = await waitJob(await api.saveMapping(engagement, slug, updates), setJob);
+      const done = await waitJob(await api.saveMapping(engagement, slug, updates, all ? rep.load_id : undefined), setJob);
       const recs = done.result;
       const n = Object.keys(updates).length;
-      setMsg(["ok", `${n ? `Saved ${n} mapping(s); rebuilt` : "Rebuilt"} ${recs.length} load(s): ` + recs.map((r) => `${r.tape} ${r.status === "silver" ? "loaded" : "needs mapping"}`).join(", ")]);
+      setFileId(rep.load_id);
+      setMsg(["ok", all ? `Columns of ${rep.file} confirmed.` : `${n ? `Saved ${n} mapping(s); rebuilt` : "Rebuilt"} ${recs.length} load(s): ` + recs.map((r) => `${r.tape} ${r.status === "silver" ? "loaded" : "needs mapping"}`).join(", ")]);
       await load(); refresh();
     } catch (e) { setMsg(["err", e.message]); }
     setBusy(false); setJob(null);
@@ -69,7 +80,7 @@ export default function Mapping({ go, engagement, overview, refresh, piiKey }) {
   return (
     <>
       <Header eyebrow="Step 3" title="Column mapping" step="mapping" go={go}>
-        <Btn disabled={busy || (changes.length === 0 && !rep.rebuild && !fills)} onClick={save}>{busy ? `Rebuilding… ${job?.percent ?? 0}%` : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
+        <Btn disabled={busy || (changes.length === 0 && !rep.rebuild && !fills)} onClick={() => save(false)}>{busy ? `Rebuilding… ${job?.percent ?? 0}%` : `Save mapping and rebuild${changes.length ? ` (${changes.length})` : ""}`}</Btn>
       </Header>
       <Card>
         <div className="between">
@@ -78,8 +89,20 @@ export default function Mapping({ go, engagement, overview, refresh, piiKey }) {
               {reports.map((r) => <option key={r.report} value={r.report}>{r.name} ({r.to_review} to review{r.needs_mapping ? " · needs mapping" : ""})</option>)}
             </select>
           </label>
+          <label className="field grow">File
+            <select value={rep.load_id} onChange={(e) => setFileId(e.target.value)}>
+              {rep.files.map((f) => <option key={f.load_id} value={f.load_id}>{f.file} · as on {dmy(f.tape)} · {f.checked_at ? "confirmed" : "not confirmed yet"}</option>)}
+            </select>
+          </label>
         </div>
-        <p className="muted">Latest file: {rep.file} (as on {rep.tape}). Choose the standard column for each client header, or ignore it. Saving applies to every loaded file of this report. Key columns: {rep.key_columns.join(", ")}.</p>
+        <div className="between">
+          <div className="grow left"><b>{rep.checked_at ? `You confirmed the columns of ${rep.file} on ${ist(rep.checked_at)}.` : `The columns of ${rep.file} are not confirmed yet.`}</b>
+            {rep.previous && <p className="muted small" style={{ margin: "4px 0 0" }}>{!rep.previous.new.length && !rep.previous.gone.length ? `It has the same ${rep.headers.length} headings as ${rep.previous.file} (as on ${dmy(rep.previous.tape)}), so the columns you confirmed there were used here too.`
+              : `Compared with ${rep.previous.file} (as on ${dmy(rep.previous.tape)}): ${[rep.previous.new.length && `new headings: ${rep.previous.new.join(", ")}`, rep.previous.gone.length && `headings not in this file: ${rep.previous.gone.join(", ")}`].filter(Boolean).join("; ")}. The other headings use the columns you confirmed before.`}</p>}
+            {!rep.checked_at && open.length > 0 && <p className="muted small" style={{ margin: "4px 0 0" }}>First choose a column for, or ignore: {open.map((h) => h.header).join(", ")}.</p>}</div>
+          {!rep.checked_at && <Btn disabled={busy || open.length > 0} onClick={() => save(true)}>Confirm the columns of this file</Btn>}
+        </div>
+        <p className="muted">Check the examples of this file below. Choose the standard column for each client header, or ignore it. A change applies to the same heading in every loaded file of this report. Key columns: {rep.key_columns.join(", ")}.</p>
       </Card>
       <div className="grid4">
         <Stat label="Headers in the file" value={rep.headers.length} />

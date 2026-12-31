@@ -697,6 +697,7 @@ class Service:
                         "size": files.size(e, r),
                         "ready": r.status == "silver",
                         "included": r.included,
+                        "columns_checked": r.columns_checked_at is not None,
                     }
                     for r in kept
                 ],
@@ -740,39 +741,27 @@ class Service:
         out = []
         for slug, recs in by_report.items():
             spec = d.report(slug)
-            rec = sorted(recs, key=lambda x: x.loaded_at)[-1]
+            recs = sorted(recs, key=lambda x: x.loaded_at, reverse=True)
             # Mapped afresh: the engine may know more headings than when the file was loaded.
             confirmed = read_confirmed(e.mapping_path(slug))
             fresh = {r.load_id: _map_again(d, spec, r, confirmed) for r in recs}
             rebuild = any(
                 loaded_columns(fresh[r.load_id]) != loaded_columns(r.mapping) for r in recs
             )
-            now = fresh[rec.load_id]
-            mapped = set(loaded_columns(now))
-            hide = {m.source for m in now if m.standard and _personal(d, m.standard)}
-            samples = _samples(e, rec, hide)
-            headers = [
-                {
-                    "header": m.source,
-                    "method": m.method,
-                    "standard": m.standard,
-                    "score": round(m.score, 3) if m.score is not None else None,
-                    "review": m.method in TO_REVIEW,
-                    "samples": samples.get(m.source, []),
-                }
-                for m in now
+            views = [
+                self._file_mapping(e, d, spec, r, fresh[r.load_id], before)
+                for r, before in zip(recs, [*recs[1:], None], strict=True)
             ]
             out.append(
                 {
+                    **views[0],  # the latest file
                     "report": slug,
                     "name": spec.name,
-                    "file": rec.source_name,
-                    "tape": rec.as_on_date,
+                    "files": views,
                     "no_key": sorted({c for r in recs for c in r.blank_columns if _personal(d, c)}),
                     "needs_mapping": any(x.status == "needs_mapping" for x in recs),
                     "key_columns": list(spec.key_columns),
                     "rebuild": rebuild,
-                    "missing_required": [c for c in spec.required_columns if c not in mapped],
                     "columns": [
                         {
                             "name": c.name,
@@ -782,26 +771,66 @@ class Service:
                         }
                         for c in spec.columns
                     ],
-                    "not_in_file": [
-                        c.name for c in spec.columns if c.name not in mapped and not c.additional
-                    ],
-                    "headers": headers,
-                    "to_review": sum(h["review"] for h in headers),
                 }
             )
         out.sort(key=lambda r: (not r["needs_mapping"], -r["to_review"], r["report"]))
         return jsonable(out)
 
+    def _file_mapping(self, e, d, spec, rec, now: list, before) -> dict[str, Any]:
+        """One file's own headings and examples, and how its headings differ from the file of
+        the report loaded ``before`` it."""
+        mapped = set(loaded_columns(now))
+        hide = {m.source for m in now if m.standard and _personal(d, m.standard)}
+        samples = _samples(e, rec, hide)
+        headers = [
+            {
+                "header": m.source,
+                "method": m.method,
+                "standard": m.standard,
+                "score": round(m.score, 3) if m.score is not None else None,
+                "review": m.method in TO_REVIEW,
+                "samples": samples.get(m.source, []),
+            }
+            for m in now
+        ]
+        own = [m.source for m in now]
+        old = [m.source for m in before.mapping] if before else []
+        return {
+            "load_id": rec.load_id,
+            "file": rec.source_name,
+            "tape": rec.as_on_date,
+            "checked_at": rec.columns_checked_at,
+            "headers": headers,
+            "to_review": sum(h["review"] for h in headers),
+            "missing_required": [c for c in spec.required_columns if c not in mapped],
+            "not_in_file": [
+                c.name for c in spec.columns if c.name not in mapped and not c.additional
+            ],
+            "previous": {
+                "file": before.source_name,
+                "tape": before.as_on_date,
+                "new": [h for h in own if h not in old],
+                "gone": [h for h in old if h not in own],
+            }
+            if before
+            else None,
+        }
+
     def save_mapping(self, name: str, body: dict, key: str | None) -> Any:
         """Save confirmed headings and rebuild the report's loads. With ``background`` in the
         body: a load task (percentage, queue), whose result is one outcome per file. No
-        updates and ``rebuild``: only rebuild with what the engine now recognises."""
+        updates and ``rebuild``: only rebuild with what the engine now recognises.
+        ``load_id``: the file the auditor looked at, recorded as confirmed when none of its
+        headings waits for a choice."""
         e = self.eng(name)
         slug = body.get("report") or ""
         updates = body.get("updates") or {}
         if not isinstance(updates, dict) or not (updates or body.get("rebuild")):
             raise ApiError(400, "No changes to save.")
         k = self._key(key)
+        seen = body.get("load_id")
+        if seen and seen not in {r.load_id for r in Manifest.read(e).kept_loads(slug)}:
+            raise ApiError(400, "This file was replaced or removed. Open Column mapping again.")
         if body.get("background"):
             try:
                 files = [r.source_name for r in Manifest.read(e).kept_loads(slug)]
@@ -818,6 +847,8 @@ class Service:
                     recs = workflow.confirm_mappings(
                         e, slug, updates, pii_key=k, on_progress=follow
                     )
+                    if seen:
+                        workflow.mark_checked(e, seen)
                 except (KeyError, ValueError) as exc:
                     raise ApiError(400, str(exc).strip("'\"")) from exc
                 job.done = len(recs)
@@ -828,6 +859,8 @@ class Service:
             self._need_key(e, k)
             try:
                 recs = workflow.confirm_mappings(e, slug, updates, pii_key=k)
+                if seen:
+                    workflow.mark_checked(e, seen)
             except (KeyError, ValueError) as exc:
                 raise ApiError(400, str(exc).strip("'\"")) from exc
             self._run_cache.clear()

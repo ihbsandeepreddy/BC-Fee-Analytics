@@ -59,7 +59,10 @@ The left menu lists the steps in order; **Overview** shows which are done.
    listing every category in the files (business vertical, NPA category, transaction status ...)
    with the standard category to choose beside each; it applies at once, and the business
    vertical sets the fee rate. Every heading is listed with examples from the
-   file: press **Confirm** on each one you have checked. Without the PII key names stay blank.
+   file: press **Confirm** on each one you have checked. Each month's file is confirmed on its
+   own: choose it under **File**, see which headings are new against the file before it, and
+   press **Confirm the columns of this file**. Columns you confirmed earlier are used at once in
+   later files of the same report. Without the PII key names stay blank.
 5. **Data readiness.** What was received, rejected rows, and missing required columns.
 6. **Find records.** Look up a LAN, customer, agent or any value across every loaded report.
 7. **Analytics settings.** The yellow cells of the Basic Analytics and Fraud Risk

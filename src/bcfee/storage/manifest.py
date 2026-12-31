@@ -68,6 +68,9 @@ class LoadRecord(BaseModel):
     months: dict[str, int] = Field(
         default_factory=dict, description="Rows per month end, for reports with a month column."
     )
+    columns_checked_at: datetime | None = Field(
+        None, description="When the auditor confirmed the columns of this file."
+    )
     removed_at: datetime | None = Field(
         None, description="When the files of a replaced load were deleted to free space."
     )

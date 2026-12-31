@@ -13,7 +13,7 @@ import shutil
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import yaml
@@ -333,6 +333,18 @@ def _confirm_only(e: Engagement, r: LoadRecord, spec, confirmed) -> LoadRecord:
     m.replace(rec)
     m.write(e)
     return rec
+
+
+def mark_checked(e: Engagement, load_id: str) -> bool:
+    """Record that the auditor confirmed the columns of one file. Not while a heading of it
+    still waits for a choice."""
+    m = Manifest.read(e)
+    rec = m.get(load_id)
+    if any(x.method in ("fuzzy", "conflict", "unmapped") for x in rec.mapping):
+        return False
+    rec.columns_checked_at = datetime.now(UTC).replace(tzinfo=None)
+    m.write(e)
+    return True
 
 
 def confirm_mappings(

@@ -196,3 +196,41 @@ def test_a_failed_export_says_what_went_wrong_and_leaves_nothing(svc, tmp_path, 
     with pytest.raises(ApiError, match="has 274 characters"):
         svc.export("eng", {"kind": "xlsx"})
     assert svc.exports("eng") == []
+
+
+def test_each_file_has_its_own_columns_to_confirm(svc, tmp_path):
+    e = svc.eng("eng")
+    a = ingest_file(e, _file(tmp_path, 1, "P_SEP.csv"), SEP, report="portfolio")
+
+    def save(**body):
+        body = {"report": "portfolio", "rebuild": True, "background": True, **body}
+        job = _wait(svc, svc.save_mapping("eng", body, None))
+        assert job["state"] == "done", job
+        return svc.mapping("eng")[0]
+
+    pf = svc.mapping("eng")[0]
+    picks = {h["header"]: None if h["review"] else h["standard"] for h in pf["headers"]}
+    pf = save(updates=picks, load_id=a.load_id)
+    assert pf["files"][0]["checked_at"] and pf["files"][0]["previous"] is None
+
+    path = _file(tmp_path, 2, "P_OCT.csv")
+    path.write_text("".join(f"{line},{x}\n" for line, x in zip(
+        path.read_text().splitlines(), ["Brand New Heading", "1", "2"], strict=True)))  # fmt: skip
+    b = ingest_file(e, path, OCT, report="portfolio")
+    oct_, sep = svc.mapping("eng")[0]["files"]
+    assert (oct_["file"], sep["file"]) == ("P_OCT.csv", "P_SEP.csv")
+    assert not oct_["checked_at"] and sep["checked_at"]
+    assert oct_["previous"]["new"] == ["Brand New Heading"] and not oct_["previous"]["gone"]
+    assert {h["method"] for h in oct_["headers"]} == {"confirmed", "ignored", "unmapped"}
+    assert [f["columns_checked"] for f in svc.files("eng")["files"]] == [True, False]
+
+    assert not save(updates={}, load_id=b.load_id)["files"][0]["checked_at"]  # one to choose
+    pf = save(updates={"Brand New Heading": None}, load_id=b.load_id)
+    assert all(f["checked_at"] for f in pf["files"])
+    assert [r.silver_version for r in Manifest.read(e).kept_loads()] == [1, 1]  # no rebuild
+
+    # A change that alters what a file loads has to be confirmed again.
+    pf = save(updates={"BranchName": None})
+    assert not any(f["checked_at"] for f in pf["files"])
+    with pytest.raises(ApiError, match="replaced or removed"):
+        svc.save_mapping("eng", {"report": "portfolio", "rebuild": 1, "load_id": "x"}, None)
