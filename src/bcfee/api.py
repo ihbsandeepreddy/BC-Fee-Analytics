@@ -21,6 +21,7 @@ poll ``GET /api/jobs/<id>`` for progress. One task changes an engagement at a ti
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import mimetypes
@@ -219,19 +220,39 @@ def _samples(e: Engagement, rec, hide: set[str]) -> dict[str, list[str]]:
 
 @contextmanager
 def keep_awake():
-    """Ask Windows not to go to sleep by itself while this thread works (a long load);
-    the screen may still turn off. No effect elsewhere."""
+    """Ask Windows not to sleep by itself, and to run the engine at full speed, while this
+    thread works (a load, a test run, an export); the screen may still turn off. Windows slows
+    programs whose window is not in use, the engine's among them. No effect elsewhere."""
     if sys.platform != "win32":
         yield
         return
     import ctypes
 
     continuous, system_required = 0x80000000, 0x00000001
+    _full_speed()
     ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous | system_required))
     try:
         yield
     finally:
         ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous))
+
+
+def _full_speed() -> None:
+    """Opt this process out of Windows' power throttling (EcoQoS). It uses no more
+    power when idle, so it is never turned back."""
+    import ctypes
+
+    class State(ctypes.Structure):  # PROCESS_POWER_THROTTLING_STATE
+        _fields_ = [(n, ctypes.c_ulong) for n in ("Version", "ControlMask", "StateMask")]
+
+    state, power_throttling = State(1, 1, 0), 4
+    kernel = ctypes.windll.kernel32
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    with contextlib.suppress(OSError, AttributeError):  # Windows before 10
+        kernel.SetProcessInformation(
+            ctypes.c_void_p(kernel.GetCurrentProcess()),
+            power_throttling, ctypes.byref(state), ctypes.sizeof(state),
+        )  # fmt: skip
 
 
 # --------------------------------------------------------------------------- service
@@ -1445,7 +1466,8 @@ class Service:
         """Make a large book's fee tables ready before a screen asks for them. A failure is
         left for that screen, which tries again and shows it."""
         try:
-            prepare(e)
+            with keep_awake():
+                prepare(e)
         except Exception:  # noqa: BLE001
             pass
 
@@ -1470,7 +1492,8 @@ class Service:
 
         def runner() -> None:
             try:
-                job.result = work(job)
+                with keep_awake():
+                    job.result = work(job)
                 job.state = "done"
             except Exception as exc:  # noqa: BLE001 - shown to the auditor
                 job.error = f"{type(exc).__name__}: {exc}"
