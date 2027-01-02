@@ -174,6 +174,7 @@ class Job:
 
 
 LOAD_JOB = "Load files"
+EXPORT_JOB = "Write outputs"
 
 
 #: After a load that outlived its window, a call this recent means the app is open again
@@ -1542,7 +1543,8 @@ class Service:
                     job.result = work(job)
                 job.state = "done"
             except Exception as exc:  # noqa: BLE001 - shown to the auditor
-                job.error = f"{type(exc).__name__}: {exc}"
+                plain = isinstance(exc, ApiError)
+                job.error = exc.message if plain else f"{type(exc).__name__}: {exc}"
                 job.state = "failed"
             finally:
                 job.ended = time.monotonic()
@@ -1676,7 +1678,7 @@ class Service:
 
         def size(f: Path) -> int:
             if f.is_dir():
-                return round(sum(c.stat().st_size for c in f.glob("*.csv")) / 1024)
+                return round(sum(c.stat().st_size for c in f.rglob("*.csv")) / 1024)
             return round(f.stat().st_size / 1024)
 
         full = {p.name[7:15]: p.name[7:] for p in (e.root / "results").glob("run_id=*")}
@@ -1701,36 +1703,56 @@ class Service:
         ]
 
     def export(self, name: str, body: dict) -> dict[str, Any]:
+        """Write the workbook or the PDF. With ``background``: a task with a percentage."""
+        if not body.get("background"):
+            with self._locked():
+                return self._export(name, body)
+        e = self.eng(name)
+        from bcfee.reporting import list_runs
+
+        if not list_runs(e):
+            raise ApiError(400, "No test run yet: run the tests first.")
+
+        def work(job: Job) -> dict[str, Any]:
+            def follow(share: float, stage: str) -> None:
+                job.share, job.stage = share, stage
+
+            return self._export(name, body, follow)
+
+        return self._start_job(EXPORT_JOB, name, work)
+
+    def _export(self, name: str, body: dict, on_progress=None) -> dict[str, Any]:
         from bcfee.reporting import write_summary_pdf, write_working_papers
+        from bcfee.reporting.workbook import Steps
 
         e = self.eng(name)
         run_id = body.get("run_id") or None
         kind = body.get("kind")
+        steps = Steps(on_progress)
         prepare(e)
-        with self._locked():
-            try:
-                if kind == "xlsx":
-                    out = write_working_papers(e, run_id)
-                elif kind == "pdf":
-                    out = write_summary_pdf(e, run_id)
-                else:
-                    raise ApiError(400, "kind must be xlsx or pdf")
-            except FileNotFoundError as exc:
-                from bcfee.reporting import list_runs
+        try:
+            if kind == "xlsx":
+                out = write_working_papers(e, run_id, steps=steps)
+            elif kind == "pdf":
+                out = write_summary_pdf(e, run_id)
+            else:
+                raise ApiError(400, "kind must be xlsx or pdf")
+        except FileNotFoundError as exc:
+            from bcfee.reporting import list_runs
 
-                if not list_runs(e):
-                    raise ApiError(400, "No test run yet: run the tests first.") from exc
-                path = str(exc.filename or exc)
-                raise ApiError(
-                    500,
-                    f"The export stopped: Windows could not write {Path(path).name} (its full "
-                    f"path has {len(path)} characters; Windows allows 259). Nothing was saved.",
-                ) from exc
-            except RuntimeError as exc:  # ReportLab missing
-                raise ApiError(400, str(exc)) from exc
-            from bcfee import signoff
+            if not list_runs(e):
+                raise ApiError(400, "No test run yet: run the tests first.") from exc
+            path = str(exc.filename or exc)
+            raise ApiError(
+                500,
+                f"The export stopped: Windows could not write {Path(path).name} (its full "
+                f"path has {len(path)} characters; Windows allows 259). Nothing was saved.",
+            ) from exc
+        except RuntimeError as exc:  # ReportLab missing
+            raise ApiError(400, str(exc)) from exc
+        from bcfee import signoff
 
-            signoff.log(e, "exported", kind=kind, file=out.name, run_id=run_id)
+        signoff.log(e, "exported", kind=kind, file=out.name, run_id=run_id, seconds=steps.seconds)
         return {"file": out.name, "folder": str(out.parent)}
 
     def open_export(self, name: str, body: dict) -> dict[str, Any]:

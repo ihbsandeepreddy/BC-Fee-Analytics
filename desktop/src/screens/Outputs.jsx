@@ -1,23 +1,27 @@
 import React, { useEffect, useState } from "react";
 import { Header, Card, Btn, Badge, Msg, NeedEngagement, CategoryGap } from "../ui.jsx";
-import { api, ist } from "../api.js";
+import { api, ist, waitJob } from "../api.js";
 
 export default function Outputs({ go, engagement, runId, overview, refresh }) {
   const [list, setList] = useState([]);
   const [busy, setBusy] = useState("");
+  const [job, setJob] = useState(null);
   const [msg, setMsg] = useState(["", ""]);
+  // An export started before this screen was left goes on: show it again.
+  useEffect(() => { api.state().then((s) => { if (s.busy?.kind === "Write outputs" && s.busy.engagement === engagement) follow("running", async () => s.busy); }).catch(() => {}); }, [engagement]);
   const load = () => api.exports(engagement).then(setList).catch((e) => setMsg(["err", e.message]));
   useEffect(() => { if (engagement) load(); }, [engagement]);
   if (!engagement) return <><Header eyebrow="Step 11" title="Outputs" /><NeedEngagement go={go} /></>;
 
-  const make = async (kind) => {
+  const make = (kind) => follow(kind, () => api.exportRun(engagement, kind, runId));
+  const follow = async (kind, begin) => {
     setBusy(kind); setMsg(["", ""]);
     try {
-      const r = await api.exportRun(engagement, kind, runId);
+      const { result: r } = await waitJob(await begin(), setJob);
       setMsg(["ok", `Saved ${r.file} in ${r.folder}`]);
       await load(); refresh();
     } catch (e) { setMsg(["err", e.message]); }
-    setBusy("");
+    setBusy(""); setJob(null);
   };
   const download = async (f) => {
     try {
@@ -63,6 +67,9 @@ export default function Outputs({ go, engagement, runId, overview, refresh }) {
     <>
       <Header eyebrow="Step 11" title="Outputs" sub="Export the analytics workbook (Excel with CSV lists) and the PDF summary for the run." />
       <Msg tone={msg[0]}>{msg[1]}</Msg>
+      {job && <Card><div className="between"><b>{job.stage || "Preparing"}</b><b>{job.percent}%</b></div>
+        <div className="bar run" role="progressbar" aria-label="Writing outputs" aria-valuenow={job.percent} aria-valuemin={0} aria-valuemax={100}><div style={{ width: job.percent + "%" }} /></div>
+        <p className="muted small">{Math.floor(job.seconds / 60)} min {job.seconds % 60} s so far. You can leave this screen: the writing goes on. Keep the app open.</p></Card>}
       <CategoryGap engagement={engagement} go={go} version={overview} stale={run?.categories_changed} files={run?.files_changed} />
       <div className="split">
         <Card className="grow1">

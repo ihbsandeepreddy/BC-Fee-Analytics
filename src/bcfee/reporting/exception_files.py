@@ -342,7 +342,9 @@ def _stage(con, where: str, slug: str | None) -> None:
     ).fetchall()
 
 
-def _copy(con, sql: str, path: Path, where: str, slug: str | None = None) -> int:
+def _copy(
+    con, sql: str, path: Path, where: str, slug: str | None = None, progress=lambda part: None
+) -> int:
     """Write ``sql`` (over the tables of :func:`_stage`) for the exceptions ``where`` selects,
     in the order of ``xid``; returns the rows written."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -365,6 +367,7 @@ def _copy(con, sql: str, path: Path, where: str, slug: str | None = None) -> int
                 ).fetchall()[0][0]
                 with part.open("rb") as f:
                     shutil.copyfileobj(f, out, 1 << 20)
+                progress((i + 1) / (len(ends) + 1))
     finally:
         part.unlink(missing_ok=True)
     return rows
@@ -376,6 +379,7 @@ def write_files(
     rows: list[dict],
     out_dir: Path,
     required: dict[str, list[str]],
+    progress=lambda part: None,
 ) -> list[OutFile]:
     """Write the exception files; return one entry per file for the workbook's index.
     ``rows``: the run's check table (ref, title, group); ``required``: each test's reports.
@@ -397,6 +401,16 @@ def write_files(
     title = {r["ref"]: r["title"] for r in rows}
     with_exc = [r[0] for r in con.execute("SELECT DISTINCT check_ref FROM _x").fetchall()]
 
+    listed = {"all": con.execute("SELECT count(*) FROM _x").fetchall()[0][0] or 1, "done": 0}
+
+    def write(q: str, path: Path, where: str, slug: str | None = None) -> int:
+        n = con.execute(f"SELECT count(*) FROM _x x WHERE {where}").fetchall()[0][0]
+        before = listed["done"]
+        listed["done"] += n
+        return _copy(
+            con, q, path, where, slug, lambda part: progress((before + n * part) / listed["all"])
+        )
+
     def record_file(folder, name, what, refs, where, slug, extra_cols=""):
         rs = rec_sql.get(slug)
         if rs is None:
@@ -408,7 +422,7 @@ def write_files(
                 LEFT JOIN ({sql}) rec ON rec._lid = l._lid AND rec._rno = l._rno
                 {order}"""
         path = fit(out_dir / folder, _slug(name))
-        n = _copy(con, q, path, where, slug)
+        n = write(q, path, where, slug)
         high = con.execute(
             f"SELECT count(*) FROM _x x WHERE {where} AND severity = 'High'"
         ).fetchall()[0][0]
@@ -567,7 +581,7 @@ def write_files(
                 LEFT JOIN _pnames pn ON pn.customer_id = coalesce(p.customer_id, x.cust_key)
                 {order}"""
         path = fit(out_dir / "2 By test", _slug(name))
-        n = _copy(con, q, path, where)
+        n = write(q, path, where)
         high = con.execute(
             f"SELECT count(*) FROM _x x WHERE {where} AND severity = 'High'"
         ).fetchall()[0][0]

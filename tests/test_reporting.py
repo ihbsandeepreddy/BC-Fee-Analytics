@@ -184,7 +184,7 @@ def test_working_papers_workbook(ran, monkeypatch, tmp_path):
             values_only=True
         )
     )
-    assert any(r and str(r[0]).startswith("Showing the first 1 of 2 rows") for r in reg)
+    assert any(r and str(r[0]).startswith("Showing 1 of 2 rows") for r in reg)
     with (tmp_path / "capped_csv" / "exception_register.csv").open(encoding="utf-8-sig") as fh:
         assert len(fh.read().strip().splitlines()) == 3  # header + every row
 

@@ -182,7 +182,9 @@ def test_workflow_through_the_service(tmp_path):
     assert rv["threshold"] == 100000 and len(rv["checks"]) == 103
     assert svc.portfolio("eng")["by_type"]
 
-    out = svc.export("eng", {"kind": "xlsx", "run_id": run_id})
+    job = _wait(svc, svc.export("eng", {"kind": "xlsx", "run_id": run_id, "background": True}))
+    assert job["state"] == "done" and job["percent"] == 100, job
+    out = job["result"]
     assert out["file"].startswith("Analytics_Workbook_")
     files = {f["kind"]: f for f in svc.exports("eng")}
     xlsx = files["Analytics workbook (Excel)"]

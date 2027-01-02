@@ -100,7 +100,7 @@ export const api = {
   reviewNote: (name, body) => call("POST", e(name) + "/review/notes", { body }),
   schedules: (name, run) => call("GET", e(name) + "/schedules", { query: run ? { run } : {} }),
   exports: (name) => call("GET", e(name) + "/exports"),
-  exportRun: (name, kind, run_id) => call("POST", e(name) + "/exports", { body: { kind, run_id } }),
+  exportRun: (name, kind, run_id) => call("POST", e(name) + "/exports", { body: { kind, run_id, background: true } }),
   download: (name, path) => call("GET", e(name) + "/exports/file", { query: { path } }),
   openExport: (name, path, reveal = false) => call("POST", e(name) + "/exports/open", { body: { path, reveal } }),
   settings: (name) => call("GET", e(name) + "/settings"),

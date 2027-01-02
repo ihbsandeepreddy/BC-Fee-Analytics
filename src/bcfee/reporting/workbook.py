@@ -43,7 +43,8 @@ from __future__ import annotations
 import csv
 import json
 import shutil
-from collections.abc import Iterable, Iterator
+import time
+from collections.abc import Callable, Iterator
 from copy import copy
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -77,6 +78,47 @@ from bcfee.types import sql_str
 EXCEL_MAX_ROWS = 1_048_576
 #: Rows per Excel sheet before a list is capped (the CSV always has every row).
 ROWS_PER_SHEET = 1_000_000
+#: The exception register sheet: a sheet of lakhs of rows takes minutes to write and is slow to
+#: open. The CSV beside the workbook has every row.
+REGISTER_ROWS = 100_000
+
+#: The steps of an export: share of the time on a book of two months (2.8 crore rows), and
+#: what the auditor sees.
+STEPS = {
+    "start": (10, "Reading the results and the loans"),
+    "files": (30, "Exception lists"),
+    "summary": (7, "Summary, charts and month on month"),
+    "register": (15, "Exception register"),
+    "loans": (8, "List by loan"),
+    "fee": (16, "BC fee computation"),
+    "inputs": (7, "Input reports, samples and data profile"),
+    "save": (7, "Saving the workbook"),
+}
+
+
+class Steps:
+    """Tells ``report(fraction, label)`` how far an export has got, and times each step."""
+
+    def __init__(self, report: Callable[[float, str], None] | None = None) -> None:
+        self.report, self.seconds = report, {}
+        self._key, self._since = "", 0.0
+
+    def at(self, key: str, part: float = 0.0) -> None:
+        now = time.monotonic()
+        if key != self._key:
+            self.close(now)
+            self._key, self._since = key, now
+        if self.report:
+            before = sum(w for w, _ in list(STEPS.values())[: list(STEPS).index(key)])
+            share, label = STEPS[key]
+            total = sum(w for w, _ in STEPS.values())
+            self.report((before + share * min(max(part, 0.0), 1.0)) / total, label)
+
+    def close(self, now: float | None = None) -> None:
+        if self._key:
+            spent = (now or time.monotonic()) - self._since
+            self.seconds[self._key] = round(self.seconds.get(self._key, 0) + spent, 1)
+            self._key = ""
 
 
 # --- house style (from the audit-program master file) -----------------------------------
@@ -482,23 +524,6 @@ def _signed(x: dict | None) -> str | None:
     return out + " (earlier run: sign again)" if x.get("stale") else out
 
 
-def _write_list(s: Sheet, csv_path: Path, rows: Iterable[dict], cap: int, total: int) -> None:
-    out = _CsvOut(csv_path, s.cols)
-    if total > cap:
-        s.note(
-            f"Showing the first {cap:,} of {total:,} rows. The full list is in "
-            f"{s.ctx.csv_rel}/{csv_path.name}."
-        )
-    try:
-        for r in rows:
-            out.write(r)
-            if out.rows <= cap:
-                s.record(r)
-    finally:
-        out.close()
-    s.filter()
-
-
 def _q(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
@@ -727,10 +752,13 @@ def write_working_papers(
     run_id: str | None = None,
     out: Path | None = None,
     max_rows: int | None = None,
+    steps: Steps | None = None,
 ) -> Path:
     """Write the analytics workbook for a run (default: the newest) and its CSV folder;
     return the workbook's path. Exports are new each time; nothing is overwritten."""
     e = _eng(engagement)
+    steps = steps or Steps()
+    steps.at("start")
     run = load_run(e, run_id)
     if out is None:
         out = new_export(e, run.run_id, "Analytics_Workbook", ".xlsx")
@@ -763,7 +791,8 @@ def write_working_papers(
     )
     con = _catalog(e)
     try:
-        _build(out, e, run, ctx, con)
+        _build(out, e, run, ctx, con, steps)
+        steps.close()
     except BaseException:  # a half-written export would look like a finished one
         shutil.rmtree(csv_dir, ignore_errors=True)
         out.unlink(missing_ok=True)
@@ -807,15 +836,17 @@ def _has(con, view: str) -> bool:
         return False
 
 
-def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
+def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con, steps: Steps) -> None:
     from bcfee import settings as cfg
     from bcfee import signoff
 
     rows = check_table(run)
     st = cfg.load_settings(e)
     insights.install_profiles(con)
+    steps.at("start", 0.3)
     insights.install_exceptions(con, run.exceptions)
     insights.lan_scores(con)
+    steps.at("start", 0.7)
     insights.customer_scores(con)
     con.execute(
         "CREATE OR REPLACE TEMP TABLE _checks AS SELECT * FROM (VALUES "
@@ -870,7 +901,11 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     rep_title: dict[str, str] = {}
     from bcfee.reporting import exception_files as xf
 
-    xfiles = xf.write_files(con, e, rows, ctx.csv_dir, xf.required_by_test())
+    steps.at("files")
+    xfiles = xf.write_files(
+        con, e, rows, ctx.csv_dir, xf.required_by_test(), lambda x: steps.at("files", x)
+    )
+    steps.at("summary")
     ctx.files = {ref: f for f in xfiles for ref in f.refs}
     so = signoff.state(e, run.run_id)
     fee_ok = _has(con, "v_fee_compare")
@@ -890,20 +925,27 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con) -> None:
     for sh in sheets:
         part = [r for r in rows if r["sheet"].upper() == sh]
         _program(wb, titles[sh.lower()], sh, ctx, part, con, rep_title, titles["register"], so)
-    _register(wb, titles["register"], ctx, con, files)
+    steps.at("register")
+    _register(wb, titles["register"], ctx, con, files, lambda x: steps.at("register", x))
+    steps.at("loans")
     _xfiles_sheet(wb, titles["xfiles"], ctx, xfiles)
-    _lanwise(ctx, con)
+    _lanwise(ctx, con, lambda x: steps.at("loans", x))
+    steps.at("fee")
     _fee_schedule(wb, titles["fees"], ctx, con, fees, fee_ok, start, end)
     _fee_computation(wb, titles["tranche"], ctx, con, start, end)
+    steps.at("fee", 0.5)
     _fee_computation(wb, titles["tranche_once"], ctx, con, start, end, once=True)
+    steps.at("inputs")
     wbs = st.get("workbook") or {}
     _input_reports(wb, titles["inputs"], ctx, con, st)
     _risk_list(wb, titles["samples"], ctx, con, "lan", int(wbs.get("risk_samples") or 0))
     _risk_list(wb, titles["customers"], ctx, con, "customer", int(wbs.get("risk_customers") or 0))
+    steps.at("inputs", 0.4)
     _totals(wb, titles["totals"], ctx, con)
     _profile(wb, titles["profile"], ctx, e, con)
     _signoff_sheet(wb, titles["signoff"], ctx, e, rows, so)
     _config(wb, titles["config"], ctx, e, st, run)
+    steps.at("save")
     wb.save(out)
 
 
@@ -929,8 +971,9 @@ def _howto(wb, titles, sheets, rep_title, report_name, ctx: Ctx, st, reports, ru
         "Every number traces back to a client file: the Control totals sheet lists each file "
         "read (rows and amount totals), and every exception names its source file and row.",
         "Full exception lists are also saved as CSV files in the folder "
-        f"'{ctx.csv_rel}' beside this workbook. Excel sheets stop at {ctx.cap:,} rows; the "
-        "CSV files have every row (Excel cannot open more than about 10 lakh rows a sheet).",
+        f"'{ctx.csv_rel}' beside this workbook. Above {min(ctx.cap, REGISTER_ROWS):,} exceptions "
+        "the Exception register sheet shows the most severe and largest of each test, so that "
+        "this workbook opens quickly; the CSV files have every row.",
     ):
         s.append([_cell(ws, "", _F), _cell(ws, t, _F, align=_WRAP)])
     s.append([])
@@ -1863,7 +1906,15 @@ _TAIL = [
 ]
 
 
-def _register(wb, title, ctx: Ctx, con, files) -> None:
+def _per_test(counts: list[int], room: int) -> int:
+    """The most rows each test may show so that all tests together fit in ``room`` rows."""
+    left = sorted(counts)
+    while left and left[0] * len(left) <= room:
+        room -= left.pop(0)
+    return max(1, room // len(left)) if left else max(counts, default=0)
+
+
+def _register(wb, title, ctx: Ctx, con, files, progress=lambda part: None) -> None:
     rep_names = {r.slug: r.name for r in load_dictionary().reports}
     cols = [
         Col("S.No", "sno", "int"),
@@ -1886,14 +1937,32 @@ def _register(wb, title, ctx: Ctx, con, files) -> None:
         ctx,
         freeze_col="C",
     )
-    total = con.execute("SELECT count(*) FROM _x").fetchall()[0][0]
-
-    def gen():
-        for i, r in enumerate(_batches(con, _exc_query()), 1):
-            r["sno"] = i
-            yield _prep(r, files, rep_names)
-
-    _write_list(s, ctx.csv_dir / "exception_register.csv", gen(), ctx.cap, total)
+    counts = [n for (n,) in con.execute("SELECT count(*) FROM _x GROUP BY check_ref").fetchall()]
+    total, room = sum(counts), min(ctx.cap, REGISTER_ROWS)
+    each = _per_test(counts, room)
+    out = _CsvOut(ctx.csv_dir / "exception_register.csv", cols)
+    if total > room:
+        s.note(
+            f"Showing {min(room, sum(min(n, each) for n in counts)):,} of {total:,} rows: the most "
+            f"severe and largest of each test (up to {each:,} a test). The full list is in "
+            f"{ctx.csv_rel}/exception_register.csv."
+        )
+    test, nth, shown = None, 0, 0
+    try:
+        for i, rec in enumerate(_batches(con, _exc_query()), 1):
+            rec["sno"] = i
+            _prep(rec, files, rep_names)
+            out.write(rec)
+            nth = nth + 1 if rec["check_ref"] == test else 1
+            test = rec["check_ref"]
+            if nth <= each and shown < room:
+                s.record(rec)
+                shown += 1
+            if i % 20_000 == 0:
+                progress(i / total)
+    finally:
+        out.close()
+    s.filter()
 
 
 # --- 5b. Exception files (index) ------------------------------------------------------------
@@ -1940,7 +2009,7 @@ def _xfiles_sheet(wb, title, ctx: Ctx, xfiles) -> None:
 # --- 6. LAN-wise ---------------------------------------------------------------------------
 
 
-def _lanwise(ctx: Ctx, con) -> None:
+def _lanwise(ctx: Ctx, con, progress=lambda part: None) -> None:
     """One row per LAN flagged, in CSV only (the register has the same exceptions; a sheet
     would only make the workbook larger)."""
     cols = [
@@ -1965,6 +2034,7 @@ def _lanwise(ctx: Ctx, con) -> None:
     out = _CsvOut(ctx.csv_dir / "lan_wise_exceptions.csv", cols)
     try:
         for i in range(0, total, insights.SCORE_PART):
+            progress(i / total)
             part = f"SELECT * FROM _ranked WHERE rank > {i} AND rank <= {i + insights.SCORE_PART}"
             q = f"""
                 WITH k AS ({part}),

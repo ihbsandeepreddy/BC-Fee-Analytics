@@ -279,7 +279,8 @@ across branches; counts `workbook.risk_samples` / `risk_customers`), BC fee
 computation (per tranche and month, with Excel formulas for the average, 90+ DPD % and fees), Control
 totals, Data profile, Review and sign-off, Configuration (engagement values, review period, holidays, team and every test parameter with its default, client value and value used), and
 Exception files (an index of the exception CSVs, below). A sheet is capped at `max_rows` (default 1,000,000); the CSV holds every
-row. The analyses behind the sheets are in `bcfee.reporting.insights`. Exports are never
+row. The Exception register sheet stops at `REGISTER_ROWS` (1,00,000): above that it shows the most
+severe and largest of each test. The analyses behind the sheets are in `bcfee.reporting.insights`. Exports are never
 overwritten.
 `write_summary_pdf(e, run_id=None, out=None)` (extra `pdf`, ReportLab) writes the PDF: run
 facts, headline figures, fee recomputed vs booked by stream, results by type, top tests by
@@ -423,7 +424,9 @@ is open.
   `GET /api/e/<e>/files` (`{files, clashes, replaced, unused}`: the files to choose from, and
   the bytes nothing uses), `POST /api/e/<e>/free-space` (deletes the files of replaced loads), `GET /api/e/<e>/runs/<id>/checks`,
   `.../exceptions?check=&severity=&status=&q=&limit=`, `POST /api/e/<e>/dispositions`,
-  `GET|POST /api/e/<e>/exports`, `GET /api/e/<e>/exports/file?path=`,
+  `GET|POST /api/e/<e>/exports` (POST `{kind: xlsx|pdf, run_id, background}`; `background`
+  makes it a task `Write outputs` with `percent` and `stage`; the seconds of each step go to
+  the audit trail), `GET /api/e/<e>/exports/file?path=`,
   `POST /api/e/<e>/exports/open`, `GET|POST /api/e/<e>/settings`,
   `POST /api/e/<e>/config/export|import`, `GET /api/e/<e>/sources`, `POST /api/e/<e>/find`,
   `GET|POST /api/e/<e>/sql`, `GET /api/system`, `POST /api/system/limits|clear`,
