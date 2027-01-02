@@ -251,3 +251,50 @@ def test_the_data_profile_of_a_file_is_kept(ran):
         con.close()
     for other in (again, third):
         assert other.astype(str).values.tolist() == first.astype(str).values.tolist()
+
+
+def test_a_table_made_at_once_is_the_one_made_cell_by_cell(tmp_path):
+    """The fee computation's rows are written by DuckDB: same sheet and CSV as row by row."""
+    import duckdb
+    import pandas as pd
+    from openpyxl import Workbook
+
+    from bcfee.reporting import workbook as w
+
+    cols = [w.Col("M", "m", "date"), w.Col("T", "t"), w.Col("N", "n", "int"),
+            w.Col("A", "a", "amount"), w.Col("F", "f", "amount")]  # fmt: skip
+    df = pd.DataFrame(
+        {
+            "m": pd.to_datetime([date(2026, 10, 31)] * 5),
+            "t": ['a, "b" <c> & d ', None, "#N/A", "=1+1", "x\ny"],
+            "n": [1, 2, 3, 4, 5],
+            "a": [1.25, None, -3.0, 123456789.01, 0.1],
+            "f": [1.0, 2.0, 3.0, 4.0, 5.0],
+        }
+    )
+    formulas = {"f": "=ROUND(D{r}*2,2)"}
+    ctx = w.Ctx("E", "P", "F", "", "r" * 9, "now", None, tmp_path, "x", 4)
+    got = []
+    for way in ("at once", "by cell"):
+        wb = Workbook(write_only=True)
+        w._STYLES.clear()
+        s = w.Sheet(wb, "T", "R", "o", cols, ctx)
+        out = w._CsvOut(tmp_path / f"{way}.csv", cols)
+        if way == "at once":
+            with duckdb.connect() as con:
+                s.table(con, df, out, ctx.cap, formulas)
+        else:
+            for rec in df.to_dict("records"):
+                rec = {k: w._clean(v) for k, v in rec.items()}
+                out.write(rec)
+                if out.rows <= ctx.cap:
+                    s.values([rec[c.key] for c in cols], formulas=formulas)
+        out.close()
+        s.append([w._cell(s.ws, "after")])
+        s.filter()
+        wb.save(tmp_path / f"{way}.xlsx")
+        ws = openpyxl.load_workbook(tmp_path / f"{way}.xlsx").active
+        cells = [[(c.value, c.number_format, c.data_type) for c in r] for r in ws.iter_rows()]
+        got.append((cells, ws.auto_filter.ref, (tmp_path / f"{way}.csv").read_bytes(), out.rows))
+    assert got[0] == got[1]
+    assert got[0][3] == 5 and got[0][0][-1][0][0] == "after"

@@ -73,7 +73,7 @@ from bcfee.reporting.results import RunData, _eng, check_table, load_run, new_ex
 from bcfee.storage import Engagement, Manifest
 from bcfee.storage.parquet import LayerWriteError
 from bcfee.timeutil import ist_text
-from bcfee.types import sql_str
+from bcfee.types import quote_ident, sql_str
 
 EXCEL_MAX_ROWS = 1_048_576
 #: Rows per Excel sheet before a list is capped (the CSV always has every row).
@@ -310,9 +310,45 @@ def _cell_xml(at: str, style: int, v: Any, formula: bool = False) -> str:
     return f'<c r="{at}" s="{style}" t="n"><v>{safe_string(v)}</v></c>'
 
 
+class _Rows(str):
+    """The XML of whole rows, ``count`` of them."""
+
+    count = 0
+
+
+def _sql_cell(x: str, kind: str, at: str, sid: int) -> tuple[str, str]:
+    """SQL for the CSV field and the cell XML of ``x``, a column of DuckDB type ``kind``: what
+    :class:`_CsvOut` and :func:`_cell_xml` write, made for all rows at once."""
+    head = f"'<c r=\"{at}' || _r || '\" s=\"{sid}\"'"
+    if kind == "VARCHAR":
+        x = f"regexp_replace({x}, '[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]', '', 'g')"
+        v = f"left({x}, 32767)"
+        esc = f"replace(replace(replace({v}, '&', '&amp;'), '<', '&lt;'), '>', '&gt;')"
+        errors = ", ".join(sql_str(c) for c in ERROR_CODES)
+        xml = (
+            f"CASE WHEN {x} IS NULL OR {x} = '' THEN {head} || ' />' "
+            f"WHEN {v} IN ({errors}) THEN {head} || ' t=\"e\"><v>' || {v} || '</v></c>' "
+            f'ELSE {head} || \' t="inlineStr"><is><t xml:space="preserve">\' || {esc} '
+            "|| '</t></is></c>' END"
+        )
+        field = (
+            f"CASE WHEN regexp_matches({x}, '[,\"\\r\\n]') "
+            f"THEN '\"' || replace({x}, '\"', '\"\"') || '\"' ELSE coalesce({x}, '') END"
+        )
+        return field, xml
+    if kind == "DATE":
+        field, num = f"strftime({x}, '%Y-%m-%d')", f"date_diff('day', DATE '1899-12-30', {x})"
+    else:
+        if kind == "DOUBLE":
+            x = f"CASE WHEN isfinite({x}) THEN {x} END"
+        field = num = f"CAST({x} AS VARCHAR)"
+    xml = f"coalesce({head} || ' t=\"n\"><v>' || {num} || '</v></c>', {head} || ' />')"
+    return f"coalesce({field}, '')", xml
+
+
 def _row_stream(ws, sheet: Sheet):
-    """Takes the sheet's rows as they are appended: a list of cells, or a row's cells as
-    ready XML (a string)."""
+    """Takes the sheet's rows as they are appended: a list of cells, a row's cells as ready
+    XML (a string), or many whole rows (:class:`_Rows`)."""
     xf = ws._writer.xf.send(True)
     with xf.element("sheetData"):
         n = 1
@@ -320,6 +356,16 @@ def _row_stream(ws, sheet: Sheet):
             while True:
                 sheet.at = n
                 row = yield
+                if isinstance(row, _Rows):
+                    if callable(raw := getattr(xf, "_file", None)):
+                        raw(row)
+                    else:
+                        from lxml import etree
+
+                        for el in etree.fromstring(f'<x xmlns="{SHEET_MAIN_NS}">{row}</x>'):
+                            xf.write(el)
+                    n += row.count
+                    continue
                 if not isinstance(row, str):
                     ws._writer.write_row(xf, ws._values_to_row(row, n), n)
                 elif callable(raw := getattr(xf, "_file", None)):
@@ -426,20 +472,72 @@ class Sheet:
 
     def values(self, vals: list, fills: dict | None = None, formulas: dict | None = None) -> None:
         """Append a table row: a value per column, or its formula from ``formulas``."""
-        n, sids, out = str(self.at), self._sids, []
+        n, out = str(self.at), []
         for i, (c, v) in enumerate(zip(self.cols, vals, strict=True), 1):
             f = formulas.get(c.key) if formulas else None
             if f:
                 v, fill, fmt = f.format(r=n), None, _FMT[c.kind]
             else:
                 v, fill, fmt = _value_parts(c, _clean(v), fills.get(c.key) if fills else None)
-            sid = sids.get((id(fill), fmt))
-            if sid is None:
-                like = _cell(self.ws, None, fill=fill, fmt=fmt, align=_TOP, border=_BORDER)
-                sid = sids[(id(fill), fmt)] = like.style_id
-            out.append(_cell_xml(get_column_letter(i) + n, sid, v, bool(f)))
+            out.append(_cell_xml(get_column_letter(i) + n, self._style(fmt, fill), v, bool(f)))
         self.ws._rows.send("".join(out))
         self.row += 1
+
+    def table(self, con, df: pd.DataFrame, out: _CsvOut, cap: int, formulas: dict) -> None:
+        """Write ``df`` to the CSV ``out``, and its first ``cap`` rows to the sheet. The text of
+        the rows is made in DuckDB: a full book has lakhs of tranches, and a minute of work
+        cell by cell."""
+        size = 100_000
+        df = df[[c.key for c in self.cols]]
+        for at in range(0, len(df), size):
+            part = df.iloc[at : at + size]
+            con.register("_table", part.assign(_i=range(len(part))))
+            kinds = {
+                name: "DATE" if kind.startswith("TIMESTAMP") else kind
+                for name, kind, *_ in con.execute("DESCRIBE _table").fetchall()
+            }
+            fields, cells = [], []
+            for i, c in enumerate(self.cols, 1):
+                f = formulas.get(c.key)
+                kind, x = kinds[c.key], f"_table.{quote_ident(c.key)}"
+                if kind == "DATE":
+                    x = f"CAST({x} AS DATE)"
+                fmt = _FMT.get(c.kind) or (_FMT["date"] if kind == "DATE" else None)
+                field, xml = _sql_cell(x, kind, get_column_letter(i), self._style(fmt))
+                if f:
+                    sid, letter = self._style(_FMT[c.kind]), get_column_letter(i)
+                    text = sql_str(escape(f[1:])).replace("{r}", "' || _r || '")
+                    xml = (
+                        f"'<c r=\"{letter}' || _r || '\" s=\"{sid}\"><f>' || {text} "
+                        "|| '</f><v /></c>'"
+                    )
+                fields.append(field)
+                cells.append(xml)
+            show = max(min(cap - at, len(part)), 0)
+            text, rows = con.execute(
+                f"""SELECT string_agg(line, '' ORDER BY _i),
+                           string_agg(xml, '' ORDER BY _i) FILTER (WHERE _i < {show})
+                    FROM (SELECT _i, {" || ',' || ".join(fields)} || chr(13) || chr(10) AS line,
+                                 '<row r="' || _r || '">' || {" || ".join(cells)} || '</row>' AS xml
+                          FROM (SELECT *, CAST(_i + {self.at} AS VARCHAR) AS _r FROM _table)
+                               AS _table)"""
+            ).fetchall()[0]
+            con.unregister("_table")
+            out.f.write(text)
+            out.rows += len(part)
+            if show:
+                block = _Rows(rows)
+                block.count = show
+                self.ws._rows.send(block)
+                self.row += show
+
+    def _style(self, fmt: str | None, fill=None) -> int:
+        """The style number of a table cell."""
+        sid = self._sids.get((id(fill), fmt))
+        if sid is None:
+            like = _cell(self.ws, None, fill=fill, fmt=fmt, align=_TOP, border=_BORDER)
+            sid = self._sids[(id(fill), fmt)] = like.style_id
+        return sid
 
     def note(self, text: str) -> None:
         self.append([_cell(self.ws, text, _F_NOTE)])
@@ -842,6 +940,7 @@ def _build(out: Path, e: Engagement, run: RunData, ctx: Ctx, con, steps: Steps) 
 
     rows = check_table(run)
     st = cfg.load_settings(e)
+    insights.data_profile(e, con)  # first, while the memory is free; kept for its sheet
     insights.install_profiles(con)
     steps.at("start", 0.3)
     insights.install_exceptions(con, run.exceptions)
@@ -2263,12 +2362,7 @@ def _fee_computation(wb, title, ctx: Ctx, con, start=None, end=None, once=False)
         )
     out = _CsvOut(ctx.csv_dir / csv_name, cols)
     try:
-        for i in range(0, total, 20_000):  # in parts: a full book has lakhs of tranches
-            for rec in df.iloc[i : i + 20_000].to_dict("records"):
-                rec = {k: _clean(v) for k, v in rec.items()}
-                out.write(rec)
-                if out.rows <= ctx.cap:
-                    s.values([rec.get(c.key) for c in cols], formulas=_TRANCHE_FORMULAS)
+        s.table(con, df, out, ctx.cap, _TRANCHE_FORMULAS)
     finally:
         out.close()
     s.filter()
