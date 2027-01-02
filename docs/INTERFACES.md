@@ -125,6 +125,7 @@ expected tokens. The key comes from `BCFEE_PII_KEY`.
   exports/run_id=<first 8 of uuid>/Analytics_Workbook_<stamp>_csv/  full exception lists (CSV)
   exports/run_id=<first 8 of uuid>/summary_<stamp>.pdf             PDF summary
   cache/v_*-<fingerprint>.parquet     loan and tranche views of a large book (500,000+ rows), safe to delete;
+  cache/profile-<report>-<fingerprint>.json  the data profile of a loaded file, safe to delete
                                      made at the end of a load (`checks.sql.prepare`)
   settings.yaml                                                    client, FY, threshold, sign-off
   mappings/<report>.yaml                                           header mapping, auditor-edited
