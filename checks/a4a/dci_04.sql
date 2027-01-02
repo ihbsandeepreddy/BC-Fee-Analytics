@@ -26,8 +26,9 @@ x AS (
   SELECT 'lan', lan, 'customer or disbursement date', count(DISTINCT (customer_id, disbursement_date)), string_agg(DISTINCT coalesce(customer_id, '(blank)') || ' ' || coalesce(CAST(disbursement_date AS VARCHAR), '(blank)'), ' / '),
          count(*), sum(closing_pos)
   FROM v_portfolio SEMI JOIN (
-    SELECT lan FROM v_portfolio WHERE lan IS NOT NULL GROUP BY lan
-    HAVING min(customer_id) <> max(customer_id) OR min(disbursement_date) <> max(disbursement_date)) USING (lan)
+    -- the customer as a number: lighter to compare than the text on crores of loans
+    SELECT lan FROM (SELECT lan, disbursement_date, CASE WHEN customer_id IS NOT NULL THEN hash(customer_id) END AS who FROM v_portfolio WHERE lan IS NOT NULL)
+    GROUP BY lan HAVING min(who) <> max(who) OR min(disbursement_date) <> max(disbursement_date)) USING (lan)
   GROUP BY lan)
 SELECT CASE WHEN kind = 'lan' THEN code ELSE kind || '|' || code || '|' || what END AS entity_id,
        CASE WHEN kind = 'lan' THEN 'lan' ELSE 'code' END AS entity_type,

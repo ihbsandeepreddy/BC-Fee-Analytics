@@ -4,12 +4,13 @@
 -- population: SELECT count(*) FROM v_portfolio WHERE is_live
 -- param cooling_months = 12
 WITH w AS (
-  SELECT customer_id, lan, bucket_name, pool, closing_pos, pool_month FROM (
-    SELECT customer_id, lan, book_status AS bucket_name, product_category_new AS pool, closing_pos,
-           last_day(try_strptime('01' || regexp_extract(product_category_new, '([A-Za-z]{3})[-_ ]?(\d{2})$', 1)
-                  || regexp_extract(product_category_new, '([A-Za-z]{3})[-_ ]?(\d{2})$', 2), '%d%b%y')::DATE) AS pool_month
-    FROM v_portfolio
-    WHERE NOT is_live AND coalesce(book_status, 'WRITTEN_OFF') <> 'CLOSED' AND customer_id IS NOT NULL AND month = (SELECT max(month) FROM v_months))),
+  SELECT customer_id, lan, pool, closing_pos, pool_month FROM (
+    SELECT customer_id, lan, product_category_new AS pool, closing_pos FROM v_portfolio
+    WHERE NOT is_live AND coalesce(book_status, 'WRITTEN_OFF') <> 'CLOSED' AND customer_id IS NOT NULL AND month = (SELECT max(month) FROM v_months))
+  LEFT JOIN (  -- the month of each pool is read from its name once
+    SELECT pool, last_day(try_strptime('01' || regexp_extract(pool, '([A-Za-z]{3})[-_ ]?(\d{2})$', 1)
+                  || regexp_extract(pool, '([A-Za-z]{3})[-_ ]?(\d{2})$', 2), '%d%b%y')::DATE) AS pool_month
+    FROM (SELECT DISTINCT product_category_new AS pool FROM v_portfolio WHERE product_category_new IS NOT NULL)) USING (pool)),
 n AS (
   SELECT lan, customer_id, branch_code, product_type, month, disbursement_date, disbursement_amount, closing_pos, _load_id, _row_no FROM v_portfolio
   WHERE is_live AND customer_id IS NOT NULL AND disbursement_date BETWEEN {{fy_start}} AND {{fy_end}} AND month = (SELECT max(month) FROM v_months))
