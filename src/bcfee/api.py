@@ -49,7 +49,7 @@ from bcfee import limits, review, workflow
 from bcfee.categories import norm as categories_norm
 from bcfee.checks.sql import prepare
 from bcfee.dictionary import load_dictionary
-from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed
+from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed, read_own
 from bcfee.schemas import Disposition
 from bcfee.storage import Engagement, Manifest, files, refresh_catalog
 from bcfee.types import clean_sql, quote_ident
@@ -174,14 +174,6 @@ class Job:
 
 
 LOAD_JOB = "Load files"
-
-
-def _map_again(d, spec, rec, confirmed: dict[str, str | None]) -> list:
-    """``rec``'s headings mapped with today's dictionary and confirmed mappings."""
-    try:
-        return map_headers(d, spec, [m.source for m in rec.mapping], confirmed)
-    except ValueError:  # two confirmed headings for one column: shown as it was loaded
-        return rec.mapping
 
 
 #: After a load that outlived its window, a call this recent means the app is open again
@@ -409,7 +401,7 @@ class Service:
         steps = {
             "start": True,
             "load": bool(loads),
-            "mapping": bool(loads) and not needs_mapping and to_review == 0,
+            "mapping": bool(loads) and all(r.columns_checked_at for r in loads),
             "readiness": bool(silver),
             "find": bool(silver),
             "settings": (e.root / "settings.yaml").exists(),
@@ -743,11 +735,13 @@ class Service:
             spec = d.report(slug)
             recs = sorted(recs, key=lambda x: x.loaded_at, reverse=True)
             # Mapped afresh: the engine may know more headings than when the file was loaded.
-            confirmed = read_confirmed(e.mapping_path(slug))
-            fresh = {r.load_id: _map_again(d, spec, r, confirmed) for r in recs}
-            rebuild = any(
-                loaded_columns(fresh[r.load_id]) != loaded_columns(r.mapping) for r in recs
-            )
+            path = e.mapping_path(slug)
+            fresh = {
+                r.load_id: map_headers(
+                    d, spec, [m.source for m in r.mapping], read_confirmed(path, r.as_on_date)
+                )
+                for r in recs
+            }
             views = [
                 self._file_mapping(e, d, spec, r, fresh[r.load_id], before)
                 for r, before in zip(recs, [*recs[1:], None], strict=True)
@@ -758,10 +752,8 @@ class Service:
                     "report": slug,
                     "name": spec.name,
                     "files": views,
-                    "no_key": sorted({c for r in recs for c in r.blank_columns if _personal(d, c)}),
                     "needs_mapping": any(x.status == "needs_mapping" for x in recs),
                     "key_columns": list(spec.key_columns),
-                    "rebuild": rebuild,
                     "columns": [
                         {
                             "name": c.name,
@@ -773,7 +765,12 @@ class Service:
                     ],
                 }
             )
-        out.sort(key=lambda r: (not r["needs_mapping"], -r["to_review"], r["report"]))
+        # The newest file still to confirm comes first, whatever its report.
+        newest = {
+            r["report"]: max((f["load_id"] for f in r["files"] if not f["checked_at"]), default="")
+            for r in out
+        }
+        out.sort(key=lambda r: (r["needs_mapping"], newest[r["report"]]), reverse=True)
         return jsonable(out)
 
     def _file_mapping(self, e, d, spec, rec, now: list, before) -> dict[str, Any]:
@@ -782,10 +779,21 @@ class Service:
         mapped = set(loaded_columns(now))
         hide = {m.source for m in now if m.standard and _personal(d, m.standard)}
         samples = _samples(e, rec, hide)
+        own = read_own(e.mapping_path(spec.slug), rec.as_on_date)
+
+        def method(m) -> str:
+            """``carried``: chosen for another file, so still to confirm for this one."""
+            taken = m.method in ("confirmed", "ignored")
+            return (
+                "carried"
+                if taken and m.source not in own and not rec.columns_checked_at
+                else m.method
+            )
+
         headers = [
             {
                 "header": m.source,
-                "method": m.method,
+                "method": method(m),
                 "standard": m.standard,
                 "score": round(m.score, 3) if m.score is not None else None,
                 "review": m.method in TO_REVIEW,
@@ -793,13 +801,15 @@ class Service:
             }
             for m in now
         ]
-        own = [m.source for m in now]
+        heads = [m.source for m in now]
         old = [m.source for m in before.mapping] if before else []
         return {
             "load_id": rec.load_id,
             "file": rec.source_name,
             "tape": rec.as_on_date,
             "checked_at": rec.columns_checked_at,
+            "rebuild": loaded_columns(now) != loaded_columns(rec.mapping),
+            "no_key": sorted(c for c in rec.blank_columns if _personal(d, c)),
             "headers": headers,
             "to_review": sum(h["review"] for h in headers),
             "missing_required": [c for c in spec.required_columns if c not in mapped],
@@ -809,26 +819,33 @@ class Service:
             "previous": {
                 "file": before.source_name,
                 "tape": before.as_on_date,
-                "new": [h for h in own if h not in old],
-                "gone": [h for h in old if h not in own],
+                "new": [h for h in heads if h not in old],
+                "gone": [h for h in old if h not in heads],
             }
             if before
             else None,
         }
 
     def save_mapping(self, name: str, body: dict, key: str | None) -> Any:
-        """Save confirmed headings and rebuild the report's loads. With ``background`` in the
-        body: a load task (percentage, queue), whose result is one outcome per file. No
-        updates and ``rebuild``: only rebuild with what the engine now recognises.
-        ``load_id``: the file the auditor looked at, recorded as confirmed when none of its
-        headings waits for a choice."""
+        """Save confirmed headings and rebuild the files whose data they change. With
+        ``background`` in the body: a load task (percentage, queue), whose result is one
+        outcome per file. ``load_id``, ``confirm`` and ``force`` as in
+        :func:`bcfee.workflow.confirm_mappings`. No updates: ``rebuild``, ``confirm`` or
+        ``force`` is needed."""
         e = self.eng(name)
         slug = body.get("report") or ""
         updates = body.get("updates") or {}
-        if not isinstance(updates, dict) or not (updates or body.get("rebuild")):
+        if not isinstance(updates, dict) or not (
+            updates or any(body.get(x) for x in ("rebuild", "confirm", "force"))
+        ):
             raise ApiError(400, "No changes to save.")
         k = self._key(key)
         seen = body.get("load_id")
+        how = {
+            "load_id": seen,
+            "confirm": bool(body.get("confirm")),
+            "force": bool(body.get("force")),
+        }
         if seen and seen not in {r.load_id for r in Manifest.read(e).kept_loads(slug)}:
             raise ApiError(400, "This file was replaced or removed. Open Column mapping again.")
         if body.get("background"):
@@ -845,10 +862,8 @@ class Service:
 
                 try:
                     recs = workflow.confirm_mappings(
-                        e, slug, updates, pii_key=k, on_progress=follow
+                        e, slug, updates, pii_key=k, on_progress=follow, **how
                     )
-                    if seen:
-                        workflow.mark_checked(e, seen)
                 except (KeyError, ValueError) as exc:
                     raise ApiError(400, str(exc).strip("'\"")) from exc
                 job.done = len(recs)
@@ -858,9 +873,7 @@ class Service:
         with self._locked():
             self._need_key(e, k)
             try:
-                recs = workflow.confirm_mappings(e, slug, updates, pii_key=k)
-                if seen:
-                    workflow.mark_checked(e, seen)
+                recs = workflow.confirm_mappings(e, slug, updates, pii_key=k, **how)
             except (KeyError, ValueError) as exc:
                 raise ApiError(400, str(exc).strip("'\"")) from exc
             self._run_cache.clear()
@@ -1118,7 +1131,7 @@ class Service:
                 raise ApiError(
                     400,
                     "The file is loaded but not ready for the tests: check the headings on "
-                    "Column mapping and press Save mapping and rebuild.",
+                    "Column mapping and press the rebuild button at the top.",
                 )
             raise ApiError(400, "Load data first: no report is loaded yet.")
         params = cfg.check_params(e, load_catalog(sheets=sheets))

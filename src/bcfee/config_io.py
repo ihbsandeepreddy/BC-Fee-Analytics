@@ -16,7 +16,7 @@ from typing import Any
 from bcfee import __version__
 from bcfee import settings as cfg
 from bcfee.dictionary import load_dictionary
-from bcfee.intake.mapping import read_confirmed
+from bcfee.intake.mapping import read_confirmed, write_confirmed
 from bcfee.storage import Engagement, Manifest, refresh_catalog
 
 FORMAT = "bcfee-config"
@@ -142,22 +142,5 @@ def import_config(
 
 def _write_confirmed(e: Engagement, slug: str, updates: dict[str, str | None]) -> None:
     """Add confirmed mappings for a report with no data loaded yet (nothing to rebuild)."""
-    import yaml
-
     path = e.mapping_path(slug)
-    confirmed = read_confirmed(path)
-    confirmed.update(updates)
-    pending = {}
-    if path.exists():
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        pending = {k: v for k, v in (doc.get("pending") or {}).items() if k not in confirmed}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "# Header mapping for this report (confirmed in the dashboards or by hand).\n"
-        + yaml.safe_dump(
-            {"report": slug, "confirmed": confirmed, "pending": pending},
-            sort_keys=False,
-            allow_unicode=True,
-        ),
-        encoding="utf-8",
-    )
+    write_confirmed(path, slug, read_confirmed(path) | updates)

@@ -20,7 +20,13 @@ import yaml
 
 from bcfee.dictionary import load_dictionary
 from bcfee.intake import ingest_file, restandardise
-from bcfee.intake.mapping import read_confirmed
+from bcfee.intake.mapping import (
+    LOADED_METHODS,
+    map_headers,
+    read_confirmed,
+    read_own,
+    write_confirmed,
+)
 from bcfee.intake.pipeline import LoadRefused
 from bcfee.intake.readers import CSV_SUFFIXES, XLSX_SUFFIXES
 from bcfee.intake.standardise import make_token
@@ -311,7 +317,7 @@ def ingest_paths(
 
 def _same_columns(r: LoadRecord, spec, confirmed, pii_key: bytes | None) -> bool:
     """Whether the confirmed mappings load exactly what this load already holds."""
-    from bcfee.intake.mapping import loaded_columns, map_headers
+    from bcfee.intake.mapping import loaded_columns
 
     if r.status != "silver" or (pii_key and any(spec.column(c).pii for c in r.blank_columns)):
         return False
@@ -321,8 +327,6 @@ def _same_columns(r: LoadRecord, spec, confirmed, pii_key: bytes | None) -> bool
 
 def _confirm_only(e: Engagement, r: LoadRecord, spec, confirmed) -> LoadRecord:
     """Record the confirmed mappings of a load whose data does not change."""
-    from bcfee.intake.mapping import map_headers
-
     m = Manifest.read(e)
     rec = m.get(r.load_id).model_copy(deep=True)
     rec.mapping = map_headers(load_dictionary(), spec, [x.source for x in r.mapping], confirmed)
@@ -335,16 +339,18 @@ def _confirm_only(e: Engagement, r: LoadRecord, spec, confirmed) -> LoadRecord:
     return rec
 
 
-def mark_checked(e: Engagement, load_id: str) -> bool:
-    """Record that the auditor confirmed the columns of one file. Not while a heading of it
-    still waits for a choice."""
+def _mark_checked(e: Engagement, slug: str) -> None:
+    """A file counts as confirmed once the auditor confirmed every heading of it."""
     m = Manifest.read(e)
-    rec = m.get(load_id)
-    if any(x.method in ("fuzzy", "conflict", "unmapped") for x in rec.mapping):
-        return False
-    rec.columns_checked_at = datetime.now(UTC).replace(tzinfo=None)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    for rec in m.kept_loads(slug):
+        own = read_own(e.mapping_path(slug), rec.as_on_date)
+        done = bool(own) and all(
+            x.source in own if x.method in ("confirmed", "ignored") else x.method == "other_report"
+            for x in rec.mapping
+        )
+        rec.columns_checked_at = (rec.columns_checked_at or now) if done else None
     m.write(e)
-    return True
 
 
 def confirm_mappings(
@@ -353,36 +359,65 @@ def confirm_mappings(
     updates: dict[str, str | None],
     pii_key: bytes | None = None,
     on_progress: Callable[[int, str, float, str], None] | None = None,
+    load_id: str | None = None,
+    confirm: bool = False,
+    force: bool = False,
 ) -> list[LoadRecord]:
-    """Add ``header -> standard name`` (``None`` = ignore) to the report's confirmed
-    mappings and rebuild Silver for every current load of that report whose data they change
-    (a full file takes minutes): the others are only marked confirmed. No updates: only
-    rebuild, where the dictionary gained columns or a PII key now fills blank ones.
-    ``on_progress`` as in :func:`ingest_paths`."""
-    spec = load_dictionary().report(report_slug)
+    """Save ``header -> standard name`` (``None`` = ignore) and rebuild Silver where that
+    changes the data (a full file takes minutes); other files are only marked.
+
+    ``load_id``: the choices are for that file. Files of the report not confirmed yet, and
+    later ones, start from them too; files already confirmed stay as they are. ``confirm``:
+    every other heading of that file is confirmed as it is used now. ``force``: rebuild that
+    file even if nothing changed. Without ``load_id`` the choices go to every file of the
+    report. No updates: only rebuild, where the dictionary gained columns or a PII key now
+    fills blank ones. ``on_progress`` as in :func:`ingest_paths`."""
+    d = load_dictionary()
+    spec = d.report(report_slug)
     for h, std in updates.items():
         if std is not None and not spec.has_column(std):
             raise ValueError(f"{std!r} is not a {spec.name} column (header {h!r})")
     path = e.mapping_path(report_slug)
-    doc = (
-        (yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {})
-        if path.exists()
-        else {}
-    )
+    loads = Manifest.read(e).kept_loads(report_slug)
     confirmed = read_confirmed(path)
-    confirmed.update(updates)
-    pending = {k: v for k, v in (doc.get("pending") or {}).items() if k not in confirmed}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "# Header mapping for this report (confirmed in the dashboards or by hand).\n"
-        + yaml.safe_dump(
-            {"report": report_slug, "confirmed": confirmed, "pending": pending},
-            sort_keys=False,
-            allow_unicode=True,
-        ),
-        encoding="utf-8",
-    )
-    loads = [r for r in Manifest.read(e).kept_loads() if r.report == report_slug]
+    own = {str(r.as_on_date): read_own(path, r.as_on_date) for r in loads}
+    for r in loads:  # confirmed before each file kept its own choices
+        if r.columns_checked_at and not own[str(r.as_on_date)]:
+            own[str(r.as_on_date)] = {
+                x.source: x.standard if x.method in LOADED_METHODS else None
+                for x in r.mapping
+                if x.method in LOADED_METHODS or x.method == "ignored"
+            }
+    target = next((r for r in loads if r.load_id == load_id), None)
+    if load_id and target is None:
+        raise ValueError("This file was replaced or removed. Open Column mapping again.")
+    if target:
+        heads = [x.source for x in target.mapping]
+        before = own[str(target.as_on_date)]
+        if confirm:
+            now = map_headers(d, spec, heads, read_confirmed(path, target.as_on_date))
+            used = {
+                x.source: x.standard if x.method in LOADED_METHODS else None
+                for x in now
+                if x.method in LOADED_METHODS or x.method == "ignored"
+            }
+            before = used | before
+        chosen = before | updates
+        map_headers(d, spec, heads, chosen, strict=True)  # one heading for each column
+        own[str(target.as_on_date)] = chosen
+        taken = set(chosen.values()) - {None}
+        confirmed = {
+            h: s for h, s in confirmed.items() if h in chosen or h not in heads or s not in taken
+        } | chosen
+    else:
+        confirmed |= updates
+        for mine in own.values():  # a file confirmed otherwise has to be confirmed again
+            for h in [h for h, s in updates.items() if mine.get(h, s) != s]:
+                del mine[h]
+        for r in loads:
+            map_headers(d, spec, [x.source for x in r.mapping], confirmed, strict=True)
+    write_confirmed(path, report_slug, confirmed, {k: v for k, v in own.items() if v})
+
     try:
         sizes = [max(r.rows_bronze, 1) for r in loads]
 
@@ -394,12 +429,20 @@ def confirm_mappings(
                 i, name, (before + f * sizes[i]) / sum(sizes), stage
             )
 
-        return [
-            _confirm_only(e, r, spec, confirmed)
-            if _same_columns(r, spec, confirmed, pii_key)
-            else restandardise(e, r.load_id, pii_key=pii_key, refresh=False, on_progress=follow(i))
-            for i, r in enumerate(loads)
-        ]
+        out = []
+        for i, r in enumerate(loads):
+            use = read_confirmed(path, r.as_on_date)
+            again = force and (target is None or r.load_id == load_id)
+            if not again and _same_columns(r, spec, use, pii_key):
+                out.append(_confirm_only(e, r, spec, use))
+            else:
+                out.append(
+                    restandardise(
+                        e, r.load_id, pii_key=pii_key, refresh=False, on_progress=follow(i)
+                    )
+                )
+        _mark_checked(e, report_slug)
+        return out
     finally:
         refresh_catalog(e)
         drop_old_versions(e)

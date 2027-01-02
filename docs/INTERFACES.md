@@ -198,7 +198,8 @@ rec = restandardise(engagement, rec.load_id, pii_key=key)  # after editing mappi
 - Report detection: file name against report names, numbers' names and the client file
   names in `aliases.yaml` (longest match), else Jaccard overlap of headers with each
   report's columns.
-- Header mapping: `confirmed` (mapping file) > `exact` (this report's names/aliases) >
+- Header mapping: `files.<as-on date>` (mapping file, what was confirmed for that file) >
+  `confirmed` (the report's, where later files start from) > `exact` (this report's names/aliases) >
   `other_report` (recorded, not loaded) > `fuzzy` (suggestion, not loaded until confirmed)
   > `unmapped`. Two headers on one column -> `conflict`, neither loaded.
 - If a Key column is not mapped, the load stops at Bronze with status `needs_mapping`.
@@ -405,12 +406,15 @@ is open.
   `GET /api/e/<e>` (overview and step status), `GET /api/e/<e>/loads`,
   `POST /api/e/<e>/upload?file=&tape=&report=&sheet=&header_row=&force=` (raw body; `tape` is
   the as-on date), `POST /api/e/<e>/load-folder`, `GET|POST /api/e/<e>/mapping`
-  (each report's `rebuild` is true when the engine now recognises more headings than when the
-  file was loaded; POST `{report, updates, rebuild, background}`, with `background` a load task
-  with its percentage; each report's `files` are its loads, newest first, each with its own
-  `headers`, `samples`, `checked_at` and `previous` (`{file, tape, new, gone}` headings against the
-  file loaded before it); a `load_id` in the POST records that file's columns as confirmed,
-  unless a heading still waits for a choice), `GET|POST /api/e/<e>/categories` (one entry per
+  (reports with a file still to confirm first, newest first; each report's `files` are its
+  loads, newest first, each with its own `headers`, `samples`, `checked_at`, `rebuild` (its
+  columns changed since it was built), `no_key` and `previous` (`{file, tape, new, gone}`
+  headings against the file loaded before it); a header's method is `carried` when its column
+  was chosen for another file and is still to confirm for this one. POST `{report, updates,
+  load_id, confirm, force, rebuild, background}`: the choices are for the file `load_id`,
+  `confirm` confirms its other headings as filled in, `force` rebuilds it although nothing
+  changed; without `load_id` the choices go to every file of the report. `background` makes it
+  a load task with its percentage), `GET|POST /api/e/<e>/categories` (one entry per
   category column: `{key, heading, options, values: [{value, rows, standard, likely}], todo}`;
   POST `{maps: {"portfolio.asset_class": {"SUB": "NPA"}}}`),
   `GET /api/e/<e>/readiness`, `GET|POST /api/e/<e>/runs` (POST `{sheets: [a4a, a4b],

@@ -240,7 +240,9 @@ def ingest_file(
             'before": it then moves to the new date.'
         )
 
-    mapping = map_headers(d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug)))
+    mapping = map_headers(
+        d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug), as_on_date)
+    )
 
     if spec.slug in files.SNAPSHOTS and not force:
         _check_month(src, raw, loaded_columns(mapping).get("report_month"), as_on_date)
@@ -355,7 +357,9 @@ def restandardise(
             if r[0] not in LINEAGE_COLUMNS
         ]
         before = loaded_columns(rec.mapping)
-        rec.mapping = map_headers(d, spec, headers, read_confirmed(e.mapping_path(spec.slug)))
+        rec.mapping = map_headers(
+            d, spec, headers, read_confirmed(e.mapping_path(spec.slug), rec.as_on_date)
+        )
         if loaded_columns(rec.mapping) != before:
             rec.columns_checked_at = None  # not what the auditor confirmed any more
         rec = _run_silver(con, e, spec, rec, pii_key, LoadProgress(on_progress, REBUILD))

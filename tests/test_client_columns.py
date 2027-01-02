@@ -428,7 +428,7 @@ def test_run_tests_says_what_is_left_when_the_file_waits_for_mapping(tmp_path):
     r = m.loads[0].model_copy(update={"status": "needs_mapping", "silver_path": None})
     m.replace(r)
     m.write(e)
-    with pytest.raises(ApiError, match="Save mapping and rebuild"):
+    with pytest.raises(ApiError, match="press the rebuild button"):
         svc.start_run("eng", {})
 
 

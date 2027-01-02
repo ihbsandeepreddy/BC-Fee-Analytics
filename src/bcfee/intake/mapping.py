@@ -23,6 +23,8 @@ Mapping file format (``mappings/<report>.yaml``)::
     confirmed:            # edited by the auditor; wins over everything
       "Loan A/c":  lan
       "Remarks":   null   # ignore
+    files:                # confirmed for one file, by as-on date; wins for that file
+      2026-10-31: {"Loan No": lan}
     pending:              # rewritten on every load: suggestions and unmapped headers
       "Disbursmnt Dt": {suggestion: disbursement_date, score: 0.91}
 """
@@ -30,6 +32,7 @@ Mapping file format (``mappings/<report>.yaml``)::
 from __future__ import annotations
 
 import difflib
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -45,31 +48,52 @@ FUZZY_CUTOFF = 0.85
 LOADED_METHODS = {"exact", "confirmed"}
 
 
-def read_confirmed(path: Path) -> dict[str, str | None]:
+def _read(path: Path) -> dict:
     if not path.exists():
         return {}
-    doc = yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {}
-    return dict(doc.get("confirmed") or {})
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {}
 
 
-def write_mapping_file(path: Path, report: str, mappings: list[ColumnMapping]) -> None:
-    """Rewrite ``pending`` from this load; keep the auditor's ``confirmed`` block."""
-    confirmed = read_confirmed(path)
-    pending = {
-        m.source: (
-            {"suggestion": m.standard, "score": round(m.score, 3), "reason": m.method}
-            if m.standard
-            else {"suggestion": None, "reason": m.method}
-        )
-        for m in mappings
-        if m.method not in LOADED_METHODS and m.source not in confirmed
-    }
+def read_confirmed(path: Path, tape: date | None = None) -> dict[str, str | None]:
+    """The report's confirmed mappings. With ``tape``: as the file of that as-on date uses
+    them, where its own choices win over the report's."""
+    doc = _read(path)
+    confirmed = dict(doc.get("confirmed") or {})
+    own = read_own(path, tape, doc) if tape else {}
+    if not own:
+        return confirmed
+    filled = set(own.values()) - {None}
+    return {h: s for h, s in confirmed.items() if h not in own and s not in filled} | own
+
+
+def read_own(path: Path, tape: date, doc: dict | None = None) -> dict[str, str | None]:
+    """What the auditor confirmed for the file of one as-on date."""
+    files = (_read(path) if doc is None else doc).get("files") or {}
+    return dict(files.get(str(tape)) or {})
+
+
+def write_confirmed(
+    path: Path,
+    report: str,
+    confirmed: dict[str, str | None],
+    files: dict[str, dict[str, str | None]] | None = None,
+    pending: dict | None = None,
+) -> None:
+    """Write the mapping file. ``files`` / ``pending`` left out: kept as they are."""
+    doc = _read(path)
+    pending = (doc.get("pending") or {}) if pending is None else pending
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "# Header mapping for this report. Move an entry into `confirmed` (header: standard\n"
-        "# name, or null to ignore) and re-run `bcfee standardise` to apply it.\n"
+        "# name, or null to ignore) and re-run `bcfee standardise` to apply it. `files` holds\n"
+        "# what was confirmed for the file of one as-on date: it wins for that file.\n"
         + yaml.safe_dump(
-            {"report": report, "confirmed": confirmed, "pending": pending},
+            {
+                "report": report,
+                "confirmed": confirmed,
+                "files": (doc.get("files") or {}) if files is None else files,
+                "pending": {k: v for k, v in pending.items() if k not in confirmed},
+            },
             sort_keys=False,
             allow_unicode=True,
         ),
@@ -77,12 +101,28 @@ def write_mapping_file(path: Path, report: str, mappings: list[ColumnMapping]) -
     )
 
 
+def write_mapping_file(path: Path, report: str, mappings: list[ColumnMapping]) -> None:
+    """Rewrite ``pending`` from this load; keep what the auditor confirmed."""
+    pending = {
+        m.source: (
+            {"suggestion": m.standard, "score": round(m.score, 3), "reason": m.method}
+            if m.standard
+            else {"suggestion": None, "reason": m.method}
+        )
+        for m in mappings
+        if m.method not in LOADED_METHODS and m.method != "ignored"
+    }
+    write_confirmed(path, report, read_confirmed(path), pending=pending)
+
+
 def map_headers(
     d: Dictionary,
     report: ReportSpec,
     headers: list[str],
     confirmed: dict[str, str | None] | None = None,
+    strict: bool = False,
 ) -> list[ColumnMapping]:
+    """``strict``: two headings confirmed for one column are an error, not a conflict."""
     confirmed = confirmed or {}
     local: dict[str, str] = {}
     for c in report.columns:
@@ -129,10 +169,13 @@ def map_headers(
         if len(idx) < 2:
             continue
         conf = [i for i in idx if out[i].method == "confirmed"]
-        if len(conf) > 1:
-            raise ValueError(f"confirmed mappings send several headers to {std!r}")
+        if len(conf) > 1 and strict:
+            names = ", ".join(out[i].source for i in conf)
+            raise ValueError(
+                f"Two headings are set to {std}: {names}. Keep one and change the other."
+            )
         for i in idx:
-            if i not in conf:
+            if i not in conf or len(conf) > 1:
                 out[i] = ColumnMapping(source=out[i].source, standard=std, method="conflict")
     return out
 

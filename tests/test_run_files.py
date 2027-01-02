@@ -198,20 +198,25 @@ def test_a_failed_export_says_what_went_wrong_and_leaves_nothing(svc, tmp_path, 
     assert svc.exports("eng") == []
 
 
+def _save(svc, slug="portfolio", **body):
+    body = {"report": slug, "rebuild": True, "background": True, **body}
+    job = _wait(svc, svc.save_mapping("eng", body, None))
+    assert job["state"] == "done", job
+    return next(r for r in svc.mapping("eng") if r["report"] == slug)
+
+
+def _how(f):
+    return {h["header"]: (h["method"], h["standard"]) for h in f["headers"]}
+
+
 def test_each_file_has_its_own_columns_to_confirm(svc, tmp_path):
     e = svc.eng("eng")
     a = ingest_file(e, _file(tmp_path, 1, "P_SEP.csv"), SEP, report="portfolio")
-
-    def save(**body):
-        body = {"report": "portfolio", "rebuild": True, "background": True, **body}
-        job = _wait(svc, svc.save_mapping("eng", body, None))
-        assert job["state"] == "done", job
-        return svc.mapping("eng")[0]
-
     pf = svc.mapping("eng")[0]
-    picks = {h["header"]: None if h["review"] else h["standard"] for h in pf["headers"]}
-    pf = save(updates=picks, load_id=a.load_id)
-    assert pf["files"][0]["checked_at"] and pf["files"][0]["previous"] is None
+    ignore = {h["header"]: None for h in pf["headers"] if h["review"]}
+    sep = _save(svc, updates=ignore, load_id=a.load_id, confirm=True)["files"][0]
+    assert sep["checked_at"] and sep["previous"] is None
+    assert {m for m, _ in _how(sep).values()} == {"confirmed", "ignored"}
 
     path = _file(tmp_path, 2, "P_OCT.csv")
     path.write_text("".join(f"{line},{x}\n" for line, x in zip(
@@ -221,16 +226,58 @@ def test_each_file_has_its_own_columns_to_confirm(svc, tmp_path):
     assert (oct_["file"], sep["file"]) == ("P_OCT.csv", "P_SEP.csv")
     assert not oct_["checked_at"] and sep["checked_at"]
     assert oct_["previous"]["new"] == ["Brand New Heading"] and not oct_["previous"]["gone"]
-    assert {h["method"] for h in oct_["headers"]} == {"confirmed", "ignored", "unmapped"}
+    # Filled in from September, but still to confirm for October.
+    assert {m for m, _ in _how(oct_).values()} == {"carried", "unmapped"}
     assert [f["columns_checked"] for f in svc.files("eng")["files"]] == [True, False]
 
-    assert not save(updates={}, load_id=b.load_id)["files"][0]["checked_at"]  # one to choose
-    pf = save(updates={"Brand New Heading": None}, load_id=b.load_id)
+    pf = _save(svc, load_id=b.load_id, confirm=True)
+    assert not pf["files"][0]["checked_at"]  # one heading still needs a choice
+    pf = _save(svc, updates={"Brand New Heading": None}, load_id=b.load_id)
     assert all(f["checked_at"] for f in pf["files"])
     assert [r.silver_version for r in Manifest.read(e).kept_loads()] == [1, 1]  # no rebuild
 
-    # A change that alters what a file loads has to be confirmed again.
-    pf = save(updates={"BranchName": None})
-    assert not any(f["checked_at"] for f in pf["files"])
+    # A choice changed for October leaves September, which is confirmed, alone.
+    pf = _save(svc, updates={"BranchName": None}, load_id=b.load_id)
+    assert [_how(f)["BranchName"][0] for f in pf["files"]] == ["ignored", "confirmed"]
+    assert all(f["checked_at"] for f in pf["files"])
+    assert {r.load_id: r.silver_version for r in Manifest.read(e).kept_loads()} == {
+        a.load_id: 1, b.load_id: 2}  # fmt: skip
+
+    # Rebuild works for one file although nothing changed, and keeps what was confirmed.
+    pf = _save(svc, load_id=b.load_id, force=True)
+    assert {r.load_id: r.silver_version for r in Manifest.read(e).kept_loads()} == {
+        a.load_id: 1, b.load_id: 3}  # fmt: skip
+    assert [_how(f)["BranchName"][0] for f in pf["files"]] == ["ignored", "confirmed"]
+    assert all(f["checked_at"] for f in pf["files"])
+
+    # A change for the whole report (a configuration file) has to be confirmed again.
+    pf = _save(svc, updates={"BranchName": None})
+    assert [bool(f["checked_at"]) for f in pf["files"]] == [True, False]
     with pytest.raises(ApiError, match="replaced or removed"):
         svc.save_mapping("eng", {"report": "portfolio", "rebuild": 1, "load_id": "x"}, None)
+
+
+def test_choices_reach_files_not_confirmed_yet_and_other_reports(svc, tmp_path):
+    e = svc.eng("eng")
+    a = ingest_file(e, _file(tmp_path, 1, "P_SEP.csv"), SEP, report="portfolio")
+    b = ingest_file(e, _file(tmp_path, 2, "P_OCT.csv"), OCT, report="portfolio")
+    pf = _save(svc, updates={"BranchName": None}, load_id=b.load_id)
+    assert [_how(f)["BranchName"][0] for f in pf["files"]] == ["ignored", "carried"]
+
+    # Two headings for one column are refused and nothing is saved.
+    lan = next(h for h, (_, s) in _how(pf["files"][1]).items() if s == "lan")
+    body = {"report": "portfolio", "load_id": a.load_id, "confirm": True}
+    with pytest.raises(ApiError, match="Two headings are set to lan"):
+        svc.save_mapping("eng", {**body, "updates": {"BranchName": "lan"}}, None)
+    assert _how(svc.mapping("eng")[0]["files"][1])[lan] == ("exact", "lan")
+
+    # A report loaded later is shown first, with its own headings, and works the same way.
+    d = tmp_path / "Disb.csv"
+    d.write_text("Loan Account No,Loan Amount,Disbursmnt Dt\nL1,100,01-10-2026\n")
+    c = ingest_file(e, d, OCT, report="disbursements")
+    first = svc.mapping("eng")[0]
+    assert first["report"] == "disbursements" and first["files"][0]["load_id"] == c.load_id
+    got = _save(svc, "disbursements", updates={"Disbursmnt Dt": "disbursement_date"},
+                load_id=c.load_id, confirm=True)  # fmt: skip
+    assert got["files"][0]["checked_at"]
+    assert svc.mapping("eng")[0]["report"] == "portfolio"  # still to confirm

@@ -127,7 +127,7 @@ def test_workflow_through_the_service(tmp_path):
     )
     assert recs[0]["status"] == "silver"
     pf = next(r for r in svc.mapping("eng") if r["report"] == "portfolio")
-    assert {h["header"]: h["method"] for h in pf["headers"]}["Branch Remarks"] == "ignored"
+    assert {h["header"]: h["method"] for h in pf["headers"]}["Branch Remarks"] == "carried"
     with pytest.raises(ApiError):
         svc.save_mapping("eng", {"report": "portfolio", "updates": {"Product": "no_such"}}, "k1")
 

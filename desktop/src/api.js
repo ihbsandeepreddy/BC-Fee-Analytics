@@ -83,7 +83,7 @@ export const api = {
   upload: (name, file, opts) => file.arrayBuffer().then((buf) => call("POST", e(name) + "/upload", { raw: buf, query: { file: file.name, background: "1", ...opts } })),
   loadFolder: (name, body) => call("POST", e(name) + "/load-folder", { body: { ...body, background: true } }),
   mapping: (name) => call("GET", e(name) + "/mapping"),
-  saveMapping: (name, report, updates, load_id) => call("POST", e(name) + "/mapping", { body: { report, updates, load_id, rebuild: true, background: true } }),
+  saveMapping: (name, report, updates, how) => call("POST", e(name) + "/mapping", { body: { report, updates, ...how, rebuild: true, background: true } }),
   categories: (name) => call("GET", e(name) + "/categories"),
   saveCategories: (name, maps) => call("POST", e(name) + "/categories", { body: { maps } }),
   readiness: (name) => call("GET", e(name) + "/readiness"),

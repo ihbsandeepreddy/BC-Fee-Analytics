@@ -60,9 +60,10 @@ The left menu lists the steps in order; **Overview** shows which are done.
    with the standard category to choose beside each; it applies at once, and the business
    vertical sets the fee rate. Every heading is listed with examples from the
    file: press **Confirm** on each one you have checked. Each month's file is confirmed on its
-   own: choose it under **File**, see which headings are new against the file before it, and
-   press **Confirm the columns of this file**. Columns you confirmed earlier are used at once in
-   later files of the same report. Without the PII key names stay blank.
+   own: press its month under the report's name, see which headings are new against the file before it, and
+   press **Confirm the columns of this file**. Columns you chose in an
+   earlier file are filled in for you to confirm; changing one month does not change a month you
+   have already confirmed. **Rebuild** works for the file shown, at any time. Without the PII key names stay blank.
 5. **Data readiness.** What was received, rejected rows, and missing required columns.
 6. **Find records.** Look up a LAN, customer, agent or any value across every loaded report.
 7. **Analytics settings.** The yellow cells of the Basic Analytics and Fraud Risk
