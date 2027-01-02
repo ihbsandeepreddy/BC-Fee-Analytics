@@ -13,7 +13,7 @@ WITH near AS (
 ev AS (
   SELECT coalesce(d.product_type, 'NOT MAPPED') AS product_type,
          coalesce(d.branch_code, '(blank)') AS branch_code, d.tranche, e.month, sum(e.event_amount) AS amt, count(*) AS n,
-         string_agg(DISTINCT e.approver_id, ',') AS approver_id
+         string_agg(DISTINCT e.approver_id, ',' ORDER BY e.approver_id) AS approver_id
   FROM v_events e JOIN v_disb d USING (lan)
   WHERE NOT EXISTS (SELECT 1 FROM v_portfolio p WHERE p.lan = e.lan AND p.month = e.month AND p.dpd > 90)
     AND e.event_type IN ('WRITE_OFF', 'RESCHEDULE', 'RESTRUCTURE', 'TRANSFER')

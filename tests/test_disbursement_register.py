@@ -202,3 +202,18 @@ def test_register_product_does_not_drop_a_tranche(book):
     finally:
         con.close()
     assert [(p, int(d)) for p, _, d in rows] == [("BMS", 70 * 60000)]
+
+
+def test_a_second_run_gives_the_same_files(book):
+    """Audit evidence must repeat: the same data run and exported again gives the same CSVs."""
+    from bcfee.reporting.workbook import write_working_papers
+
+    e = book[1]
+    got = []
+    for _ in range(2):
+        run = run_checks(e)
+        out = write_working_papers(e, run_id=run.run_id)
+        folder = out.with_name(out.stem + "_csv")
+        got.append({p.relative_to(folder): p.read_bytes() for p in folder.rglob("*.csv")})
+    assert got[0].keys() == got[1].keys() and len(got[0]) > 5
+    assert [str(k) for k in got[0] if got[0][k] != got[1][k]] == []

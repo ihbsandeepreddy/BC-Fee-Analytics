@@ -6,7 +6,7 @@
 -- param min_loans = 100
 -- param clean_loans = 500
 WITH b AS (
-  SELECT branch_code, any_value(branch_name) AS branch_name, any_value(state) AS state, max(month) AS month, count(*) AS loans, sum(closing_pos) AS pos,
+  SELECT branch_code, min(branch_name) AS branch_name, min(state) AS state, max(month) AS month, count(*) AS loans, sum(closing_pos) AS pos,
          count(*) FILTER (WHERE dpd > 0) AS overdue, sum(closing_pos) FILTER (WHERE dpd > 90) AS npa,
          100.0 * coalesce(sum(closing_pos) FILTER (WHERE dpd > 90), 0) / nullif(sum(closing_pos), 0) AS pct
   FROM v_portfolio WHERE is_live AND closing_pos > 0 AND month = (SELECT max(month) FROM v_portfolio) GROUP BY branch_code),

@@ -10,7 +10,7 @@ WITH p AS (
   UNION ALL SELECT check_ref, split_part(check_ref, '-', 1), 'employee', json_extract_string(details, '$.employee_id') FROM v_run_exceptions
   UNION ALL SELECT check_ref, split_part(check_ref, '-', 1), entity_type, entity_id FROM v_run_exceptions
     WHERE entity_type IN ('user', 'agent', 'employee'))
-SELECT person AS entity_id, 'user' AS entity_type, any_value(role) AS role,
+SELECT person AS entity_id, 'user' AS entity_type, min(role) AS role,
        count(DISTINCT section) AS actual, {{min_sections}} AS expected, count(*) AS exceptions,
        string_agg(DISTINCT check_ref, ', ' ORDER BY check_ref) AS refs,
        'appears in ' || count(DISTINCT section) || ' sections: ' || string_agg(DISTINCT check_ref, ', ' ORDER BY check_ref) AS reason,

@@ -11,17 +11,17 @@ WITH b AS (
 -- customers with one loan are left out first: on a full book they are most of it
 k AS (SELECT customer_id FROM b GROUP BY customer_id HAVING count(*) > 1),
 l AS MATERIALIZED (
-  SELECT customer_id, lan, any_value(branch_code) AS branch_code, any_value(disbursement_date) AS dd,
-         any_value(disbursement_amount) AS amt, sum(closing_pos) AS pos, min(npa_tagging_date) AS tag, max(dpd) AS dpd
+  SELECT customer_id, lan, min(branch_code) AS branch_code, min(disbursement_date) AS dd,
+         min(disbursement_amount) AS amt, sum(closing_pos) AS pos, min(npa_tagging_date) AS tag, max(dpd) AS dpd
   FROM b SEMI JOIN k USING (customer_id) GROUP BY customer_id, lan),
 c0 AS (
-  SELECT customer_id, count(*) AS n, sum(pos) AS pos, any_value(branch_code) AS branch_code, max(dpd) AS dpd, min(tag) AS tag, max(dd) AS last_dd
+  SELECT customer_id, count(*) AS n, sum(pos) AS pos, min(branch_code) AS branch_code, max(dpd) AS dpd, min(tag) AS tag, max(dd) AS last_dd
   FROM l GROUP BY customer_id HAVING count(*) >= {{min_loans}} OR max(dd) > min(tag)),
 c AS (
   SELECT c0.*, x.lans FROM c0 JOIN (
-    SELECT customer_id, string_agg(lan, ',' ORDER BY dd) AS lans FROM l SEMI JOIN c0 USING (customer_id) GROUP BY customer_id) x USING (customer_id)),
+    SELECT customer_id, string_agg(lan, ',' ORDER BY dd, lan) AS lans FROM l SEMI JOIN c0 USING (customer_id) GROUP BY customer_id) x USING (customer_id)),
 s0 AS (
-  SELECT customer_id, dd, amt, count(*) AS n, sum(pos) AS pos, any_value(branch_code) AS branch_code
+  SELECT customer_id, dd, amt, count(*) AS n, sum(pos) AS pos, min(branch_code) AS branch_code
   FROM l GROUP BY customer_id, dd, amt HAVING count(*) > 1),
 s AS (
   SELECT s0.*, x.lans FROM s0 JOIN (

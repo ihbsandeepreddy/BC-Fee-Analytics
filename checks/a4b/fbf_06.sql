@@ -3,8 +3,8 @@
 -- requires: portfolio, disbursements
 -- population: SELECT count(*) FROM silver_disbursements
 WITH p AS (
-  SELECT lan, any_value(disbursement_date) AS dd, any_value(disbursement_amount) AS da,
-         any_value(branch_code) AS branch_code, count(DISTINCT disbursement_date) AS n_dates
+  SELECT lan, min(disbursement_date) AS dd, min(disbursement_amount) AS da,
+         min(branch_code) AS branch_code, count(DISTINCT disbursement_date) AS n_dates
   FROM v_portfolio SEMI JOIN silver_disbursements USING (lan) GROUP BY lan)
 SELECT r.lan AS entity_id, 'lan' AS entity_type, r.lan, p.branch_code, r.disbursement_date AS as_on_date,
        CAST(r.disbursement_date AS VARCHAR) || ' / ' || r.disbursement_amount AS expected,

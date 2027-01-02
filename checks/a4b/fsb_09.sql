@@ -9,7 +9,7 @@
 -- param min_deposit = 10000
 WITH t AS (SELECT * FROM silver_cash_transactions WHERE transaction_status = 'SUCCESS'),
 dep AS (
-  SELECT account_number_masked, any_value(agent_id) AS agent_id, date_trunc('quarter', transaction_date)::DATE AS q,
+  SELECT account_number_masked, min(agent_id) AS agent_id, date_trunc('quarter', transaction_date)::DATE AS q,
          sum(transaction_amount) AS amt, max(transaction_date) AS d
   FROM t WHERE transaction_type = 'DEPOSIT' AND month(transaction_date) IN (3, 6, 9, 12)
     AND day(transaction_date) > day(last_day(transaction_date)) - {{last_days}}

@@ -12,7 +12,7 @@ WITH rev AS (
       AND n.receipt_date BETWEEN r.receipt_date AND r.receipt_date + INTERVAL ({{days}}) DAY)),
 st AS (SELECT DISTINCT branch_code, state FROM v_portfolio),
 b AS (
-  SELECT c.branch_code, any_value(st.state) AS state, 100.0 * count(*) FILTER (WHERE c.is_reversed) / count(*) AS pct
+  SELECT c.branch_code, min(st.state) AS state, 100.0 * count(*) FILTER (WHERE c.is_reversed) / count(*) AS pct
   FROM v_coll c LEFT JOIN st USING (branch_code) GROUP BY c.branch_code),
 z AS (SELECT state, avg(pct) AS mu, stddev_samp(pct) AS sd FROM b GROUP BY ALL)
 SELECT receipt_id AS entity_id, 'receipt' AS entity_type, lan, branch_code, receipt_date AS as_on_date,

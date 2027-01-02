@@ -8,7 +8,7 @@
 WITH h AS (SELECT customer_id, household_id FROM v_customer WHERE household_id IS NOT NULL),
 pos AS (
   SELECT h.household_id, count(DISTINCT p.customer_id) AS members, count(*) AS loans, sum(p.closing_pos) AS pos,
-         string_agg(DISTINCT p.branch_code, ',') AS branch_code
+         string_agg(DISTINCT p.branch_code, ',' ORDER BY p.branch_code) AS branch_code
   FROM v_portfolio p JOIN h USING (customer_id)
   WHERE p.month = (SELECT max(month) FROM v_portfolio) AND NOT coalesce(p.write_off_flag, FALSE)
   GROUP BY ALL),

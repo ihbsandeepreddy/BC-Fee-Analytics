@@ -10,7 +10,7 @@ WITH r AS (
   FROM v_coll c JOIN v_disb d USING (lan) WHERE NOT c.is_reversed AND NOT coalesce(c.write_off_flag, FALSE)),
 st AS (SELECT DISTINCT branch_code, state FROM v_portfolio),
 b AS (
-  SELECT r.branch_code, any_value(st.state) AS state, count(*) AS n,
+  SELECT r.branch_code, min(st.state) AS state, count(*) AS n,
          count(*) FILTER (WHERE r.collection_amount >= 2 * r.emi) AS lumps
   FROM r LEFT JOIN st USING (branch_code) GROUP BY r.branch_code),
 z AS (SELECT state, avg(100.0 * lumps / n) AS mu, stddev_samp(100.0 * lumps / n) AS sd FROM b WHERE n >= {{min_receipts}} GROUP BY ALL)

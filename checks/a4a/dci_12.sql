@@ -9,15 +9,15 @@ WITH l AS (
   UNION ALL SELECT 'scheme_name', scheme_name, count(*) FROM silver_disbursements GROUP BY ALL),
 s AS (
   SELECT col, upper(regexp_replace(v, '[^A-Za-z0-9]', '', 'g')) AS k, count(*) AS n_labels, sum(n) AS loans,
-         left(string_agg(v || ' (' || n || ')', ', ' ORDER BY n DESC), 300) AS found
+         left(string_agg(v || ' (' || n || ')', ', ' ORDER BY n DESC, v), 300) AS found
   FROM l WHERE v IS NOT NULL GROUP BY ALL HAVING count(*) > 1),
 b AS (
   SELECT branch_code, count(DISTINCT upper(trim(branch_name))) AS names, count(DISTINCT upper(trim(state))) AS states, count(*) AS loans,
-         left(string_agg(DISTINCT upper(trim(branch_name)), ' / '), 300) AS name_list, left(string_agg(DISTINCT upper(trim(state)), ' / '), 300) AS state_list
+         left(string_agg(DISTINCT upper(trim(branch_name)), ' / ' ORDER BY upper(trim(branch_name))), 300) AS name_list, left(string_agg(DISTINCT upper(trim(state)), ' / ' ORDER BY upper(trim(state))), 300) AS state_list
   FROM silver_disbursements WHERE branch_code IS NOT NULL GROUP BY ALL),
 m AS (
   SELECT upper(trim(branch_name)) AS branch_name, count(DISTINCT branch_code) AS codes, count(*) AS loans,
-         left(string_agg(DISTINCT branch_code, ', '), 300) AS code_list
+         left(string_agg(DISTINCT branch_code, ', ' ORDER BY branch_code), 300) AS code_list
   FROM silver_disbursements WHERE branch_name IS NOT NULL AND branch_code IS NOT NULL GROUP BY ALL),
 v AS (SELECT count(*) AS loans FROM silver_disbursements WHERE regexp_full_match(trim(village), '[0-9 ]+'))
 SELECT 'disbursements.' || col || '|' || k AS entity_id, 'column' AS entity_type, NULL AS branch_code, 1 AS expected, n_labels AS actual, found, loans,

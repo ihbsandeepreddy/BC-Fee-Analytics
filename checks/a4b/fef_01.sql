@@ -16,6 +16,6 @@ SELECT register_source || '|' || complaint_id AS entity_id, 'complaint' AS entit
        'customer says they paid; no receipt in the ' || {{days}} || ' days before' AS reason, 'High' AS severity
 FROM x
 UNION ALL
-SELECT employee_id, 'employee', NULL, NULL, any_value(branch_code), employee_id, max(complaint_date),
+SELECT employee_id, 'employee', NULL, NULL, min(branch_code), employee_id, max(complaint_date),
        'named in ' || count(DISTINCT complaint_id) || ' complaints of payments not credited', 'High'
 FROM x WHERE employee_id IS NOT NULL GROUP BY employee_id HAVING count(DISTINCT complaint_id) >= {{min_named}}

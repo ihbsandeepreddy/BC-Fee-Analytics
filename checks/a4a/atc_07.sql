@@ -6,7 +6,7 @@
 -- param max_per_day = 3
 -- param top_agents = 10
 WITH day AS (
-  SELECT account_number_masked, transaction_date, transaction_type, any_value(agent_id) AS agent_id,
+  SELECT account_number_masked, transaction_date, transaction_type, min(agent_id) AS agent_id,
          count(*) AS n, sum(txn_fee(transaction_amount)) AS actual_fee,
          txn_fee(sum(transaction_amount)) AS repriced_fee
   FROM silver_cash_transactions WHERE transaction_status = 'SUCCESS' GROUP BY ALL),

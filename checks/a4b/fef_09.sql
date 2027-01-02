@@ -5,12 +5,12 @@
 -- population: SELECT count(DISTINCT employee_id) FROM silver_complaints
 -- param min_complaints = 3
 WITH c AS (
-  SELECT employee_id, any_value(employee_name) AS employee_name, any_value(branch_code) AS branch_code,
+  SELECT employee_id, min(employee_name) AS employee_name, min(branch_code) AS branch_code,
          complaint_date, customer_id, max(upheld_flag::INT) AS upheld,
          max(regexp_matches(lower(complaint_description), 'bribe|harass|abus|threat')::INT) AS serious
   FROM silver_complaints WHERE employee_id IS NOT NULL
   GROUP BY employee_id, complaint_date, customer_id)
-SELECT employee_id AS entity_id, 'employee' AS entity_type, employee_id, any_value(branch_code) AS branch_code,
+SELECT employee_id AS entity_id, 'employee' AS entity_type, employee_id, min(branch_code) AS branch_code,
        count(*) AS actual, {{min_complaints}} AS expected, sum(upheld) AS upheld,
        CASE WHEN sum(upheld * serious) > 0 THEN 'upheld complaint of bribe or harassment'
             ELSE count(*) || ' complaints, ' || sum(upheld) || ' upheld' END AS reason,

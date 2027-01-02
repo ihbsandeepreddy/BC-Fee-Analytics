@@ -196,7 +196,7 @@ def branches(con: duckdb.DuckDBPyConnection) -> list[tuple]:
                    round(100.0 * (closing - opening) / nullif(opening, 0), 1),
                    round(b.was, 2), round(b.now, 2), b.paid
             FROM ({_aum("branch_code")}) a JOIN (
-              SELECT month, branch_code, any_value(state) AS state,
+              SELECT month, branch_code, min(state) AS state,
                      sum(loans) FILTER (WHERE moved_to LIKE 'DPD%') AS loans,
                      {_NPA_WAS} AS was, {_NPA_NOW} AS now, sum(principal_moved) AS paid
               FROM v_moves GROUP BY ALL) b USING (month, branch_code)

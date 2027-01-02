@@ -17,9 +17,9 @@
 -- param age_band = 0
 WITH last AS (SELECT max(month) AS month FROM v_months),
 base AS (
-  SELECT min(m.month) AS month, mdiff(min(m.month), any_value(l.month)) AS gap
+  SELECT min(m.month) AS month, mdiff(min(m.month), min(l.month)) AS gap
   FROM v_months m, last l WHERE m.month < l.month AND mdiff(m.month, l.month) <= {{look_back}}),
-st AS (SELECT branch_code, mode(state) AS state FROM v_loan GROUP BY branch_code),
+st AS (SELECT branch_code, mode(state ORDER BY state) AS state FROM v_loan GROUP BY branch_code),
 t AS (
   SELECT n.month, n.product_type, n.branch_code, n.tranche_id, n.loans, n.dpd90_pct, n.pos_90, st.state,
          mdiff(n.tranche, n.month) AS age, b.gap, o.dpd90_pct AS before, n.dpd90_pct - o.dpd90_pct AS change

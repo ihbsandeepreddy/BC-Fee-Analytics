@@ -15,7 +15,7 @@ WITH reg AS (
 ch AS (
   SELECT * FROM reg
   UNION ALL
-  SELECT lan, any_value(branch_code ORDER BY month), min(month), any_value(p_product_type ORDER BY month), any_value(product_type ORDER BY month DESC), max(closing_pos), NULL
+  SELECT lan, min(branch_code ORDER BY month), min(month), min(p_product_type ORDER BY month), min(product_type ORDER BY month DESC), max(closing_pos), NULL
   FROM v_mom WHERE is_here AND was_here AND product_type <> p_product_type AND lan NOT IN (SELECT lan FROM reg) GROUP BY lan),
 pairs AS (
   SELECT reg, now, count(*) AS loans, sum(pos) AS pos FROM ch WHERE reg IS NOT NULL AND reg <> now

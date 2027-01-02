@@ -12,12 +12,12 @@ WITH x AS (
 xb AS (
   SELECT trim(unnest(string_split(branch_code, ','))) AS branch_code, check_ref FROM x WHERE branch_code IS NOT NULL),
 br AS (
-  SELECT branch_code, any_value(branch_name) AS branch_name, any_value(state) AS state,
+  SELECT branch_code, min(branch_name) AS branch_name, min(state) AS state,
          sum(closing_pos * base_rate_pct(product_type) / 100 / 12) AS fee
   FROM v_portfolio WHERE month = (SELECT max(month) FROM v_portfolio) GROUP BY ALL),
 s AS (
   SELECT b.branch_code, b.branch_name, b.state, b.fee, count(x.check_ref) AS exceptions,
-         count(DISTINCT x.check_ref) AS tests, string_agg(DISTINCT x.check_ref, ', ') AS refs
+         count(DISTINCT x.check_ref) AS tests, string_agg(DISTINCT x.check_ref, ', ' ORDER BY x.check_ref) AS refs
   FROM br b LEFT JOIN xb x USING (branch_code) GROUP BY ALL),
 r AS (
   SELECT *, exceptions * ln(1 + fee) AS score, row_number() OVER (ORDER BY exceptions * ln(1 + fee) DESC) AS rk

@@ -8,7 +8,7 @@ WITH r AS (
          lag(collected_by) OVER (PARTITION BY lan ORDER BY receipt_date, receipt_id) AS prev_by
   FROM v_coll WHERE NOT is_reversed AND dpd_month_start > 90),
 sw AS (
-  SELECT lan, any_value(branch_code) AS branch_code, count(*) AS switches,
+  SELECT lan, min(branch_code) AS branch_code, count(*) AS switches,
          min(receipt_date) AS first_switch,
          sum(collection_amount * (coll_fee_pct(dpd_month_start, collected_by) - coll_fee_pct(dpd_month_start, 'BANK_AGENCY')) / 100) AS extra
   FROM r WHERE prev_by = 'BANK_AGENCY' AND collected_by IN ('BFIL', 'BFIL_AGENCY') GROUP BY lan)

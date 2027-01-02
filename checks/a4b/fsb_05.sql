@@ -10,7 +10,7 @@
 WITH e AS (SELECT * FROM v_events WHERE event_type IN ('RESCHEDULE', 'RESTRUCTURE')),
 reset AS (
   SELECT e.lan, e.event_type, e.event_date, e.dpd_before_event, e.approver_id, e.event_amount,
-         min(p.dpd) AS min_after, any_value(p.branch_code) AS branch_code
+         min(p.dpd) AS min_after, min(p.branch_code) AS branch_code
   FROM e JOIN v_portfolio p ON p.lan = e.lan AND p.month > e.event_date
    AND p.month <= last_day(e.event_date + INTERVAL 3 MONTH)
   GROUP BY ALL),

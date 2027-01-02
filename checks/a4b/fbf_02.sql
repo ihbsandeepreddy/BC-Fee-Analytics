@@ -13,7 +13,7 @@ WITH r AS (
     AND c.collection_amount <= d.disbursement_amount / 24 * 1.6),
 g AS (
   SELECT branch_code, receipt_date, count(*) AS n, count(*) FILTER (WHERE next_dpd > 30) AS overdue_again,
-         sum(collection_amount) AS amt, string_agg(lan, ',') AS lans
+         sum(collection_amount) AS amt, string_agg(lan, ',' ORDER BY lan) AS lans
   FROM r GROUP BY ALL)
 SELECT branch_code || '|' || CAST(receipt_date AS VARCHAR) AS entity_id, 'branch' AS entity_type, branch_code,
        receipt_date AS as_on_date, n AS actual, overdue_again, lans, amt AS amount_at_risk,

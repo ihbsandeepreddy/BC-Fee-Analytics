@@ -11,7 +11,7 @@ WITH x AS (
   WINDOW w AS (PARTITION BY customer_id ORDER BY disbursement_date, lan)),
 c AS (
   SELECT customer_id, count(*) AS loans, min(least(coalesce(back, 9999), coalesce(ahead, 9999))) AS closest, count(DISTINCT branch_code) AS branches,
-         any_value(branch_code) AS branch_code, string_agg(DISTINCT product_type, ', ') AS product_type, left(string_agg(lan, ', ' ORDER BY disbursement_date, lan), 400) AS lans,
+         min(branch_code) AS branch_code, string_agg(DISTINCT product_type, ', ' ORDER BY product_type) AS product_type, left(string_agg(lan, ', ' ORDER BY disbursement_date, lan), 400) AS lans,
          min(disbursement_date) AS first_date, max(disbursement_date) AS last_date, sum(disbursement_amount) AS amount
   FROM x WHERE back <= {{window_days}} OR ahead <= {{window_days}} GROUP BY ALL)
 SELECT customer_id AS entity_id, 'customer' AS entity_type, customer_id, branch_code, product_type, last_day(last_date) AS as_on_date, lans, first_date, last_date,

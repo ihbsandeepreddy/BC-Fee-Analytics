@@ -8,7 +8,7 @@
 -- param shift_ratio = 3
 WITH c AS (SELECT * FROM silver_complaints WHERE register_source = 'BFIL'),
 quick AS (
-  SELECT employee_id, any_value(branch_code) AS branch_code, count(*) AS n
+  SELECT employee_id, min(branch_code) AS branch_code, count(*) AS n
   FROM c WHERE date_diff('day', complaint_date, complaint_closure_date) <= 1 AND NOT coalesce(upheld_flag, FALSE)
   GROUP BY employee_id HAVING count(*) >= {{min_quick}}),
 edges AS (

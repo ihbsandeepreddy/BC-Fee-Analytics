@@ -268,9 +268,10 @@ def install_links(con, d: Dictionary, report_of: dict[str, str]) -> None:
         # Portfolio rows: the month of the exception, else the latest month of the loan.
         pf = (
             " QUALIFY x.entity_type <> 'lan' OR row_number() OVER (PARTITION BY x.xid ORDER BY "
-            "(last_day(x._on) = last_day(xx.as_on_date)) DESC, x._on DESC) = 1"
+            "(last_day(x._on) = last_day(xx.as_on_date)) DESC, x._on DESC, x._lid, x._rno) = 1"
             if slug == "portfolio"
-            else " QUALIFY row_number() OVER (PARTITION BY x.xid ORDER BY x._on DESC) = 1"
+            else " QUALIFY row_number() OVER (PARTITION BY x.xid ORDER BY "
+            "x._on DESC, x._lid, x._rno) = 1"
             if slug == "customer_master"
             else ""
         )
@@ -278,7 +279,7 @@ def install_links(con, d: Dictionary, report_of: dict[str, str]) -> None:
             f"""INSERT INTO _xlink
                 SELECT xid, '{slug}', _lid, _rno FROM (
                   SELECT x.xid, x._lid, x._rno,
-                         row_number() OVER (PARTITION BY x.xid ORDER BY x._rno) AS _n
+                         row_number() OVER (PARTITION BY x.xid ORDER BY x._rno, x._lid) AS _n
                   FROM ({" UNION ".join(joins)}) x JOIN _x xx ON xx.xid = x.xid
                   {pf})
                 WHERE _n <= {MAX_LINKED}"""
@@ -371,9 +372,11 @@ def write_files(
     ``_x`` (the run's exceptions), ``_checks`` and ``_profile`` must exist."""
     d = load_dictionary()
     old = "EXCLUDE (xid)" if "xid" in [c[0] for c in con.execute("DESCRIBE _x").fetchall()] else ""
-    con.execute(  # numbered in the order of the files: High severity first
+    # Numbered in the order of the files: High severity first, and the same in every export.
+    con.execute(
         "CREATE OR REPLACE TEMP TABLE _x AS SELECT row_number() OVER (ORDER BY CASE severity "
-        f"WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, rowid) AS xid, * {old} FROM _x"
+        f"WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, check_ref, entity_id, as_on_date, "
+        f"source_load_id, source_row_no, details, rowid) AS xid, * {old} FROM _x"
     ).fetchall()
     install_names(con, e)
     single = {ref: reps[0] for ref, reps in required.items() if len(reps) == 1}

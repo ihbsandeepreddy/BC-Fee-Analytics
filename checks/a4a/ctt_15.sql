@@ -5,7 +5,7 @@
 -- param min_loans = 60
 -- param times = 3
 WITH s AS (
-  SELECT submitted_by, last_day(disbursement_date) AS month, count(*) AS loans, sum(disbursement_amount) AS amount, mode(branch_code) AS branch_code
+  SELECT submitted_by, last_day(disbursement_date) AS month, count(*) AS loans, sum(disbursement_amount) AS amount, mode(branch_code ORDER BY branch_code) AS branch_code
   FROM silver_disbursements WHERE submitted_by IS NOT NULL AND disbursement_date IS NOT NULL GROUP BY ALL),
 m AS (SELECT month, median(loans) AS usual FROM s GROUP BY ALL),
 x AS (

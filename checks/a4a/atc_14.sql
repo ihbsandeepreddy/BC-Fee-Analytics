@@ -19,6 +19,6 @@ SELECT lan AS entity_id, 'lan' AS entity_type, lan, customer_id, branch_code, mo
        'loan above the limit' AS reason, 'Medium' AS severity
 FROM l WHERE disbursement_amount > {{limit_amount}}
 UNION ALL
-SELECT 'customer|' || customer_id, 'customer', NULL, customer_id, any_value(branch_code), max(month), count(*), string_agg(lan, ',' ORDER BY lan),
+SELECT 'customer|' || customer_id, 'customer', NULL, customer_id, min(branch_code), max(month), count(*), string_agg(lan, ',' ORDER BY lan),
        {{limit_amount}}, sum(closing_pos), sum(closing_pos) - {{limit_amount}}, sum(closing_pos), 'customer''s live loans together above the limit', 'Medium'
 FROM l WHERE customer_id IS NOT NULL GROUP BY customer_id HAVING count(*) > 1 AND sum(closing_pos) > {{limit_amount}}

@@ -11,7 +11,7 @@ WITH wo AS (
 st AS (SELECT DISTINCT branch_code, state FROM v_portfolio),
 rec AS (SELECT lan, sum(collection_amount) AS amt FROM v_coll WHERE coalesce(write_off_flag, FALSE) AND NOT is_reversed GROUP BY lan),
 b AS (
-  SELECT w.branch_code, any_value(st.state) AS state, count(*) AS n, sum(w.event_amount) AS wo,
+  SELECT w.branch_code, min(st.state) AS state, count(*) AS n, sum(w.event_amount) AS wo,
          coalesce(sum(r.amt), 0) AS rec
   FROM wo w LEFT JOIN rec r USING (lan) LEFT JOIN st USING (branch_code) GROUP BY w.branch_code),
 s AS (SELECT state, sum(rec) / nullif(sum(wo), 0) AS rate FROM b GROUP BY ALL),

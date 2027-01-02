@@ -7,10 +7,10 @@
 WITH d AS (
   SELECT submitted_by, coalesce(submission_date, disbursement_date) AS day, count(*) AS n
   FROM silver_disbursements WHERE submitted_by IS NOT NULL GROUP BY ALL),
-p AS (SELECT submitted_by, max(n) AS peak, arg_max(day, n) AS peak_day, count(*) FILTER (WHERE n > {{max_loans}}) AS busy_days, median(n) AS usual FROM d GROUP BY ALL),
+p AS (SELECT submitted_by, max(n) AS peak, min(day) FILTER (WHERE n = top) AS peak_day, count(*) FILTER (WHERE n > {{max_loans}}) AS busy_days, median(n) AS usual FROM (SELECT *, max(n) OVER (PARTITION BY submitted_by) AS top FROM d) GROUP BY ALL),
 s AS (
   SELECT submitted_by, count(*) AS loans, count(DISTINCT branch_code) AS branches, sum(disbursement_amount) AS amount,
-         mode(branch_code) AS branch_code, max(last_day(disbursement_date)) AS month
+         mode(branch_code ORDER BY branch_code) AS branch_code, max(last_day(disbursement_date)) AS month
   FROM silver_disbursements WHERE submitted_by IS NOT NULL GROUP BY ALL)
 SELECT submitted_by AS entity_id, 'employee' AS entity_type, branch_code, month AS as_on_date, loans, branches, busy_days, peak_day, usual AS usual_loans_a_day,
        {{max_loans}} AS expected, peak AS actual, amount AS amount_at_risk,

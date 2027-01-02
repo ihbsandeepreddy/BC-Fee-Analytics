@@ -13,12 +13,12 @@ WITH after AS (
   WHERE p.month > e.event_date AND p.month <= last_day(e.event_date + INTERVAL ({{follow_months}}) MONTH)),
 still AS (
   SELECT lan, 'still in Standard AUM after ' || lower(event_type) AS reason, min(month) AS month,
-         max(closing_pos) AS amt, any_value(approver_id) AS approver_id,
-         any_value(branch_code) AS branch_code, 'High' AS severity
+         max(closing_pos) AS amt, min(approver_id) AS approver_id,
+         min(branch_code) AS branch_code, 'High' AS severity
   FROM after WHERE event_type IN ('WRITE_OFF', 'TRANSFER') AND is_standard GROUP BY lan, event_type),
 reset AS (
   SELECT lan, lower(event_type) || ' reset DPD to zero (was ' || dpd_before_event || ')',
-         min(month), max(closing_pos), any_value(approver_id), any_value(branch_code), 'Medium'
+         min(month), max(closing_pos), min(approver_id), min(branch_code), 'Medium'
   FROM after WHERE event_type IN ('RESCHEDULE', 'RESTRUCTURE') AND dpd_before_event > 0 AND dpd = 0
   GROUP BY lan, event_type, dpd_before_event),
 seen AS (SELECT lan, max(month) AS last_month FROM v_portfolio GROUP BY lan),

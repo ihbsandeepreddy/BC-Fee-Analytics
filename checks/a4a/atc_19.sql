@@ -9,7 +9,7 @@ WITH x AS (
   SELECT *, 100.0 * processing_fee / disbursement_amount AS pct,
          coalesce(product_type, '') AS prod, ceil(disbursement_amount / 10000) AS band
   FROM silver_disbursements WHERE processing_fee IS NOT NULL AND disbursement_amount > 0),
-u AS (SELECT prod, band, mode(round(pct, 2)) AS usual, count(*) AS n FROM x GROUP BY ALL),
+u AS (SELECT prod, band, mode(round(pct, 2) ORDER BY round(pct, 2)) AS usual, count(*) AS n FROM x GROUP BY ALL),
 y AS (
   SELECT x.*, u.usual, concat_ws('; ',
     CASE WHEN u.n >= {{min_loans}} AND processing_fee <= 0 AND u.usual > 0 THEN 'no processing fee, though similar loans pay ' || u.usual || '%'

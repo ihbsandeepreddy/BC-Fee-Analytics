@@ -16,7 +16,7 @@ rev AS (
   FROM v_coll
   WHERE is_reversed AND day(receipt_date) > day(last_day(receipt_date)) - {{last_days}}),
 share AS (
-  SELECT c.branch_code, any_value(s.state) AS state,
+  SELECT c.branch_code, min(s.state) AS state,
          100.0 * count(*) FILTER (WHERE day(c.receipt_date) > day(last_day(c.receipt_date)) - {{last_days}})
            / count(*) AS pct
   FROM v_coll c LEFT JOIN st s USING (branch_code)

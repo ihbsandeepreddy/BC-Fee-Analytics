@@ -7,7 +7,7 @@
 -- param limit_amount = 100000
 WITH b AS (
   SELECT branch_code, month, prev_month, sum(principal_moved) AS collected, sum(pos_before) AS opening,
-         100.0 * sum(principal_moved) / nullif(sum(pos_before), 0) / any_value(days(prev_month, month)) * 30 AS pct
+         100.0 * sum(principal_moved) / nullif(sum(pos_before), 0) / min(days(prev_month, month)) * 30 AS pct
   FROM v_moves WHERE moved_from LIKE 'DPD%' GROUP BY ALL),
 x AS (SELECT *, avg(pct) OVER (PARTITION BY branch_code ORDER BY month ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS usual FROM b)
 SELECT branch_code || '|' || CAST(month AS VARCHAR) AS entity_id, 'branch' AS entity_type, branch_code, month AS as_on_date, prev_month AS compared_with, collected, opening, round(usual, 2) AS expected, round(pct, 2) AS actual, round(pct - usual, 2) AS difference,

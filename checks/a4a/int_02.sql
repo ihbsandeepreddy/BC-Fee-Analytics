@@ -6,7 +6,7 @@
 WITH pos AS (
   SELECT branch_code, coalesce(product_type, 'NOT MAPPED') AS product_type, month, sum(closing_pos) AS pos
   FROM v_portfolio WHERE month BETWEEN {{fy_start}} AND last_day({{fy_end}}) GROUP BY ALL),
-prod AS (SELECT lan, any_value(product_type) AS product_type FROM v_portfolio GROUP BY lan),
+prod AS (SELECT lan, min(product_type) AS product_type FROM v_portfolio GROUP BY lan),
 intr AS (
   SELECT c.branch_code, coalesce(p.product_type, 'NOT MAPPED') AS product_type, c.month,
          sum(c.interest_collected) AS intr

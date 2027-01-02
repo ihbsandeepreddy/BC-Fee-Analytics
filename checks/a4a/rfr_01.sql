@@ -8,7 +8,7 @@ WITH book AS (
   SELECT month, lan, coalesce(product_type, 'NOT MAPPED') AS product_type, closing_pos
   FROM v_portfolio WHERE is_live),
 close AS (SELECT month, product_type, sum(closing_pos) AS pos FROM book GROUP BY ALL),
-prod AS (SELECT lan, any_value(product_type ORDER BY month DESC) AS product_type FROM book GROUP BY lan),
+prod AS (SELECT lan, min(product_type ORDER BY month DESC) AS product_type FROM book GROUP BY lan),
 disb AS (
   SELECT d.tranche AS month, coalesce(p.product_type, d.product_type, 'NOT MAPPED') AS product_type,
          sum(d.disbursement_amount) AS amt

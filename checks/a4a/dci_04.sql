@@ -8,22 +8,22 @@ WITH v AS MATERIALIZED (
   FROM v_portfolio GROUP BY ALL),
 x AS (
   SELECT 'branch_code' AS kind, branch_code AS code, 'branch_name' AS what, count(DISTINCT upper(trim(branch_name))) AS names,
-         left(string_agg(DISTINCT upper(trim(branch_name)), ' / '), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
+         left(string_agg(DISTINCT upper(trim(branch_name)), ' / ' ORDER BY upper(trim(branch_name))), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
   FROM v WHERE branch_code IS NOT NULL GROUP BY branch_code HAVING count(DISTINCT upper(trim(branch_name))) > 1
   UNION ALL
   SELECT 'branch_code' AS kind, branch_code AS code, 'state' AS what, count(DISTINCT upper(trim(state))) AS names,
-         left(string_agg(DISTINCT upper(trim(state)), ' / '), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
+         left(string_agg(DISTINCT upper(trim(state)), ' / ' ORDER BY upper(trim(state))), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
   FROM v WHERE branch_code IS NOT NULL GROUP BY branch_code HAVING count(DISTINCT upper(trim(state))) > 1
   UNION ALL
   SELECT 'product_id' AS kind, product_id AS code, 'product_name' AS what, count(DISTINCT upper(trim(product_name))) AS names,
-         left(string_agg(DISTINCT upper(trim(product_name)), ' / '), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
+         left(string_agg(DISTINCT upper(trim(product_name)), ' / ' ORDER BY upper(trim(product_name))), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
   FROM v WHERE product_id IS NOT NULL GROUP BY product_id HAVING count(DISTINCT upper(trim(product_name))) > 1
   UNION ALL
   SELECT 'scheme_id' AS kind, scheme_id AS code, 'scheme_name' AS what, count(DISTINCT upper(trim(scheme_name))) AS names,
-         left(string_agg(DISTINCT upper(trim(scheme_name)), ' / '), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
+         left(string_agg(DISTINCT upper(trim(scheme_name)), ' / ' ORDER BY upper(trim(scheme_name))), 300) AS found, sum(n) AS row_count, sum(pos) AS pos
   FROM v WHERE scheme_id IS NOT NULL GROUP BY scheme_id HAVING count(DISTINCT upper(trim(scheme_name))) > 1
   UNION ALL
-  SELECT 'lan', lan, 'customer or disbursement date', count(DISTINCT (customer_id, disbursement_date)), string_agg(DISTINCT coalesce(customer_id, '(blank)') || ' ' || coalesce(CAST(disbursement_date AS VARCHAR), '(blank)'), ' / '),
+  SELECT 'lan', lan, 'customer or disbursement date', count(DISTINCT (customer_id, disbursement_date)), string_agg(DISTINCT coalesce(customer_id, '(blank)') || ' ' || coalesce(CAST(disbursement_date AS VARCHAR), '(blank)'), ' / ' ORDER BY coalesce(customer_id, '(blank)') || ' ' || coalesce(CAST(disbursement_date AS VARCHAR), '(blank)')),
          count(*), sum(closing_pos)
   FROM v_portfolio SEMI JOIN (
     -- the customer as a number: lighter to compare than the text on crores of loans

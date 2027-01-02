@@ -23,7 +23,7 @@ acc AS (
     AND (date_diff('day', account_opening_date, account_closure_date) <= {{days}}
          OR (txns = 0 AND account_opening_date + INTERVAL ({{days}}) DAY <= {{fy_end}}))),
 ag AS (
-  SELECT agent_id || '|' || CAST(account_opening_date AS VARCHAR), 'agent', NULL, agent_id, any_value(branch_code),
+  SELECT agent_id || '|' || CAST(account_opening_date AS VARCHAR), 'agent', NULL, agent_id, min(branch_code),
          account_opening_date, count(*), sum(account_fee(account_type, opening_amount)),
          count(*) || ' accounts opened by one agent in a day', 'High'
   FROM silver_accounts_opened GROUP BY agent_id, account_opening_date HAVING count(*) > {{max_per_day}})

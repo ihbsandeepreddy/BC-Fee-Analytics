@@ -6,7 +6,7 @@ WITH k AS (
   SELECT 'portfolio' AS report, lan || '|' || CAST(month AS VARCHAR) AS k, lan, count(*) AS n,
          NULL::DECIMAL(18,2) AS amt
   FROM v_portfolio GROUP BY ALL HAVING count(*) > 1
-  UNION ALL SELECT 'collections', receipt_id, any_value(lan), count(*),
+  UNION ALL SELECT 'collections', receipt_id, min(lan), count(*),
          sum(collection_amount * coll_fee_pct(dpd_month_start, collected_by) / 100)
   FROM silver_collections GROUP BY receipt_id HAVING count(*) > 1
   UNION ALL SELECT 'accounts_opened', account_number_masked, NULL, count(*),
@@ -14,11 +14,11 @@ WITH k AS (
   FROM silver_accounts_opened GROUP BY account_number_masked HAVING count(*) > 1
   UNION ALL SELECT 'cash_transactions', transaction_id, NULL, count(*), sum(txn_fee(transaction_amount))
   FROM silver_cash_transactions GROUP BY transaction_id HAVING count(*) > 1
-  UNION ALL SELECT 'insurance', policy_number, any_value(lan), count(*), sum(insurance_fee(insurance_type))
+  UNION ALL SELECT 'insurance', policy_number, min(lan), count(*), sum(insurance_fee(insurance_type))
   FROM silver_insurance GROUP BY policy_number HAVING count(*) > 1
   UNION ALL SELECT 'scheme_enrolments', enrolment_id, NULL, count(*), NULL
   FROM silver_scheme_enrolments GROUP BY enrolment_id HAVING count(*) > 1
-  UNION ALL SELECT 'complaints', register_source || '|' || complaint_id, any_value(lan), count(*), NULL
+  UNION ALL SELECT 'complaints', register_source || '|' || complaint_id, min(lan), count(*), NULL
   FROM silver_complaints GROUP BY ALL HAVING count(*) > 1),
 near AS (
   SELECT 'collections (near duplicate)' AS report,
