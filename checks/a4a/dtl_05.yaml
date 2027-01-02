@@ -16,7 +16,7 @@ procedure: '1. Compute the days from MATURITY_DATE to the REPORT_MONTH on live l
 
   2. See from the loans'' dates whether BALANCE_TENURE is the remaining tenure, as it should be.
   Compare it with ORIGINAL_TENURE and MOB with the months since disbursement; report
-  the loans that do not agree as one line per problem.
+  the loans that do not agree as one line per problem and month.
 
 
   Flag if: DPD is lower than the days since maturity by more than 31 days; balance tenure above

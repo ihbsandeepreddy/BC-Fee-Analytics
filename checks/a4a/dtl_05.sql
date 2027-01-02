@@ -1,6 +1,6 @@
 -- DTL-05 Matured loans and months left: live loans past the maturity date with principal due,
 -- whose DPD is lower than the days since maturity; and BALANCE_TENURE / MOB that do not fit the
--- loan's dates, as one line per problem (these come from the system, not from one loan).
+-- loan's dates, as one line per problem and month (these come from the system, not from one loan).
 -- requires: portfolio
 -- needs: portfolio.maturity_date
 -- population: SELECT count(*) FROM v_portfolio WHERE is_live
@@ -18,7 +18,7 @@ SELECT * FROM (
   WHERE is_live AND closing_pos > 0 AND dpd + {{tolerance_days}} < days(maturity_date, month)
   QUALIFY row_number() OVER (PARTITION BY lan ORDER BY month DESC, _row_no) = 1)
 UNION ALL
-SELECT 'portfolio|' || what, 'column', NULL, NULL, NULL, NULL, max(month), NULL, sum(closing_pos), 0, count(*), count(*), count(*),
+SELECT 'portfolio|' || what || '|' || month, 'column', NULL, NULL, NULL, NULL, month, NULL, sum(closing_pos), 0, count(*), count(*), count(*),
        NULL, what, CASE WHEN what LIKE '%already gone by' THEN 'High' ELSE 'Medium' END, NULL, NULL
 FROM (
   SELECT month, closing_pos, unnest(list_filter([
@@ -32,4 +32,4 @@ FROM (
     CASE WHEN abs(mob - mdiff(disbursement_date, month)) > 1 THEN 'months on book do not agree to the disbursement date' END],
     lambda v: v IS NOT NULL)) AS what
   FROM v_portfolio, v_tenure WHERE is_live)
-GROUP BY what
+GROUP BY what, month

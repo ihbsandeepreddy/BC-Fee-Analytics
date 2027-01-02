@@ -230,5 +230,5 @@ def test_balance_tenure_that_counts_instalments_gone_by(tmp_path, monkeypatch, k
     assert not [x for x in other if "zero before maturity" in x]
     assert [x for x in other if "is zero although it goes up" in x]
     wrong = [x for x in found if "already gone by" in x["entity_id"]]
-    assert [(x["severity"], x["check_ref"]) for x in wrong] == [("High", "DTL-05")]
-    assert wrong[0]["actual"] in (44, "44", "44.0")
+    assert [(x["severity"], x["check_ref"]) for x in wrong] == [("High", "DTL-05")] * 2
+    assert [float(x["actual"]) for x in wrong] == [22, 22]
