@@ -19,12 +19,16 @@ SELECT * FROM (
   QUALIFY row_number() OVER (PARTITION BY lan ORDER BY month DESC, _row_no) = 1)
 UNION ALL
 SELECT 'portfolio|' || what, 'column', NULL, NULL, NULL, NULL, max(month), NULL, sum(closing_pos), 0, count(*), count(*), count(*),
-       NULL, what, 'Medium', NULL, NULL
+       NULL, what, CASE WHEN what LIKE '%already gone by' THEN 'High' ELSE 'Medium' END, NULL, NULL
 FROM (
   SELECT month, closing_pos, unnest(list_filter([
     CASE WHEN balance_tenure > original_tenure THEN 'balance tenure above the original tenure' END,
     CASE WHEN NOT by_gone AND balance_tenure = 0 AND closing_pos > 0 AND maturity_date > month THEN 'balance tenure is zero before maturity with principal due' END,
-    CASE WHEN by_gone AND balance_tenure = 0 AND mdiff(disbursement_date, month) > 1 THEN 'balance tenure counts instalments gone by but is zero for a loan older than a month' END,
+    CASE WHEN by_gone AND balance_tenure > 0 AND maturity_date > month
+              AND abs(balance_tenure - days(disbursement_date, month) / instalment_days(emi_frequency))
+                < abs(balance_tenure - days(month, maturity_date) / instalment_days(emi_frequency))
+         THEN 'balance tenure should be the remaining tenure but agrees to the instalments already gone by' END,
+    CASE WHEN by_gone AND balance_tenure = 0 AND mdiff(disbursement_date, month) > 1 THEN 'balance tenure is zero although it goes up with time on the other loans, for loans older than a month' END,
     CASE WHEN abs(mob - mdiff(disbursement_date, month)) > 1 THEN 'months on book do not agree to the disbursement date' END],
     lambda v: v IS NOT NULL)) AS what
   FROM v_portfolio, v_tenure WHERE is_live)

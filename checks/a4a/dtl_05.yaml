@@ -14,7 +14,8 @@ procedure: '1. Compute the days from MATURITY_DATE to the REPORT_MONTH on live l
   above zero. DPD must be at least that many days.
 
 
-  2. Compare BALANCE_TENURE with ORIGINAL_TENURE and MOB with the months since disbursement; report
+  2. See from the loans'' dates whether BALANCE_TENURE is the remaining tenure, as it should be.
+  Compare it with ORIGINAL_TENURE and MOB with the months since disbursement; report
   the loans that do not agree as one line per problem.
 
 
