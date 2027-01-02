@@ -116,6 +116,7 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
     if (several && (!first || !last)) { setErr("Enter the first and the last month in the file."); return false; }
     if (several && first >= last) { setErr("The last month must be after the first month. For one month, choose \"One month in the file\"."); return false; }
     if (!asOn) { setErr("Enter the as-on date of these files (the month end)."); return false; }
+    if (asOn.slice(0, 7) > new Date().toLocaleDateString("en-CA").slice(0, 7)) { setErr(`${dmy(asOn)} is in the future. Check the year, and enter the month the file is for.`); return false; }
     if (ks === "mismatch") { setErr("The PII key does not match this engagement. Check the key."); return false; }
     setErr(""); return true;
   };

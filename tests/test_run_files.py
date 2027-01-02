@@ -281,3 +281,32 @@ def test_choices_reach_files_not_confirmed_yet_and_other_reports(svc, tmp_path):
                 load_id=c.load_id, confirm=True)  # fmt: skip
     assert got["files"][0]["checked_at"]
     assert svc.mapping("eng")[0]["report"] == "portfolio"  # still to confirm
+
+
+def test_a_date_in_the_future_is_not_offered_as_a_correction(svc, tmp_path):
+    e = svc.eng("eng")
+    path = _file(tmp_path, 1, "PORTFOLIO_SEP.csv")
+    ingest_file(e, path, SEP, report="portfolio")
+    with pytest.raises(ValueError, match="in the future: check the year") as got:
+        ingest_file(e, path, date(date.today().year + 2, 9, 30), report="portfolio")
+    assert "tick" not in str(got.value)
+
+
+def test_a_refused_file_does_not_remake_the_tables(svc, tmp_path, monkeypatch):
+    """While a loaded file's headings wait to be confirmed, a later load that brings nothing
+    must not spend minutes on tables that confirming changes again."""
+    from bcfee.intake.pipeline import WAITING
+
+    e = svc.eng("eng")
+    path = _file(tmp_path, 1, "PORTFOLIO_SEP.csv")
+    rec = ingest_file(e, path, SEP, report="portfolio")
+    made = []
+    monkeypatch.setattr(type(svc), "_prepare", staticmethod(lambda *a: made.append(a)))
+    ask = {"paths": [str(path)], "tape": "2026-10-31", "report": "portfolio", "background": "1"}
+    for waiting in (False, True):
+        m = Manifest.read(e)
+        m.get(rec.load_id).warnings = [f"{WAITING}: UCID"] if waiting else []
+        m.write(e)
+        job = _wait(svc, svc.load_paths("eng", ask, None))
+        assert job["state"] == "done" and not job["result"][0]["ok"]
+        assert len(made) == 1  # once, when nothing waits

@@ -185,9 +185,14 @@ EXPORT_JOB = "Write outputs"
 REOPEN_SECONDS = 90
 
 
-def _unconfirmed(outcomes: list[dict[str, Any]] | None) -> bool:
-    """Whether a loaded file has headings that wait for the auditor."""
-    return any(w.startswith(WAITING) for o in outcomes or [] for w in o.get("warnings") or [])
+def _unconfirmed(e: Engagement) -> bool:
+    """Whether a file the fee tables are made from has headings that wait for the auditor."""
+    return any(
+        w.startswith(WAITING)
+        for rep in ("portfolio", "disbursements")
+        for r in Manifest.read(e).current_loads(rep)
+        for w in r.warnings
+    )
 
 
 def _personal(d, column: str) -> bool:
@@ -1507,7 +1512,7 @@ class Service:
                         job.result = work(job)
                         # The last one waiting makes the fee tables, unless columns are
                         # still to be confirmed: confirming them changes the tables again.
-                        if self.loads_due[-1] is job and not _unconfirmed(job.result):
+                        if self.loads_due[-1] is job and not _unconfirmed(e):
 
                             def follow(share: float, stage: str) -> None:
                                 job.share, job.stage = LOAD_SHARE + (1 - LOAD_SHARE) * share, stage

@@ -312,11 +312,17 @@ def ingest_file(
         return existing
     twin = manifest.find_same_file(spec.slug, sha)
     if twin and twin.as_on_date != as_on_date and not force:
+        fix = (
+            'To correct the date, tick "Reload even if this exact file was loaded before": it '
+            "then moves to the new date."
+            if as_on_date.replace(day=1) <= date.today()
+            else "That date is in the future: check the year. The file is already in the app, so "
+            "it does not need loading again."
+        )
         raise LoadRefused(
             f"This same file is already loaded as on {twin.as_on_date:%d-%m-%Y}. Loading it "
             f"again as on {as_on_date:%d-%m-%Y} would count its rows twice, so it was not "
-            'loaded. To correct the date, tick "Reload even if this exact file was loaded '
-            'before": it then moves to the new date.'
+            f"loaded. {fix}"
         )
 
     mapping = map_headers(
