@@ -299,6 +299,7 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
           {tab === "upload"
             ? <Btn disabled={!good.length || !!busy} onClick={loadUploads}>{busy || `Load ${good.length || ""} file${good.length === 1 ? "" : "s"}`}</Btn>
             : <Btn disabled={!picked.length || !!busy} onClick={loadFolder}>{busy || `Load ${picked.length} selected file${picked.length === 1 ? "" : "s"}`}</Btn>}
+          {!busy && !(tab === "upload" ? good : picked).length && <p className="muted small" style={{ margin: 0 }}>{tab === "upload" ? "Choose a file in the box above first. The list is emptied after each load, so to load a file again, choose it again." : "Choose the folder and tick at least one file first."}</p>}
           <p className="muted small">A file of one month takes its month end as the as-on date. A file with more than one month (a quarter, the year) goes under "Several months in the file". The report, header row and column names are detected for you.</p>
         </Card>
       </div>
