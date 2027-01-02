@@ -138,6 +138,8 @@ def test_every_heading_is_known_and_loads(book):
     assert mfi["standard"] == "MFI"
     assert mfi["also"] == [{"value": "RLMS", "rows": 183, "standard": "BMS"}]
     assert blank["value"] == "" and blank["also"][0]["rows"] == 1
+    # the blank product waits to be mapped, and the Portfolio's product is suggested for it
+    assert cats["disbursements.product_type"]["todo"] == 1 and blank["likely"] == "BMS"
 
 
 def test_register_tests(book):

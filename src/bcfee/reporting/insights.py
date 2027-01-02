@@ -15,7 +15,10 @@ All of it runs in DuckDB over the engagement catalog, so it scales with the data
 
 from __future__ import annotations
 
+import hashlib
 import json
+import uuid
+from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -194,6 +197,53 @@ def control_totals(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=cols)
 
 
+def _profiled(
+    e: Engagement, con: duckdb.DuckDBPyConnection, slug: str, recs: list, aggs: str
+) -> dict[str, dict]:
+    """The figures of each load of one report, by load. Reading every column of a full month
+    takes a minute and a loaded file never changes, so they are kept in ``cache/``, named by
+    what they are made from: the file, its categories and the figures asked for."""
+    from bcfee.categories import saved
+
+    maps = {k: v for k, v in saved(e).items() if k.startswith(slug + ".")}
+    folder = e.root / "cache"
+
+    def kept(rec) -> Path:
+        text = json.dumps([rec.load_id, rec.silver_path, maps, aggs], sort_keys=True)
+        mark = hashlib.sha256(text.encode()).hexdigest()[:16]
+        return folder / f"profile-{slug}-{mark}.json"
+
+    files = {r.load_id: kept(r) for r in recs}
+    out: dict[str, dict] = {}
+    for load_id, path in files.items():
+        try:
+            out[load_id] = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    todo = [x for x in files if x not in out]
+    if todo:
+        cur = con.execute(
+            f"SELECT _load_id, count(*) AS n, {aggs} FROM {quote_ident('silver_' + slug)} "
+            f"WHERE _load_id IN ({', '.join(sql_str(x) for x in todo)}) GROUP BY _load_id"
+        )
+        names = [c[0] for c in cur.description]
+        folder.mkdir(exist_ok=True)
+        for values in cur.fetchall():
+            row = dict(zip(names, values, strict=True))
+            out[row["_load_id"]] = row
+            part = files[row["_load_id"]].with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
+            part.write_text(json.dumps(row), encoding="utf-8")
+            part.replace(files[row["_load_id"]])
+    now = {p.name for p in files.values()}
+    for old in folder.glob(f"profile-{slug}-*.json"):
+        if old.name not in now:
+            try:
+                old.unlink(missing_ok=True)
+            except OSError:  # another screen is still reading it
+                pass
+    return out
+
+
 def data_profile(e: Engagement, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """Per report, file and standard column: whether the file had it, filled / missing
     counts, missing %, distinct values, min, max, total, negatives and zeros (point 18)."""
@@ -226,18 +276,14 @@ def data_profile(e: Engagement, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
                     f"CAST(max({q}) AS VARCHAR) AS mx{i}",
                 ]
         try:
-            res = con.sql(
-                f"SELECT _load_id, count(*) AS n, {', '.join(aggs)} "
-                f"FROM {quote_ident('silver_' + slug)} GROUP BY _load_id"
-            ).df()
+            res = _profiled(e, con, slug, recs, ", ".join(aggs))
         except duckdb.Error:
             continue
         for rec in recs:
-            row = res[res._load_id == rec.load_id]
-            if row.empty:
+            row = res.get(rec.load_id)
+            if not row:
                 continue
-            row = row.iloc[0]
-            n = int(row.n)
+            n = int(row["n"])
             mapped = {m.standard for m in rec.mapping if m.standard}
             for i, c in enumerate(cols):
                 filled = int(row[f"f{i}"])

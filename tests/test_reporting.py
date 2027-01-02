@@ -230,3 +230,24 @@ def test_summary_pdf(ran, monkeypatch, capsys):
         write_summary_pdf(e, out=out)
     assert main(["summary", str(e.root)]) == 0
     assert "summary_" in capsys.readouterr().out
+
+
+def test_the_data_profile_of_a_file_is_kept(ran):
+    """The second export reads the profile made by the first, with the same figures."""
+    from bcfee.reporting import insights, portfolio
+
+    e = ran[0] if isinstance(ran, tuple) else ran
+    con = portfolio.connect(e)
+    try:
+        first = insights.data_profile(e, con)
+        kept = sorted((e.root / "cache").glob("profile-*.json"))
+        assert kept and not list((e.root / "cache").glob("*.tmp"))
+        made = [p.stat().st_mtime_ns for p in kept]
+        again = insights.data_profile(e, con)
+        assert [p.stat().st_mtime_ns for p in kept] == made
+        kept[0].write_text("not json")  # a damaged one is made again
+        third = insights.data_profile(e, con)
+    finally:
+        con.close()
+    for other in (again, third):
+        assert other.astype(str).values.tolist() == first.astype(str).values.tolist()

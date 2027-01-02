@@ -72,7 +72,7 @@ export function CategoryGap({ engagement, go, version, stale, files }) {
   const [cats, setCats] = useState([]);
   useEffect(() => { setCats([]); if (engagement) api.categories(engagement).then(setCats).catch(() => {}); }, [engagement, version]);
   const open = cats.filter((c) => c.todo);
-  const product = open.find((c) => c.column === "product_type");
+  const product = open.find((c) => c.key === "portfolio.product_type");
   if (!open.length && !stale && !files) return null;
   return <>
     {open.length > 0 && <div className="between"><Msg tone={product ? "err" : "info"}>{product ? `${count(product.todo_rows)} loans have no product, so the BC fee leaves them out. Map ${product.heading} to MFI, BMS, BSS or Other. ` : ""}Not mapped yet: {open.map((c) => `${c.heading} (${count(c.todo)})`).join(", ")}. Tests that need them do not run.</Msg><Btn onClick={() => go("mapping")}>Map categories</Btn></div>}

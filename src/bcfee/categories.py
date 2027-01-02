@@ -197,7 +197,8 @@ def listing(e: Engagement, con) -> list[dict[str, Any]]:
                         "likely": None if std else (v if v in ok else likely(key, v)),
                     }
                 )
-            todo = [x for x in values if x["value"] and not x["standard"]]
+            blanks = key == REGISTER_PRODUCT  # loans without a product there: to be mapped too
+            todo = [x for x in values if (x["value"] or blanks) and not x["standard"]]
             out.append(
                 {
                     "key": key,
@@ -246,3 +247,5 @@ def _add_portfolio_names(e: Engagement, con, out, loads, maps) -> None:
             for v, p, n in rows
             if v == value["value"]
         ][:5]
+        if not value["standard"] and value["also"]:
+            value["likely"] = value["also"][0]["standard"] or value["likely"]

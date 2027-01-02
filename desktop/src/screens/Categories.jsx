@@ -20,7 +20,7 @@ export default function Categories({ engagement, data, onClose, onSaved }) {
     setBusy(true); setErr("");
     try { onSaved(await api.saveCategories(engagement, pick)); } catch (e) { setErr(e.message); setBusy(false); }
   };
-  const left = data.reduce((s, c) => s + c.values.filter((v) => v.value && !pick[c.key][v.value]).length, 0);
+  const left = data.reduce((s, c) => s + c.values.filter((v) => (v.value || c.key === "disbursements.product_type") && !pick[c.key][v.value]).length, 0);
   return (
     <dialog ref={box} className="modal" aria-labelledby="cats-title" onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}>
       <div className="between modal-head">
@@ -32,7 +32,7 @@ export default function Categories({ engagement, data, onClose, onSaved }) {
         {data.map((c) => (
           <section key={c.key} className="stack">
             <div><h3 style={{ margin: 0 }}>{c.heading} → {c.column}</h3>
-              <p className="muted small" style={{ margin: "2px 0 0" }}>{c.report_name}{c.about ? `: ${c.about}` : ""}.{c.derived ? ` Your file has no ${c.column} column, so it is read from ${c.heading}.` : ""}{c.column === "product_type" ? " It sets the fee rate; loans of a category left open are left out of the fee." : ""}{c.key === "disbursements.product_type" ? " Map each name to the same product as in the Portfolio file, unless the Bank's two files really differ." : ""}{c.column === "book_status" ? " Written-off, sold and closed loans are kept out of the Standard AUM." : ""}</p></div>
+              <p className="muted small" style={{ margin: "2px 0 0" }}>{c.report_name}{c.about ? `: ${c.about}` : ""}.{c.derived ? ` Your file has no ${c.column} column, so it is read from ${c.heading}.` : ""}{c.key === "portfolio.product_type" ? " It sets the fee rate; loans of a category left open are left out of the fee." : ""}{c.key === "disbursements.product_type" ? " Map each name to the same product as in the Portfolio file, unless the Bank's two files really differ." : ""}{c.column === "book_status" ? " Written-off, sold and closed loans are kept out of the Standard AUM." : ""}</p></div>
             {c.values.map((v) => (
               <div className="row" key={v.value}>
                 <span className="grow left"><b>{v.value || "(blank)"}</b><br /><span className="muted small">{count(v.rows)} rows · {v.share}%</span>{v.also?.length > 0 && <><br /><span className="small">In the Portfolio file these loans are {v.also.map((a) => `${a.value || "(blank)"}, mapped to ${a.standard ? label(c, a.standard) : "nothing yet"} (${count(a.rows)} loans)`).join("; ")}.</span></>}</span>
