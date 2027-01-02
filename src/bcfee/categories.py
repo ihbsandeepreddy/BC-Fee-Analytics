@@ -53,6 +53,10 @@ LIKELY_WORDS: dict[str, tuple[tuple[str, str], ...]] = {
 
 MAX_VALUES = 300
 
+#: The product of the Disbursement register. Its blanks can be mapped too, and it is shown next
+#: to what the Portfolio file calls the same loans.
+REGISTER_PRODUCT = "disbursements.product_type"
+
 
 def likely(key: str, value: str) -> str | None:
     words = LIKELY_WORDS.get(key, ())
@@ -136,7 +140,8 @@ def apply(e: Engagement, report: str, query: str) -> str:
             continue
         own = quote_ident(column)
         # One map lookup: a CASE would clean the label again for every value it compares.
-        expr = f"coalesce({_lookup(column, {v: c for v, c in values.items() if v})}, {own})"
+        named = {v: c for v, c in values.items() if v or key not in SOURCES}
+        expr = f"coalesce({_lookup(column, named)}, {own})"
         if key in SOURCES:
             expr = f"coalesce({expr}, {_lookup(SOURCES[key], values)})"
         parts.append(f"{expr} AS {own}")
@@ -180,7 +185,7 @@ def listing(e: Engagement, con) -> list[dict[str, Any]]:
             total = sum(n for _, n in rows) or 1
             values = []
             for v, n in rows:
-                if not v and not derived:
+                if not v and not derived and key != REGISTER_PRODUCT:
                     continue
                 std = maps.get(key, {}).get(v) or (v if v in ok and not derived else None)
                 values.append(
@@ -208,5 +213,36 @@ def listing(e: Engagement, con) -> list[dict[str, Any]]:
                     "todo_rows": sum(x["rows"] for x in todo),
                 }
             )
-    out.sort(key=lambda x: (x["key"] not in SOURCES, not x["todo"], x["report"]))
+    _add_portfolio_names(e, con, out, loads, maps)
+    first = (*SOURCES, REGISTER_PRODUCT)
+    out.sort(key=lambda x: (x["key"] not in first, not x["todo"], x["column"] != "product_type",
+                            x["report"] != "portfolio"))  # fmt: skip
     return out
+
+
+def _add_portfolio_names(e: Engagement, con, out, loads, maps) -> None:
+    """Give each product label of the register ``also``: the Portfolio file's own labels of the
+    same loans (``{value, rows, standard}``), so that both are mapped to one product."""
+    reg = next((c for c in out if c["key"] == REGISTER_PRODUCT), None)
+    own = next((c for c in out if c["key"] == "portfolio.product_type"), None)
+    if not reg or not own:
+        return
+    read = SOURCES["portfolio.product_type"] if own["derived"] else "product_type"
+
+    def src(report: str) -> str:
+        files = ", ".join(sql_str(str(e.absolute(r.silver_path))) for r in loads[report])
+        return f"read_parquet([{files}], union_by_name=true, hive_partitioning=false)"
+
+    rows = con.execute(
+        "SELECT r.v, p.v, count(DISTINCT r.lan) AS n FROM "
+        f"(SELECT lan, {_norm_sql('product_type')} AS v FROM {src('disbursements')}) r JOIN "
+        f"(SELECT lan, {_norm_sql(read)} AS v FROM {src('portfolio')}) p ON p.lan = r.lan "
+        "GROUP BY ALL ORDER BY n DESC"
+    ).fetchall()
+    std = {x["value"]: x["standard"] for x in own["values"]}
+    for value in reg["values"]:
+        value["also"] = [
+            {"value": p, "rows": n, "standard": std.get(p)}
+            for v, p, n in rows
+            if v == value["value"]
+        ][:5]

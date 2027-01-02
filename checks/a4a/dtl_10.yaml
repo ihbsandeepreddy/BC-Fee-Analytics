@@ -20,10 +20,10 @@ procedure: '1. Compare the submission date with the disbursement date.
   3. Compare the disbursement month column with the month of the disbursement date.
 
 
-  Flag if: submitted after the payout or more than max_days before it; no submission date; centre created
-  after the payout; month does not agree.'
-flag_if: submitted after the payout or more than max_days before it; no submission date; centre created
-  after the payout; month does not agree.
+  Flag if: submitted after the payout or more than max_days before it; centre created after the payout;
+  month does not agree.'
+flag_if: submitted after the payout or more than max_days before it; centre created after the payout;
+  month does not agree.
 reports:
 - number: '3'
   name: Disbursement register

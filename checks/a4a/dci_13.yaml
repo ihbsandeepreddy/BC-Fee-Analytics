@@ -15,7 +15,7 @@ procedure: '1. Find loan numbers on more than one row, and say whether the rows 
   2. Find application numbers on more than one loan.
 
 
-  3. Compare the pattern of letters and digits of each loan number with the others.
+  3. Compare the pattern of letters and digits of the loan numbers; report a rare pattern as one line.
 
 
   Flag if: a loan number or application number is repeated; the pattern of the loan number is used by

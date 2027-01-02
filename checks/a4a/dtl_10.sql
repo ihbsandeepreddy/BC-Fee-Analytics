@@ -5,7 +5,6 @@
 -- param max_days = 15
 WITH x AS (
   SELECT *, days(submission_date, disbursement_date) AS gap,
-         count(submission_date) OVER () > 0 AS has_submission,
          regexp_replace(disbursement_month, '[^0-9]', '', 'g') AS ym
   FROM silver_disbursements),
 y AS (
@@ -13,7 +12,6 @@ y AS (
     CASE WHEN disbursement_date IS NULL THEN 'disbursement date is blank' END,
     CASE WHEN gap < 0 THEN 'submitted after the loan was paid out' END,
     CASE WHEN gap > {{max_days}} THEN 'paid out ' || gap || ' days after submission' END,
-    CASE WHEN has_submission AND submission_date IS NULL THEN 'no submission date' END,
     CASE WHEN center_creation_date > disbursement_date THEN 'centre created after the loan was paid out' END,
     CASE WHEN length(ym) = 6 AND ym <> strftime(disbursement_date, '%Y%m') THEN 'disbursement month ' || ym || ' is not the month of the date' END) AS reason
   FROM x),

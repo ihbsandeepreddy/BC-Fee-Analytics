@@ -7,20 +7,20 @@ group_code: CRC
 fee_tests:
 - F1 MFI & BMS AUM fee
 - F3 BSS AUM fee
-risk: The branch and product decide the tranche and the fee rate. A loan moved to another branch or product
-  after it was paid out changes the performance fee.
+risk: The branch decides the tranche. A loan moved to another branch after it was paid out changes the
+  performance fee.
 title: Loan details agree with the Disbursement register
 procedure: '1. Match each loan of the register with its latest row in the Portfolio file by loan number.
 
 
-  2. Compare the customer, the branch and the fee rate of the product (amounts and dates are test FBF-06).
+  2. Compare the customer and the branch (amounts and dates are test FBF-06, products FBF-07).
 
 
   3. Look for an earlier loan of each customer marked New.
 
 
-  Flag if: customer, branch or the product''s fee rate differs; a customer marked New has an earlier loan.'
-flag_if: customer, branch or the product's fee rate differs; a customer marked New has an earlier loan.
+  Flag if: the customer or branch differs; a customer marked New has an earlier loan.'
+flag_if: the customer or branch differs; a customer marked New has an earlier loan.
 reports:
 - number: '1'
   name: Portfolio file
@@ -31,12 +31,10 @@ columns:
   - lan
   - customer_id
   - branch_code
-  - product_type
   Disbursement register:
   - lan
   - customer_id
   - branch_code
-  - product_type
   - is_existing_client
   - disbursement_amount
 data_source_raw: Portfolio file, Disbursement register

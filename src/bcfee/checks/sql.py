@@ -360,7 +360,8 @@ CREATE OR REPLACE TEMP VIEW v_mom AS
      OR abs((p_closing_pos - closing_pos) - (principal_paid - p_principal_paid)) > 1
      OR principal_paid < p_principal_paid OR interest_paid < p_interest_paid
      OR customer_id <> p_customer_id OR branch_code <> p_branch_code OR product_id <> p_product_id
-     OR business_vertical <> p_business_vertical OR sanction_amount <> p_sanction_amount
+     OR business_vertical <> p_business_vertical OR product_type <> p_product_type
+     OR sanction_amount <> p_sanction_amount
      OR disbursement_amount <> p_disbursement_amount OR disbursement_date <> p_disbursement_date
      OR sanctioned_date <> p_sanctioned_date OR maturity_date <> p_maturity_date
      OR original_tenure <> p_original_tenure OR emi_frequency <> p_emi_frequency

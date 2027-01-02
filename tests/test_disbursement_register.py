@@ -92,7 +92,7 @@ def book(tmp_path_factory):
         205: {"Center Creation Date": "2026-11-05 00:00:00"},
         206: {"Center Creation Date": "1900-01-01 00:00:00"},
         207: {"Mode of Disbursement": "Cash", "Submitted By": "", "SubmissionDate": "",
-              "Disbursement Made By": ""},
+              "Disbursement Made By": "", "PRODUCT": ""},
         208: {"State": "ODISHA", "Village Name": "1234"},
         209: {"Disb_Mnth": "202610"},
         210: {"Customer ID": "C031", "IsExistingClient": "New"},
@@ -133,6 +133,11 @@ def test_every_heading_is_known_and_loads(book):
     assert list(rec.months) == ["2026-10-31", "2026-11-30"]
     cats = {c["key"]: c for c in s.categories("eng")}
     assert "disbursements.disbursement_mode" in cats
+    # the register's product, next to what the Portfolio file calls the same loans
+    mfi, blank = cats["disbursements.product_type"]["values"]
+    assert mfi["standard"] == "MFI"
+    assert mfi["also"] == [{"value": "RLMS", "rows": 183, "standard": "BMS"}]
+    assert blank["value"] == "" and blank["also"][0]["rows"] == 1
 
 
 def test_register_tests(book):
@@ -144,7 +149,7 @@ def test_register_tests(book):
     assert {"disbursements.state|ODISHA", "branch_name|NORTH",
             "disbursements.village|digits"} <= f["DCI-12"]  # fmt: skip
     assert f["DCI-13"] == {"L051", "L040", "L211"}
-    assert f["DTL-10"] == {"L204", "L207", "L209", "disbursements.center_creation_date|filler"}
+    assert f["DTL-10"] == {"L204", "L209", "disbursements.center_creation_date|filler"}
     assert f["ATC-18"] == {"L201", "L202"}
     assert f["ATC-19"] >= {"L200", "L215"} and "L031" not in f["ATC-19"]
     assert f["ATC-20"] == {"L203"}
@@ -159,6 +164,27 @@ def test_register_tests(book):
     assert f["CTT-15"] == {"S99|2026-11-30"}
     assert f["FEF-11"] == {"L207"}
     assert f["FEF-12"] == {"L213"}
+
+
+def test_a_product_named_differently_is_one_line(book):
+    """All loans MFI in the register and BMS in the Portfolio file: one line, not each loan."""
+    _, e, _, _ = book
+    each = run_checks(e, ["FBF-07"]).flagged("FBF-07")
+    assert "L031" in each and len(each) > 100
+    one = run_checks(e, ["FBF-07"], params={"FBF-07": {"max_lines": 20}})
+    assert one.flagged("FBF-07") == {"product|MFI|BMS"}
+
+
+def test_the_registers_product_can_be_mapped_to_the_portfolios(book):
+    s, e, _, _ = book
+    s.save_categories("eng", {"maps": {"disbursements.product_type": {"MFI": "BMS", "": "BSS"}}})
+    try:  # the blank one is given another product here: only it differs now
+        assert run_checks(e, ["FBF-07"]).flagged("FBF-07") == {"L207"}
+        cats = {c["key"]: c for c in s.categories("eng")}
+        assert cats["disbursements.product_type"]["values"][0]["standard"] == "BMS"
+    finally:
+        s.save_categories("eng", {"maps": {"disbursements.product_type": {"MFI": "MFI", "": ""}}})
+    assert run_checks(e, ["FBF-07"]).flagged("FBF-07")
 
 
 def test_register_product_does_not_drop_a_tranche(book):

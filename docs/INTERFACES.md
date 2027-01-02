@@ -425,7 +425,8 @@ is open.
   load_id, confirm, force, rebuild, background}`: the choices are for the file `load_id`,
   `confirm` confirms its other headings as filled in, `force` rebuilds it although nothing
   changed; without `load_id` the choices go to every file of the report. `background` makes it
-  a load task with its percentage), `GET|POST /api/e/<e>/categories` (one entry per
+  a load task with its percentage), `GET|POST /api/e/<e>/categories` (the values of
+  `disbursements.product_type` carry `also`: what the Portfolio file calls the same loans; one entry per
   category column: `{key, heading, options, values: [{value, rows, standard, likely}], todo}`;
   POST `{maps: {"portfolio.asset_class": {"SUB": "NPA"}}}`),
   `GET /api/e/<e>/readiness`, `GET|POST /api/e/<e>/runs` (POST `{sheets: [a4a, a4b],
