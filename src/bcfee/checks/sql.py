@@ -329,6 +329,23 @@ CREATE OR REPLACE TEMP VIEW v_pair AS
          c.bucket, p.bucket AS p_bucket,
          coalesce(c._load_id, p._load_id) AS _load_id, coalesce(c._row_no, p._row_no) AS _row_no
   FROM c FULL OUTER JOIN p ON p.lan = c.lan AND p.next_month = c.month;
+-- The instalment count did not move with the time gone by: one that counts instalments gone by
+-- (by_gone) has to go up, one that counts instalments left has to come down.
+CREATE OR REPLACE TEMP MACRO tenure_behind(now, before, gap, f, by_gone) AS
+  CASE WHEN by_gone THEN now < before + round(gap / instalment_days(f))
+                               - CASE WHEN instalment_days(f) <= 14 THEN 1 ELSE 0 END
+       ELSE now > greatest(before - round(gap / instalment_days(f))
+                             + CASE WHEN instalment_days(f) <= 14 THEN 1 ELSE 0 END, 0) END;
+-- Whether BALANCE_TENURE counts instalments gone by (some Bank files) or instalments left: the
+-- one most live loans agree with by their dates.
+CREATE OR REPLACE TEMP VIEW v_tenure AS
+  SELECT coalesce(count(*) FILTER (WHERE abs(balance_tenure - gone) < abs(balance_tenure - to_go))
+                    > count(*) / 2, FALSE) AS by_gone
+  FROM (SELECT balance_tenure,
+               date_diff('day', disbursement_date, month) / instalment_days(emi_frequency) AS gone,
+               date_diff('day', month, maturity_date) / instalment_days(emi_frequency) AS to_go
+        FROM v_portfolio WHERE is_live AND maturity_date > month)
+  WHERE abs(balance_tenure - gone) <> abs(balance_tenure - to_go);
 CREATE OR REPLACE TEMP VIEW v_mom AS
   SELECT *, date_diff('day', prev_month, month) AS gap_days,
          principal_paid - p_principal_paid AS principal_moved,
@@ -345,11 +362,11 @@ CREATE OR REPLACE TEMP VIEW v_mom AS
      OR abs(accounting_irr - p_accounting_irr) > 0.001 OR dpd < p_dpd OR max_dpd < p_max_dpd
      OR (p_npa_tagging_date IS NOT NULL AND npa_tagging_date IS DISTINCT FROM p_npa_tagging_date)
      OR (asset_class <> p_asset_class)
-     -- instalments left did not come down with the days gone by (as in DTL-09)
+     -- the instalment count did not move with the days gone by (as in DTL-09)
      OR (is_live AND p_is_live AND closing_pos > 0
-         AND balance_tenure > greatest(p_balance_tenure
-           - round(date_diff('day', prev_month, month) / instalment_days(emi_frequency))
-           + CASE WHEN instalment_days(emi_frequency) <= 14 THEN 1 ELSE 0 END, 0))
+         AND tenure_behind(balance_tenure, p_balance_tenure,
+               date_diff('day', prev_month, month), emi_frequency,
+               (SELECT by_gone FROM v_tenure)))
      OR (p_dpd > 0 AND closing_pos <= 0 AND p_closing_pos > 0)
      OR (NOT is_live AND closing_pos <> p_closing_pos)
      OR interest_paid - p_interest_paid > p_closing_pos * accounting_irr / 100 / 12;
@@ -623,6 +640,8 @@ def _keep_monthly(con: duckdb.DuckDBPyConnection, files: dict[str, Path], spill:
         return
     con.execute("CREATE OR REPLACE TEMP TABLE _months AS SELECT * FROM v_months").fetchall()
     con.execute("CREATE OR REPLACE TEMP VIEW v_months AS SELECT * FROM _months").fetchall()
+    con.execute("CREATE OR REPLACE TEMP TABLE _tenure AS SELECT * FROM v_tenure").fetchall()
+    con.execute("CREATE OR REPLACE TEMP VIEW v_tenure AS SELECT * FROM _tenure").fetchall()
     rows = con.execute("SELECT count(*) FROM v_portfolio").fetchall()[0][0]
     n = rows // PART_ROWS + 1
     folder = spill / f"months-{uuid.uuid4().hex[:8]}"

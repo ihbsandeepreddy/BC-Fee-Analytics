@@ -23,8 +23,9 @@ SELECT 'portfolio|' || what, 'column', NULL, NULL, NULL, NULL, max(month), NULL,
 FROM (
   SELECT month, closing_pos, unnest(list_filter([
     CASE WHEN balance_tenure > original_tenure THEN 'balance tenure above the original tenure' END,
-    CASE WHEN balance_tenure = 0 AND closing_pos > 0 AND maturity_date > month THEN 'balance tenure is zero before maturity with principal due' END,
+    CASE WHEN NOT by_gone AND balance_tenure = 0 AND closing_pos > 0 AND maturity_date > month THEN 'balance tenure is zero before maturity with principal due' END,
+    CASE WHEN by_gone AND balance_tenure = 0 AND mdiff(disbursement_date, month) > 1 THEN 'balance tenure counts instalments gone by but is zero for a loan older than a month' END,
     CASE WHEN abs(mob - mdiff(disbursement_date, month)) > 1 THEN 'months on book do not agree to the disbursement date' END],
     lambda v: v IS NOT NULL)) AS what
-  FROM v_portfolio WHERE is_live)
+  FROM v_portfolio, v_tenure WHERE is_live)
 GROUP BY what

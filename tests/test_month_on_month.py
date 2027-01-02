@@ -3,6 +3,7 @@
 import csv
 from datetime import date
 
+import pyarrow.parquet as pq
 import pytest
 from openpyxl import load_workbook
 
@@ -200,3 +201,31 @@ def test_the_tables_add_up_on_screen_and_in_the_workbook(loaded):
     lst = next((e.root / "exports").rglob("month_on_month_branches.csv"))
     with lst.open(encoding="utf-8-sig") as fh:
         assert {"B1", "B2"} <= {r["Branch"] for r in csv.DictReader(fh)}
+
+
+@pytest.mark.parametrize("kept", [False, True])
+def test_balance_tenure_that_counts_instalments_gone_by(tmp_path, monkeypatch, kept):
+    """Some Bank files count up: a normal loan then rises every month and is not flagged."""
+    if kept:  # a large book, whose comparison is kept as a file
+        monkeypatch.setattr(sqlkit, "KEEP_ROWS", 1)
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    # Disbursed 4 May 2026, weekly: 17 weeks by end August and 21 by end September.
+    sep = {f"OK{n:02d}": n % 2 + 21 for n in range(20)} | {"SAME": 17, "DOWN": 12, "ZERO": 0}
+    aug = dict.fromkeys(sep, 17) | {"ZERO": 0}
+    for i, counts in enumerate((aug, sep)):
+        weekly = {"EMI_FREQUENCY": "W", "ORIGINAL_TENURE": "104"}
+        rows = [_row(i, lan, **weekly, BALANCE_TENURE=str(n)) for lan, n in counts.items()]
+        f = tmp_path / f"P{i}.txt"
+        f.write_text("\n".join("|".join(r) for r in [list(ROW), *(r.values() for r in rows)]))
+        ingest_file(e, f, MONTHS[i], report="portfolio", pii_key=b"k")
+    run = run_checks(e, ["DTL-05", "DTL-09"])
+    found = pq.read_table(run.results_dir / "exceptions.parquet").to_pylist()
+    moved = {x["entity_id"]: x for x in found if x["check_ref"] == "DTL-09"}
+    assert {k: x["severity"] for k, x in moved.items()} == {
+        "SAME": "Low", "DOWN": "High", "ZERO": "Low"}  # fmt: skip
+    assert "gone by went down" in moved["DOWN"]["details"]
+    other = [x["entity_id"] for x in found if x["check_ref"] == "DTL-05"]
+    assert not [x for x in other if "zero before maturity" in x]
+    assert [x for x in other if "gone by but is zero" in x]

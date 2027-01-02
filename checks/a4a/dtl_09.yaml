@@ -8,17 +8,21 @@ fee_tests:
 - F1 MFI & BMS AUM fee
 - F3 BSS AUM fee
 risk: Rescheduling that was not reported.
-title: Instalments left did not come down
+title: Instalment count did not move with time
 procedure: '1. For live loans at DPD 0 in both months work out the instalments due between the
   two dates from EMI_FREQUENCY.
 
 
-  2. Compare with the fall in BALANCE_TENURE, allowing one instalment on weekly and fortnightly
-  loans.
+  2. From the loans'' dates, see whether BALANCE_TENURE counts instalments gone by (it goes up)
+  or instalments left (it comes down).
 
 
-  Flag if: BALANCE_TENURE did not come down as it should.'
-flag_if: BALANCE_TENURE did not come down as it should.
+  3. Compare its movement with the instalments due, allowing one instalment on weekly and
+  fortnightly loans.
+
+
+  Flag if: BALANCE_TENURE did not move as it should.'
+flag_if: BALANCE_TENURE did not move as it should.
 reports:
 - number: '1'
   name: Portfolio file
