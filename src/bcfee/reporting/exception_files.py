@@ -22,6 +22,7 @@ as received (the loaded data keeps them as tokens).
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -138,8 +139,8 @@ def install_names(con: duckdb.DuckDBPyConnection, e: Engagement) -> None:
 
 
 def _record_select(con, d: Dictionary, slug: str) -> tuple[str, list[str]] | None:
-    """SQL for the report's records with the identifying columns first, and the list of
-    output column names."""
+    """SQL for the staged records (:func:`_stage`) of a report with the identifying columns
+    first, and the list of output column names."""
     view = f"silver_{slug}"
     if not _has(con, view):
         return None
@@ -181,21 +182,20 @@ def _record_select(con, d: Dictionary, slug: str) -> tuple[str, list[str]] | Non
     ]
     cols += ['r._source_file AS "Source file"', 'r._row_no AS "Source row"']
     prof = (
-        "LEFT JOIN _profile p ON p.lan = r.lan "
-        "LEFT JOIN _names pn ON pn.customer_id = p.customer_id"
+        "LEFT JOIN _pprof p ON p.lan = r.lan LEFT JOIN _pnames pn ON pn.customer_id = p.customer_id"
         if "lan" in names
         else "LEFT JOIN (SELECT account_number_masked, any_value(customer_id) AS customer_id, "
         "any_value(branch_code) AS branch_code FROM silver_accounts_opened GROUP BY 1) ao "
         "ON ao.account_number_masked = r.account_number_masked "
-        "LEFT JOIN _names pn ON pn.customer_id = ao.customer_id"
+        "LEFT JOIN _pnames pn ON pn.customer_id = ao.customer_id"
         if via_acct
         else "LEFT JOIN (SELECT NULL::VARCHAR AS lan, NULL::VARCHAR AS customer_id, "
         "NULL::VARCHAR AS branch_code, NULL::VARCHAR AS product_type) p ON FALSE "
-        "LEFT JOIN _names pn ON FALSE"
+        "LEFT JOIN _pnames pn ON FALSE"
     )
     sql = (
-        f"SELECT r._load_id AS _lid, r._row_no AS _rno, {', '.join(cols)} FROM {view} r "
-        f"{'LEFT JOIN _names n ON n.customer_id = r.customer_id ' if cust else ''}{prof}"
+        f"SELECT r._load_id AS _lid, r._row_no AS _rno, {', '.join(cols)} FROM _prec r "
+        f"{'LEFT JOIN _pnames n ON n.customer_id = r.customer_id ' if cust else ''}{prof}"
     )
     return sql, [lbl for _, lbl in lead] + rest + ["Source file", "Source row"]
 
@@ -310,13 +310,64 @@ def _details(con, where: str) -> list[str]:
     ][:60]
 
 
-def _copy(con, sql: str, path: Path) -> int:
+#: Exceptions written at a time: each is joined to its record, every column of it, and sorted,
+#: which for lakhs of rows at once does not fit in DuckDB's memory.
+COPY_ROWS = 200_000
+
+
+def _stage(con, where: str, slug: str | None) -> None:
+    """Small tables with only what the exceptions ``where`` selects need: themselves
+    (``_px``), their records (``_prec``), loans (``_pprof``) and customers (``_pnames``).
+    Joining the whole book to them instead would hold crores of loans in memory."""
+    con.execute(f"CREATE OR REPLACE TEMP TABLE _px AS SELECT * FROM _x x WHERE {where}").fetchall()
+    lans, custs = "SELECT lan_key AS lan FROM _px", "SELECT cust_key AS customer_id FROM _px"
+    if slug:
+        con.execute(
+            f"CREATE OR REPLACE TEMP TABLE _prec AS SELECT r.* FROM silver_{slug} r SEMI JOIN "
+            "(SELECT l._lid, l._rno FROM _xlink l JOIN _px x USING (xid) "
+            f"WHERE report = '{slug}') k ON k._lid = r._load_id AND k._rno = r._row_no"
+        ).fetchall()
+        have = {c[0] for c in con.execute("DESCRIBE _prec").fetchall()}
+        lans += " UNION SELECT lan FROM _prec" if "lan" in have else ""
+        custs += " UNION SELECT customer_id FROM _prec" if "customer_id" in have else ""
+    con.execute(
+        f"CREATE OR REPLACE TEMP TABLE _pprof AS SELECT p.* FROM _profile p SEMI JOIN ({lans}) k "
+        "ON k.lan = p.lan"
+    ).fetchall()
+    if _has(con, "silver_accounts_opened"):
+        custs += " UNION SELECT customer_id FROM silver_accounts_opened"
+    con.execute(
+        "CREATE OR REPLACE TEMP TABLE _pnames AS SELECT n.* FROM _names n SEMI JOIN "
+        f"({custs} UNION SELECT customer_id FROM _pprof) k ON k.customer_id = n.customer_id"
+    ).fetchall()
+
+
+def _copy(con, sql: str, path: Path, where: str, slug: str | None = None) -> int:
+    """Write ``sql`` (over the tables of :func:`_stage`) for the exceptions ``where`` selects,
+    in the order of ``xid``; returns the rows written."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    con.execute(f"COPY ({sql}) TO {sql_str(str(path))} (FORMAT csv, HEADER true)").fetchall()
-    # Excel opens UTF-8 CSV correctly only with a byte-order mark.
-    data = path.read_bytes()
-    path.write_bytes(b"\xef\xbb\xbf" + data)
-    return con.execute(f"SELECT count(*) FROM ({sql})").fetchall()[0][0]
+    ends = [
+        r[0]
+        for r in con.execute(
+            f"SELECT xid FROM (SELECT x.xid, row_number() OVER (ORDER BY x.xid) AS n FROM _x x "
+            f"WHERE {where}) WHERE n % {COPY_ROWS} = 0 ORDER BY xid"
+        ).fetchall()
+    ]
+    part, rows = path.with_name(path.name + ".part"), 0
+    try:
+        with path.open("wb") as out:
+            out.write(b"\xef\xbb\xbf")  # Excel opens UTF-8 CSV correctly only with this mark
+            for i, (a, b) in enumerate(zip([0, *ends], [*ends, 1 << 62], strict=True)):
+                _stage(con, f"({where}) AND x.xid > {a} AND x.xid <= {b}", slug)
+                rows += con.execute(
+                    f"COPY ({sql}) TO {sql_str(str(part))} "
+                    f"(FORMAT csv, HEADER {'false' if i else 'true'})"
+                ).fetchall()[0][0]
+                with part.open("rb") as f:
+                    shutil.copyfileobj(f, out, 1 << 20)
+    finally:
+        part.unlink(missing_ok=True)
+    return rows
 
 
 def write_files(
@@ -330,19 +381,18 @@ def write_files(
     ``rows``: the run's check table (ref, title, group); ``required``: each test's reports.
     ``_x`` (the run's exceptions), ``_checks`` and ``_profile`` must exist."""
     d = load_dictionary()
-    con.execute(
-        "CREATE OR REPLACE TEMP TABLE _x AS SELECT row_number() OVER () AS xid, * "
-        "EXCLUDE (xid) FROM _x"
-        if "xid" in [c[0] for c in con.execute("DESCRIBE _x").fetchall()]
-        else "CREATE OR REPLACE TEMP TABLE _x AS SELECT row_number() OVER () AS xid, * FROM _x"
+    old = "EXCLUDE (xid)" if "xid" in [c[0] for c in con.execute("DESCRIBE _x").fetchall()] else ""
+    con.execute(  # numbered in the order of the files: High severity first
+        "CREATE OR REPLACE TEMP TABLE _x AS SELECT row_number() OVER (ORDER BY CASE severity "
+        f"WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, rowid) AS xid, * {old} FROM _x"
     ).fetchall()
     install_names(con, e)
     single = {ref: reps[0] for ref, reps in required.items() if len(reps) == 1}
     install_links(con, d, single)
     rec_sql = {r.slug: _record_select(con, d, r.slug) for r in d.reports}
     exc_cols = ", ".join(f"{a} AS {quote_ident(b)}" for a, b in _EXC_COLS)
-    base = "FROM _x x LEFT JOIN _checks c ON c.ref = x.check_ref"
-    order = "ORDER BY CASE x.severity WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, x.xid"
+    base = "FROM _px x LEFT JOIN _checks c ON c.ref = x.check_ref"
+    order = "ORDER BY x.xid"
     out: list[OutFile] = []
     title = {r["ref"]: r["title"] for r in rows}
     with_exc = [r[0] for r in con.execute("SELECT DISTINCT check_ref FROM _x").fetchall()]
@@ -356,9 +406,9 @@ def write_files(
                 {base}
                 LEFT JOIN _xlink l ON l.xid = x.xid AND l.report = '{slug}'
                 LEFT JOIN ({sql}) rec ON rec._lid = l._lid AND rec._rno = l._rno
-                WHERE {where} {order}"""
+                {order}"""
         path = fit(out_dir / folder, _slug(name))
-        n = _copy(con, q, path)
+        n = _copy(con, q, path, where, slug)
         high = con.execute(
             f"SELECT count(*) FROM _x x WHERE {where} AND severity = 'High'"
         ).fetchall()[0][0]
@@ -513,11 +563,11 @@ def write_files(
                        p.closing_pos AS "POS (latest month)", p.dpd AS "DPD (latest month)",
                        x.source_report AS "Source report", x.source_row_no AS "Source row"
                 {base}
-                LEFT JOIN _profile p ON p.lan = x.lan_key
-                LEFT JOIN _names pn ON pn.customer_id = coalesce(p.customer_id, x.cust_key)
-                WHERE {where} {order}"""
+                LEFT JOIN _pprof p ON p.lan = x.lan_key
+                LEFT JOIN _pnames pn ON pn.customer_id = coalesce(p.customer_id, x.cust_key)
+                {order}"""
         path = fit(out_dir / "2 By test", _slug(name))
-        n = _copy(con, q, path)
+        n = _copy(con, q, path, where)
         high = con.execute(
             f"SELECT count(*) FROM _x x WHERE {where} AND severity = 'High'"
         ).fetchall()[0][0]

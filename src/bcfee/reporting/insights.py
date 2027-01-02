@@ -274,12 +274,27 @@ def install_exceptions(con: duckdb.DuckDBPyConnection, exceptions: pa.Table) -> 
     con.register("_xraw", exceptions)
     con.execute(
         f"""CREATE OR REPLACE TEMP TABLE _x AS
-            SELECT *, {exception_lan_sql("_xraw")} AS lan_key,
+            SELECT row_number() OVER () AS xid, *, {exception_lan_sql("_xraw")} AS lan_key,
                    CASE WHEN entity_type = 'customer' THEN entity_id
                         ELSE json_extract_string(details, '$.customer_id') END AS cust_key
             FROM _xraw"""
     ).fetchall()
     con.unregister("_xraw")
+
+
+#: Loans or customers scored at a time. Each needs its own lists of tests, which DuckDB holds
+#: in memory until the query ends: a run with lakhs of exceptions is scored in parts.
+SCORE_PART = 200_000
+
+
+def _score_in_parts(con: duckdb.DuckDBPyConnection, table: str, key: str, sql: str) -> None:
+    """Fill ``table`` from ``sql``, whose ``{part}`` is a condition on ``key`` (of ``_xs``)."""
+    n = con.execute(f"SELECT approx_count_distinct({key}) FROM _xs").fetchall()[0][0]
+    parts = n // SCORE_PART + 1
+    for i in range(parts):
+        part = f"{key} IS NOT NULL" + (f" AND hash({key}) % {parts} = {i}" if parts > 1 else "")
+        what = f"INSERT INTO {table}" if i else f"CREATE OR REPLACE TEMP TABLE {table} AS"
+        con.execute(f"{what} {sql.replace('{part}', part)}").fetchall()
 
 
 def lan_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None) -> None:
@@ -292,8 +307,14 @@ def lan_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None) -> N
     sc = scoring or SCORING
     sp = sc["severity_points"]
     con.execute(
-        f"""CREATE OR REPLACE TEMP TABLE _lan_risk AS
-        WITH x AS (
+        "CREATE OR REPLACE TEMP TABLE _xs AS "
+        "SELECT lan_key, severity, check_ref, amount_at_risk FROM _x WHERE lan_key IS NOT NULL"
+    ).fetchall()
+    _score_in_parts(
+        con,
+        "_lan_risk",
+        "lan_key",
+        f"""WITH x AS (
           SELECT lan_key AS lan,
                  count(*) AS exceptions,
                  count(*) FILTER (WHERE severity = 'High') AS high,
@@ -302,7 +323,7 @@ def lan_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None) -> N
                  count(DISTINCT check_ref) AS analytics,
                  string_agg(DISTINCT check_ref, ', ' ORDER BY check_ref) AS refs,
                  coalesce(sum(amount_at_risk), 0) AS amount_at_risk
-          FROM _x WHERE lan_key IS NOT NULL GROUP BY lan_key)
+          FROM _xs WHERE {{part}} GROUP BY lan_key)
         SELECT x.lan, p.* EXCLUDE (lan), x.exceptions, x.high, x.medium, x.low, x.analytics,
                x.refs, x.amount_at_risk,
                x.high * {float(sp["High"])} + x.medium * {float(sp["Medium"])}
@@ -315,8 +336,8 @@ def lan_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None) -> N
                  AS pts_npa,
                floor(greatest(coalesce(p.dpd, 0), 0) / 30.0)
                  * {float(sc["dpd_points_per_30"])} AS pts_dpd
-        FROM x LEFT JOIN _profile p USING (lan)"""
-    ).fetchall()
+        FROM x LEFT JOIN _profile p USING (lan)""",
+    )
     con.execute(
         """CREATE OR REPLACE TEMP TABLE _lan_risk AS
            SELECT *, round(pts_severity + pts_analytics + pts_amount + pts_npa + pts_dpd, 1)
@@ -335,11 +356,16 @@ def customer_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None)
     sc = scoring or SCORING
     sp = sc["severity_points"]
     con.execute(
-        f"""CREATE OR REPLACE TEMP TABLE _cust_risk AS
-        WITH e AS (
-          SELECT coalesce(x.cust_key, p.customer_id) AS customer_id, x.*
-          FROM _x x LEFT JOIN _profile p ON p.lan = x.lan_key),
-        c AS (
+        """CREATE OR REPLACE TEMP TABLE _xs AS
+           SELECT coalesce(x.cust_key, p.customer_id) AS customer_id, x.lan_key, x.severity,
+                  x.check_ref, x.amount_at_risk
+           FROM _x x LEFT JOIN _profile p ON p.lan = x.lan_key"""
+    ).fetchall()
+    _score_in_parts(
+        con,
+        "_cust_risk",
+        "customer_id",
+        f"""WITH c AS (
           SELECT customer_id,
                  count(*) AS exceptions,
                  count(*) FILTER (WHERE severity = 'High') AS high,
@@ -349,7 +375,7 @@ def customer_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None)
                  string_agg(DISTINCT check_ref, ', ' ORDER BY check_ref) AS refs,
                  count(DISTINCT lan_key) AS lans_flagged,
                  coalesce(sum(amount_at_risk), 0) AS amount_at_risk
-          FROM e WHERE customer_id IS NOT NULL GROUP BY customer_id),
+          FROM _xs WHERE {{part}} GROUP BY customer_id),
         l AS (
           SELECT customer_id, count(*) AS loans,
                  mode(branch_code ORDER BY branch_code) AS branch_code,
@@ -369,8 +395,9 @@ def customer_scores(con: duckdb.DuckDBPyConnection, scoring: dict | None = None)
                  AS pts_npa,
                floor(greatest(coalesce(l.dpd, 0), 0) / 30.0)
                  * {float(sc["dpd_points_per_30"])} AS pts_dpd
-        FROM c LEFT JOIN l USING (customer_id)"""
-    ).fetchall()
+        FROM c LEFT JOIN l USING (customer_id)""",
+    )
+    con.execute("DROP TABLE _xs").fetchall()
     con.execute(
         """CREATE OR REPLACE TEMP TABLE _cust_risk AS
            SELECT *, round(pts_severity + pts_analytics + pts_amount + pts_npa + pts_dpd, 1)
@@ -395,12 +422,26 @@ def pick_samples(
     with exceptions (completeness tests aside), so each exception type is represented; then
     the highest scores, preferring branches not yet in the sample, up to ``count``. Each
     row carries ``basis``, why it was picked."""
+    if count <= 0:
+        return []
+    # The rows the choice below can reach: the best of each test, of each branch, and the top.
+    best = f"ORDER BY risk_score DESC, {key}"
+    wanted = f"""
+        SELECT {key} FROM (SELECT {key}, risk_score, unnest(string_split(refs, ', ')) AS ref
+                           FROM {table}) QUALIFY row_number() OVER (PARTITION BY ref {best}) = 1
+        UNION SELECT {key} FROM {table}
+              QUALIFY row_number() OVER (PARTITION BY branch_code {best}) <= 2
+        UNION SELECT {key} FROM (SELECT {key} FROM {table} {best} LIMIT {int(count) * 4 + 500})"""
     rows = [
         dict(zip([d[0] for d in cur.description], r, strict=True))
-        for cur in [con.execute(f"SELECT * FROM {table} ORDER BY risk_score DESC, {key}")]
+        for cur in [
+            con.execute(f"""SELECT * FROM (SELECT *, row_number() OVER ({best}) AS _rank
+                                                  FROM {table})
+                                    WHERE {key} IN ({wanted}) ORDER BY _rank""")
+        ]
         for r in cur.fetchall()
     ]
-    if not rows or count <= 0:
+    if not rows:
         return []
     refs = sorted(
         {
@@ -421,18 +462,17 @@ def pick_samples(
     branches = {p.get("branch_code") for p in picked.values()}
     rest = [r for r in rows if r[key] not in picked]
     rest.sort(key=lambda r: (r.get("branch_code") in branches, -float(r["risk_score"] or 0)))
-    rank = {
-        id(r): i for i, r in enumerate(sorted(rows, key=lambda r: -float(r["risk_score"] or 0)))
-    }
     for r in rest:
         if len(picked) >= count:
             break
         new_branch = r.get("branch_code") not in branches
         picked[r[key]] = dict(
             r,
-            basis=f"Risk score rank {rank[id(r)] + 1}"
+            basis=f"Risk score rank {r['_rank']}"
             + (", new branch in the sample" if new_branch else ""),
         )
         branches.add(r.get("branch_code"))
     out = sorted(picked.values(), key=lambda r: -float(r["risk_score"] or 0))
+    for r in out:
+        del r["_rank"]
     return out

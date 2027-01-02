@@ -1821,7 +1821,7 @@ def _exc_query(where: str = "TRUE", extra: str = "") -> str:
         LEFT JOIN _profile p ON p.lan = x.lan_key
         WHERE {where}
         ORDER BY coalesce(c.ord, 1e9), CASE x.severity WHEN 'High' THEN 0 WHEN 'Medium' THEN 1
-                 ELSE 2 END, x.amount_at_risk DESC NULLS LAST, x.entity_id"""
+                 ELSE 2 END, x.amount_at_risk DESC NULLS LAST, x.entity_id, x.xid"""
 
 
 def _prep(r: dict, files: dict, report_name: dict | None = None) -> dict:
@@ -1956,20 +1956,30 @@ def _lanwise(ctx: Ctx, con) -> None:
         Col("Risk score", "risk_score", "num"),
         Col("Risk rating", "risk_rating"),
     ]
-    q = """
-        WITH f AS (
-          SELECT lan_key AS lan,
-                 string_agg(x.check_ref || ' ' || coalesce(c.title, '') || ' (' || x.severity || ')'
-                            || coalesce(': ' || json_extract_string(x.details, '$.reason'), ''),
-                            '; ' ORDER BY c.ord) AS findings
-          FROM _x x LEFT JOIN _checks c ON c.ref = x.check_ref
-          WHERE lan_key IS NOT NULL GROUP BY lan_key)
-        SELECT r.*, f.findings FROM _lan_risk r JOIN f USING (lan)
-        ORDER BY r.risk_score DESC, r.lan"""
+    # In parts, highest score first: the findings of lakhs of loans do not fit in memory at once.
+    con.execute(
+        "CREATE OR REPLACE TEMP TABLE _ranked AS SELECT lan, "
+        "row_number() OVER (ORDER BY risk_score DESC, lan) AS rank FROM _lan_risk"
+    ).fetchall()
+    total = con.execute("SELECT count(*) FROM _ranked").fetchall()[0][0]
     out = _CsvOut(ctx.csv_dir / "lan_wise_exceptions.csv", cols)
     try:
-        for r in _batches(con, q):
-            out.write(r)
+        for i in range(0, total, insights.SCORE_PART):
+            part = f"SELECT * FROM _ranked WHERE rank > {i} AND rank <= {i + insights.SCORE_PART}"
+            q = f"""
+                WITH k AS ({part}),
+                f AS (
+                  SELECT x.lan_key AS lan,
+                         string_agg(x.check_ref || ' ' || coalesce(c.title, '') || ' ('
+                                    || x.severity || ')' || coalesce(
+                                      ': ' || json_extract_string(x.details, '$.reason'), ''),
+                                    '; ' ORDER BY c.ord, x.xid) AS findings
+                  FROM _x x JOIN k ON k.lan = x.lan_key
+                  LEFT JOIN _checks c ON c.ref = x.check_ref GROUP BY x.lan_key)
+                SELECT r.*, f.findings FROM _lan_risk r JOIN f USING (lan) JOIN k USING (lan)
+                ORDER BY k.rank"""
+            for r in _batches(con, q):
+                out.write(r)
     finally:
         out.close()
 
