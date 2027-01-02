@@ -651,6 +651,32 @@ def client_columns(book: Book) -> None:
             "book_status": "WRITTEN_OFF" if written_off else "LIVE",
         }.items():
             r.setdefault(k, v)
+    for i, r in enumerate(book.rows["disbursements"]):
+        dd, amt = r["disbursement_date"], r["disbursement_amount"]
+        staff = f"S-{r['branch_code']}"
+        rate = RATE.get(r["product_type"], 18) / 1200
+        for k, v in {
+            "disbursement_month": f"{dd:%Y%m}",
+            "village": f"Village {i % 40}",
+            "center_creation_date": dd - timedelta(days=200),
+            "submission_date": dd - timedelta(days=1),
+            "submitted_by": staff,
+            "disbursed_by": staff + "-2",
+            "amount_applied": amt,
+            "approved_amount": amt,
+            "emi_amount": d2(float(amt) * rate / (1 - (1 + rate) ** -24)),
+            "cli_premium": d2(float(amt) * 0.02),
+            "hospicash_premium": d2(0),
+            "old_total_outstanding": d2(0),
+            "utr_number": f"UTR{i:09d}",
+            "is_existing_client": "Existing",
+            "processing_fee": d2(0) if amt <= 50000 else d2(float(amt) * 0.0177),
+            "purpose": f"Purpose {i % 7}",
+            "employee_approval": "YES",
+            "application_number": f"APP{i:09d}",
+            "state": f"State {r['branch_code']}",
+        }.items():
+            r.setdefault(k, v)
 
 
 def generate(cfg: Config, out: str | Path) -> Path:

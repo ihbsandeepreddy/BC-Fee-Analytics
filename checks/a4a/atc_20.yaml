@@ -1,0 +1,40 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: ATC-20
+source_sheet: A4A
+source_row: 30.63
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F6 Insurance referral
+risk: BFIL earns a referral fee on policies. Premium far above the usual is mis-selling risk, and no premium
+  where others pay can be cover not given.
+title: Insurance premium taken with the loan
+procedure: '1. Work out the credit life and hospital cash premium as a percentage of each loan.
+
+
+  2. Compare with the other loans of the product.
+
+
+  Flag if: premium negative; no credit life premium where most loans of the product pay it; premium above
+  max_pct of the loan.'
+flag_if: premium negative; no credit life premium where most loans of the product pay it; premium above
+  max_pct of the loan.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - product_type
+  - disbursement_amount
+  - cli_premium
+  - hospicash_premium
+data_source_raw: Disbursement register
+assertions:
+- Accuracy
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_20.sql
+  status: implemented

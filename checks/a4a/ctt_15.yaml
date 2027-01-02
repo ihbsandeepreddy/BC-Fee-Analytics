@@ -1,0 +1,39 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: CTT-15
+source_sheet: A4A
+source_row: 61.72
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A staff ID that suddenly submits several times its usual loans may be under target pressure or may
+  be used by others.
+title: Staff whose lending jumped in a month
+procedure: '1. Count the loans submitted by each staff ID in each month.
+
+
+  2. Compare with the month before.
+
+
+  Flag if: at least min_loans loans and more than times the month before. A staff ID new in the month
+  is compared with the median of all staff.'
+flag_if: at least min_loans loans and more than times the month before. A staff ID new in the month is
+  compared with the median of all staff.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - submitted_by
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Existence
+- Cut-off
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_15.sql
+  status: implemented

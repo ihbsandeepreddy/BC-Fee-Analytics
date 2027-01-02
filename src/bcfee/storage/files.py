@@ -22,15 +22,51 @@ from bcfee.types import sql_str
 
 #: Reports that hold the whole book of each month: a month may come from one file only.
 SNAPSHOTS = ("portfolio", "customer_master")
+#: The date that places a record of each report in the period.
+PERIOD_DATE = {
+    "portfolio": "report_month",
+    "customer_master": "customer_creation_date",
+    "disbursements": "disbursement_date",
+    "collections": "receipt_date",
+    "loan_events": "event_date",
+    "charges": "charge_date",
+    "accounts_opened": "account_opening_date",
+    "cash_transactions": "transaction_date",
+    "insurance": "insurance_date",
+    "scheme_enrolments": "scheme_date",
+    "complaints": "complaint_date",
+    "fee_ledger": "fee_month",
+    "control_totals": "report_month",
+}
+#: Registers of what happened in a period: two files of one month count the same rows twice.
+REGISTERS = (
+    "disbursements", "collections", "charges", "accounts_opened", "cash_transactions",
+    "insurance", "scheme_enrolments",
+)  # fmt: skip
+#: Share of a file's rows from which a month counts as one of the file's months: below it
+#: the rows are late or early entries of its other months.
+MAIN_MONTH = 0.05
 
 
-def month_rows(e: Engagement, silver_path: str) -> dict[str, int]:
-    """Rows of a typed file per month end (``YYYY-MM-DD``), as the tests see the months."""
+def month_column(report: str) -> str:
+    """The column that says which month a row of ``report`` is for."""
+    return "report_month" if report in SNAPSHOTS else PERIOD_DATE[report]
+
+
+def month_rows(e: Engagement, silver_path: str, report: str = "portfolio") -> dict[str, int]:
+    """Rows of a typed file per month end (``YYYY-MM-DD``), as the tests see the months.
+    Rows of a register with no date are left out."""
+    column = month_column(report)
     src = f"read_parquet({sql_str(str(e.absolute(silver_path)))}, hive_partitioning=false)"
     con = duckdb.connect()
     try:
         have = {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()}
-        day = "coalesce(report_month, _tape_date)" if "report_month" in have else "_tape_date"
+        if report in SNAPSHOTS:
+            day = f"coalesce({column}, _tape_date)" if column in have else "_tape_date"
+        elif column in have:
+            day = column
+        else:
+            return {}
         rows = con.execute(
             f"SELECT last_day({day}) AS m, count(*) FROM {src} GROUP BY 1 ORDER BY 1"
         ).fetchall()
@@ -40,15 +76,24 @@ def month_rows(e: Engagement, silver_path: str) -> dict[str, int]:
 
 
 def months(e: Engagement, r: LoadRecord) -> dict[str, int]:
-    """The months in a load. Loads made before these were recorded are read."""
-    if r.months or not r.silver_path or r.report not in SNAPSHOTS:
+    """Rows of a load per month. Loads made before these were recorded are read."""
+    if r.months or not r.silver_path:
         return r.months
-    return month_rows(e, r.silver_path)
+    return month_rows(e, r.silver_path, r.report)
+
+
+def main_months(e: Engagement, r: LoadRecord) -> list[str]:
+    """The months a load is for: every month of a whole-book file, and the months of a
+    register without the few late or early rows."""
+    rows = months(e, r)
+    if r.report in SNAPSHOTS:
+        return list(rows)
+    return [m for m, n in rows.items() if n >= MAIN_MONTH * sum(rows.values())]
 
 
 def clashes(e: Engagement, loads: list[LoadRecord]) -> list[dict]:
     """Files among ``loads`` that would count the same rows twice: the same bytes loaded
-    under two dates, or two whole-book files covering one month."""
+    under two dates, or two files of a whole book or a register covering one month."""
     out: list[dict] = []
     seen: dict[tuple[str, str], LoadRecord] = {}
     for r in loads:
@@ -59,8 +104,8 @@ def clashes(e: Engagement, loads: list[LoadRecord]) -> list[dict]:
     twice = {i for c in out for i in c["load_ids"][1:]}
     by_month: dict[tuple[str, str], list[str]] = {}
     for r in loads:
-        if r.report in SNAPSHOTS and r.load_id not in twice:
-            for m in months(e, r):
+        if r.report in (*SNAPSHOTS, *REGISTERS) and r.load_id not in twice:
+            for m in main_months(e, r):
                 by_month.setdefault((r.report, m), []).append(r.load_id)
     out += [
         {"kind": "same_month", "report": rep, "month": m, "load_ids": ids}

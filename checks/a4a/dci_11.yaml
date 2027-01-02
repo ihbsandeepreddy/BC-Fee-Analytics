@@ -1,0 +1,38 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DCI-11
+source_sheet: A4A
+source_row: 11.61
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: 'A column that is blank, or holds one value on every loan, gives no evidence: payouts cannot be
+  traced without a UTR number.'
+title: Blank and unused columns in the Disbursement register
+procedure: '1. Count the blank cells of every column received.
+
+
+  2. Find the columns that hold one value on every loan (0, NA) and those that only repeat another column.
+
+
+  Flag if: a column is blank on some or all loans, holds one value only, or repeats another column.'
+flag_if: a column is blank on some or all loans, holds one value only, or repeats another column.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - utr_number
+  - application_number
+  - submitted_by
+  - submission_date
+  - emi_amount
+data_source_raw: Disbursement register
+assertions:
+- Completeness
+priority: Core
+impl:
+  kind: python
+  file: checks/a4a/dci_11.py
+  status: implemented

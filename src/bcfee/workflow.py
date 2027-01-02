@@ -27,7 +27,7 @@ from bcfee.intake.mapping import (
     read_own,
     write_confirmed,
 )
-from bcfee.intake.pipeline import LoadRefused
+from bcfee.intake.pipeline import WAITING, LoadRefused
 from bcfee.intake.readers import CSV_SUFFIXES, XLSX_SUFFIXES
 from bcfee.intake.standardise import make_token
 from bcfee.storage import Engagement, Manifest
@@ -137,6 +137,7 @@ def _ingest_one(
     force,
     label: str | None = None,
     on_progress: Callable[[float, str], None] | None = None,
+    from_month: date | None = None,
 ) -> LoadOutcome:
     from bcfee.intake import DetectionError
 
@@ -153,6 +154,7 @@ def _ingest_one(
             force=force,
             on_progress=on_progress,
             refresh=False,  # the caller refreshes the catalog once for the whole batch
+            from_month=from_month,
         )
         return LoadOutcome(label, rec)
     except DetectionError as exc:
@@ -175,6 +177,7 @@ def ingest_uploads(
     pii_key: bytes | None = None,
     force: bool = False,
     on_progress: Callable[[float, str], None] | None = None,
+    from_month: date | None = None,
 ) -> list[LoadOutcome]:
     """Load uploaded files (name, bytes). They are written to a temporary folder under
     their own names (detection uses the name), loaded, and the temporary copy is removed;
@@ -187,8 +190,18 @@ def ingest_uploads(
             p.write_bytes(data)
             out.append(
                 _ingest_one(
-                    e, p, as_on_date, report, sheet, header_row, pii_key, force, None, on_progress
-                )
+                    e,
+                    p,
+                    as_on_date,
+                    report,
+                    sheet,
+                    header_row,
+                    pii_key,
+                    force,
+                    None,
+                    on_progress,
+                    from_month,
+                )  # fmt: skip
             )
             p.unlink(missing_ok=True)
     finally:
@@ -272,6 +285,7 @@ def ingest_paths(
     base: Path | None = None,
     reports: dict[Path, str] | None = None,
     on_progress: Callable[[int, str, float, str], None] | None = None,
+    from_month: date | None = None,
 ) -> list[LoadOutcome]:
     """Load files from disk. With ``base`` the outcomes name each file by its path under
     ``base`` (``Dec/EAD.csv``), so files of the same name in different subfolders differ.
@@ -308,6 +322,7 @@ def ingest_paths(
                 force,
                 label(p),
                 follow(i),
+                from_month,
             )
             for i, p in enumerate(paths)
         ]
@@ -331,9 +346,9 @@ def _confirm_only(e: Engagement, r: LoadRecord, spec, confirmed) -> LoadRecord:
     rec = m.get(r.load_id).model_copy(deep=True)
     rec.mapping = map_headers(load_dictionary(), spec, [x.source for x in r.mapping], confirmed)
     waiting = [x.source for x in rec.mapping if x.method in ("fuzzy", "conflict")]
-    rec.warnings = [w for w in rec.warnings if not w.startswith("headers awaiting confirmation")]
+    rec.warnings = [w for w in rec.warnings if not w.startswith(WAITING)]
     if waiting:
-        rec.warnings.append(f"headers awaiting confirmation: {', '.join(waiting)}")
+        rec.warnings.append(f"{WAITING}: {', '.join(waiting)}")
     m.replace(rec)
     m.write(e)
     return rec

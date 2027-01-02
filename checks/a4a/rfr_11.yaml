@@ -1,0 +1,48 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: RFR-11
+source_sheet: A4A
+source_row: 35.71
+group: 5. Roll-forward & Reconciliation
+group_code: RFR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: Loans in the register but not in the Portfolio file were cancelled, closed at once or left out,
+  yet they still raise the tranche's disbursed amount and lower its 90+ DPD %.
+title: Disbursements of the month in both files, by branch
+procedure: '1. For each branch and month, total the loans of the register.
+
+
+  2. Total the loans of the Portfolio files disbursed in the same month.
+
+
+  3. Compare the count and the amount.
+
+
+  Flag if: the number or the amount of loans differs.'
+flag_if: the number or the amount of loans differs.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+columns:
+  Portfolio file:
+  - lan
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+  Disbursement register:
+  - lan
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Portfolio file, Disbursement register
+assertions:
+- Completeness
+- Occurrence
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/rfr_11.sql
+  status: implemented

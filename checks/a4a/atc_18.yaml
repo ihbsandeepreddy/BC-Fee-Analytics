@@ -1,0 +1,41 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: ATC-18
+source_sheet: A4A
+source_row: 30.61
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan paid out above its approval is unauthorised. A loan with no instalment amount cannot be repaid
+  as agreed.
+title: Applied, approved and disbursed amounts
+procedure: '1. Compare the disbursed amount with the approved and the applied amount.
+
+
+  2. Check that the instalment is above zero and below the loan amount.
+
+
+  Flag if: disbursed amount blank, above or below the approved amount; approved above applied; instalment
+  blank, zero or as large as the loan.'
+flag_if: disbursed amount blank, above or below the approved amount; approved above applied; instalment
+  blank, zero or as large as the loan.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - amount_applied
+  - approved_amount
+  - disbursement_amount
+  - emi_amount
+data_source_raw: Disbursement register
+assertions:
+- Occurrence
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_18.sql
+  status: implemented

@@ -1,0 +1,41 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DBR-18
+source_sheet: A4A
+source_row: 56.74
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'A new loan that first pays off an old one keeps the old loan from turning NPA (Fraud Risk Assessment:
+  Evergreening).'
+title: New loan used to close an old loan
+procedure: '1. List the loans with an old loan number or an old balance adjusted in the register.
+
+
+  2. Read the old loan''s days past due in the Portfolio file.
+
+
+  Flag if: the new loan closes an old loan. High when the old loan was 30 days past due or more.'
+flag_if: the new loan closes an old loan. High when the old loan was 30 days past due or more.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - old_lan
+  - old_principal_outstanding
+  - old_interest_outstanding
+  - old_total_outstanding
+  - old_net_payable
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Classification
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_18.sql
+  status: implemented

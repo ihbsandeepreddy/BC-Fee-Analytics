@@ -50,6 +50,7 @@ from bcfee.categories import norm as categories_norm
 from bcfee.checks.sql import prepare
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.mapping import loaded_columns, map_headers, read_confirmed, read_own
+from bcfee.intake.pipeline import WAITING
 from bcfee.schemas import Disposition
 from bcfee.storage import Engagement, Manifest, files, refresh_catalog
 from bcfee.types import clean_sql, quote_ident
@@ -174,12 +175,19 @@ class Job:
 
 
 LOAD_JOB = "Load files"
+#: The part of a load's percentage for the files; the rest is for the fee tables.
+LOAD_SHARE = 0.6
 EXPORT_JOB = "Write outputs"
 
 
 #: After a load that outlived its window, a call this recent means the app is open again
 #: (an open page calls at least once a minute, even minimised).
 REOPEN_SECONDS = 90
+
+
+def _unconfirmed(outcomes: list[dict[str, Any]] | None) -> bool:
+    """Whether a loaded file has headings that wait for the auditor."""
+    return any(w.startswith(WAITING) for o in outcomes or [] for w in o.get("warnings") or [])
 
 
 def _personal(d, column: str) -> bool:
@@ -450,6 +458,9 @@ class Service:
         tape = _parse_date(q.get("tape"), "as-on date")
         if tape is None:
             raise ApiError(400, "Enter the as-on date of these files (the month or period end).")
+        first = _parse_date(q.get("from_month"), "first month")
+        if first and first.replace(day=1) > tape:
+            raise ApiError(400, "The first month of the file is after its last month.")
         hdr = q.get("header_row") or None
         try:
             hdr = int(hdr) if hdr else None
@@ -461,6 +472,7 @@ class Service:
             "sheet": q.get("sheet") or None,
             "header_row": hdr,
             "force": str(q.get("force", "")).lower() in ("1", "true", "yes"),
+            "from_month": first,
         }
 
     @staticmethod
@@ -479,6 +491,7 @@ class Service:
                 "rows": r.rows_silver if r else None,
                 "rejected": r.rows_rejected if r else None,
                 "warnings": r.warnings if r else [],
+                "months": list(r.months.items()) if r else [],
             }
         )
 
@@ -497,7 +510,7 @@ class Service:
                 job.total, job.current = 1, file_name
 
                 def follow(share: float, stage: str) -> None:
-                    job.share, job.stage = share, stage
+                    job.share, job.stage = share * LOAD_SHARE, stage
 
                 outs = workflow.ingest_uploads(
                     e, [(file_name, data)], tape, pii_key=k, on_progress=follow, **opts
@@ -617,7 +630,8 @@ class Service:
             job.total = len(paths)
 
             def follow(done: int, file: str, share: float, stage: str) -> None:
-                job.done, job.current, job.share, job.stage = done, file, share, stage
+                job.done, job.current = done, file
+                job.share, job.stage = share * LOAD_SHARE, stage
 
             outs = workflow.ingest_paths(
                 e, paths, tape, pii_key=k, on_progress=follow, **kw, **opts
@@ -657,6 +671,7 @@ class Service:
                 "missing_required": r.missing_required,
                 "warnings": r.warnings,
                 "loaded_at": r.loaded_at,
+                "months": files.main_months(e, r),
             }
             for r in sorted(Manifest.read(e).kept_loads(), key=lambda x: (x.report, x.as_on_date))
         ]
@@ -682,7 +697,7 @@ class Service:
                         "name": d.report(r.report).name,
                         "file": r.source_name,
                         "as_on": r.as_on_date,
-                        "months": list(files.months(e, r)),
+                        "months": list(files.main_months(e, r)),
                         "rows": r.rows_silver,
                         "amount": r.control_totals.get("closing_pos"),
                         "loaded_at": r.loaded_at,
@@ -859,7 +874,8 @@ class Service:
                 self._need_key(e, k)
 
                 def follow(done: int, file: str, share: float, stage: str) -> None:
-                    job.done, job.current, job.share, job.stage = done, file, share, stage
+                    job.done, job.current = done, file
+                    job.share, job.stage = share * LOAD_SHARE, stage
 
                 try:
                     recs = workflow.confirm_mappings(
@@ -1489,9 +1505,15 @@ class Service:
                 try:
                     with keep_awake():
                         job.result = work(job)
-                        if self.loads_due[-1] is job:  # the last one waiting
-                            job.share, job.stage = 0.99, "Preparing the fee tables"
-                            self._prepare(e)
+                        # The last one waiting makes the fee tables, unless columns are
+                        # still to be confirmed: confirming them changes the tables again.
+                        if self.loads_due[-1] is job and not _unconfirmed(job.result):
+
+                            def follow(share: float, stage: str) -> None:
+                                job.share, job.stage = LOAD_SHARE + (1 - LOAD_SHARE) * share, stage
+
+                            follow(0.0, "Preparing the fee tables")
+                            self._prepare(e, follow)
                     job.state = "done"
                 except Exception as exc:  # noqa: BLE001 - shown to the auditor
                     known = isinstance(exc, ApiError)
@@ -1509,12 +1531,12 @@ class Service:
         return job.view()
 
     @staticmethod
-    def _prepare(e: Engagement) -> None:
+    def _prepare(e: Engagement, on_progress=None) -> None:
         """Make a large book's fee tables ready before a screen asks for them. A failure is
         left for that screen, which tries again and shows it."""
         try:
             with keep_awake():
-                prepare(e)
+                prepare(e, on_progress)
         except Exception:  # noqa: BLE001
             pass
 

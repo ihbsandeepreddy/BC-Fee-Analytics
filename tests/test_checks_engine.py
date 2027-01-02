@@ -153,8 +153,8 @@ def test_param_override_and_period(loaded, catalog):
 
 def test_real_catalog_is_fully_implemented():
     specs = load_catalog(sheets=("a4a", "a4b"))
-    assert len(specs) == 137
-    assert sum(s.sheet == "A4A" for s in specs.values()) == 103
+    assert len(specs) == 155
+    assert sum(s.sheet == "A4A" for s in specs.values()) == 119
     for spec in specs.values():
         assert spec.impl_status == "implemented", spec.ref
         impl = load_implementation(spec)

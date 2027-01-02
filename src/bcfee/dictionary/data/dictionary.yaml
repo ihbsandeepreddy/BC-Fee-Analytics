@@ -3,7 +3,7 @@
 #   bcfee dictionary build --workbook <A4A.xlsx> --fraud <A4B.xlsx>
 # Do not edit by hand: change the workbook (or the data files) and rebuild.
 # physical_type is derived (see bcfee.types) and ignored on load.
-source: a4a.xlsx + a4b.xlsx
+source: BFIL BC Fee Analytics Program - A4A.xlsx + BFIL BC Fee Fraud Analytics - A4B.xlsx
 reports:
 - name: Portfolio file
   number: '1'
@@ -334,6 +334,7 @@ reports:
     format: Number, 2 decimals (₹)
     aliases:
     - DISBURSEMENT_AMOUNT
+    - Loan Amount Disbursed
     - Disbursed Amount
     - Disbursal Amount
     - Loan Amount
@@ -1568,6 +1569,7 @@ reports:
     format: Number, 2 decimals (₹)
     aliases:
     - DISBURSEMENT_AMOUNT
+    - Loan Amount Disbursed
     - Disbursed Amount
     - Disbursal Amount
     - Loan Amount
@@ -1649,11 +1651,424 @@ reports:
     - Parent Loan No
     - Top Up of LAN
     - Original LAN
+    - Old Loan AccountID
+    - Old Loan Account No
     procedure_refs:
     - FBF-03
     - FSB-01
     - NPA-03
     description: Earlier loan number, if renewal or top-up. Else blank
+  - name: disbursement_month
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - DISBURSEMENT_MONTH
+    - Disb Mnth
+    - Disb Month
+    procedure_refs: []
+    description: Month of disbursement as written in the file, such as 202610.
+    origin: client
+  - name: village
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - VILLAGE
+    - Village Name
+    procedure_refs: []
+    description: Village of the borrower.
+    origin: client
+  - name: center_creation_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: None
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - CENTER_CREATION_DATE
+    - Centre Creation Date
+    - Center Creation Dt
+    procedure_refs: []
+    description: Date the borrower's centre was formed.
+    origin: client
+  - name: submission_date
+    data_type: Date
+    physical_type: DATE
+    required: N
+    scope: None
+    pii: false
+    format: Date (DD-MM-YYYY)
+    aliases:
+    - SUBMISSION_DATE
+    - Submitted Date
+    - Date of Submission
+    procedure_refs: []
+    description: Date the loan was submitted for disbursement.
+    origin: client
+  - name: submitted_by
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - SUBMITTED_BY
+    - Submitted By ID
+    procedure_refs: []
+    description: Staff ID that submitted the loan.
+    origin: client
+  - name: disbursed_by
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - DISBURSED_BY
+    - Disbursement Made By
+    procedure_refs: []
+    description: Staff ID that paid out the loan.
+    origin: client
+  - name: amount_applied
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - AMOUNT_APPLIED
+    - Loan Amount Applied
+    - Applied Amount
+    procedure_refs: []
+    description: Loan amount applied for.
+    origin: client
+  - name: approved_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - APPROVED_AMOUNT
+    - Loan Amount Approved
+    - Amount Approved
+    procedure_refs: []
+    description: Loan amount approved.
+    origin: client
+  - name: emi_amount
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - EMI_AMOUNT
+    - EMI
+    - Instalment Amount
+    procedure_refs: []
+    description: Instalment amount.
+    origin: client
+  - name: cli_premium
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - CLI_PREMIUM
+    - Insurance Premium - CLI
+    - CLI Premium Amount
+    procedure_refs: []
+    description: Credit life insurance premium taken with the loan.
+    origin: client
+  - name: hospicash_premium
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - HOSPICASH_PREMIUM
+    - Insurance Premium - Hospi Cash
+    - Hospi Cash Premium
+    procedure_refs: []
+    description: Hospital cash insurance premium taken with the loan.
+    origin: client
+  - name: old_principal_outstanding
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - OLD_PRINCIPAL_OUTSTANDING
+    procedure_refs: []
+    description: Principal due on the old loan that the new loan closes.
+    origin: client
+  - name: old_interest_outstanding
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - OLD_INTEREST_OUTSTANDING
+    procedure_refs: []
+    description: Interest due on the old loan that the new loan closes.
+    origin: client
+  - name: old_net_of_interest_reversal
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - OLD_NET_OF_INTEREST_REVERSAL
+    - Old Net of Interest Paid Reversal
+    procedure_refs: []
+    description: Old Net of Interest Paid Reversal, as reported.
+    origin: client
+  - name: old_total_outstanding
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - OLD_TOTAL_OUTSTANDING
+    - Old Loan Total Outstanding
+    procedure_refs: []
+    description: Total due on the old loan that the new loan closes.
+    origin: client
+  - name: old_net_payable
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - OLD_NET_PAYABLE
+    - Old Net Payable Amount
+    procedure_refs: []
+    description: Amount paid to the customer after closing the old loan.
+    origin: client
+  - name: utr_number
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - UTR_NUMBER
+    - UTR No
+    - UTR
+    procedure_refs: []
+    description: Bank reference of the payout.
+    origin: client
+  - name: is_existing_client
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - IS_EXISTING_CLIENT
+    - Existing Client
+    - New or Existing Client
+    procedure_refs: []
+    description: Whether the customer is new or existing, as reported.
+    origin: client
+  - name: scheme_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - SCHEME_NAME
+    - Scheme Description
+    procedure_refs: []
+    description: Scheme, as reported.
+    origin: client
+  - name: processing_fee
+    data_type: Amount
+    physical_type: DECIMAL(18,2)
+    required: N
+    scope: None
+    pii: false
+    format: Number, 2 decimals (₹)
+    aliases:
+    - PROCESSING_FEE
+    - Processing Fees
+    - LPF Amount
+    procedure_refs: []
+    description: Loan processing fee.
+    origin: client
+  - name: occupation
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - OCCUPATION
+    procedure_refs: []
+    description: Occupation of the borrower.
+    origin: client
+  - name: customer_classification
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - CUSTOMER_CLASSIFICATION
+    procedure_refs: []
+    description: Class or activity of the customer, as reported.
+    origin: client
+  - name: disbursing_employee_id
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - DISBURSING_EMPLOYEE_ID
+    - Emp_Disburse_Id
+    procedure_refs: []
+    description: Staff ID recorded for the payout.
+    origin: client
+  - name: employee_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: true
+    format: Text
+    aliases:
+    - EMPLOYEE_NAME
+    - Emp_Disburse_Name
+    procedure_refs: []
+    description: Name of the staff member recorded for the payout (kept as a token).
+    origin: client
+  - name: employee_approval
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - EMPLOYEE_APPROVAL
+    - Emp_Approval
+    procedure_refs: []
+    description: Approval recorded, as reported.
+    origin: client
+  - name: employee_incentive
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - EMPLOYEE_INCENTIVE
+    - Employee Incentive Amount
+    procedure_refs: []
+    description: Employee incentive, as reported.
+    origin: client
+  - name: application_number
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - APPLICATION_NUMBER
+    - Application No
+    procedure_refs: []
+    description: Loan application number.
+    origin: client
+  - name: purpose
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - PURPOSE
+    - Loan Purpose
+    procedure_refs: []
+    description: Purpose of the loan.
+    origin: client
+  - name: branch_name
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - BRANCH_NAME
+    - Branch Name
+    procedure_refs: []
+    description: Name of the branch.
+    origin: client
+  - name: state
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - STATE
+    - State Name
+    procedure_refs: []
+    description: State of the branch.
+    origin: client
+  - name: rural_urban
+    data_type: Text
+    physical_type: VARCHAR
+    required: N
+    scope: None
+    pii: false
+    format: Text
+    aliases:
+    - RURAL_URBAN
+    - Location
+    - Area Type
+    procedure_refs: []
+    description: Rural or urban.
+    origin: client
 - name: Collections file
   number: '4'
   slug: collections

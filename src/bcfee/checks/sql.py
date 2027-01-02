@@ -70,6 +70,7 @@ import re
 import shutil
 import threading
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -163,14 +164,21 @@ CREATE OR REPLACE TEMP VIEW v_loan AS
   SELECT * EXCLUDE (_rn) FROM (
     SELECT *, row_number() OVER (PARTITION BY lan ORDER BY month DESC, _row_no) AS _rn
     FROM v_portfolio WHERE lan IS NOT NULL) WHERE _rn = 1;
+-- each loan as in the latest month it is in: what the fee, the register and the loan lists need
+CREATE OR REPLACE TEMP VIEW v_last AS
+  SELECT * EXCLUDE (_rn) FROM (
+    SELECT lan, customer_id, branch_code, product_type, disbursement_date, disbursement_amount,
+           closing_pos, dpd, asset_class,
+           row_number() OVER (PARTITION BY lan ORDER BY month DESC, _row_no) AS _rn
+    FROM v_portfolio WHERE lan IS NOT NULL) WHERE _rn = 1;
+-- every loan of the Disbursement register and the Portfolio file, the register's terms first
 CREATE OR REPLACE TEMP VIEW v_disb AS
   WITH reg AS (
     SELECT * EXCLUDE (_rn) FROM (
-      SELECT *, row_number() OVER (PARTITION BY lan ORDER BY _row_no) AS _rn
-      FROM silver_disbursements WHERE lan IS NOT NULL) WHERE _rn = 1),
-  pf AS (
-    SELECT lan, customer_id, branch_code, product_type, disbursement_date, disbursement_amount
-    FROM v_loan)
+      SELECT lan, customer_id, branch_code, product_type, disbursement_date, disbursement_amount,
+             disbursement_mode, old_lan, _row_no, _load_id,
+             row_number() OVER (PARTITION BY lan ORDER BY _row_no) AS _rn
+      FROM silver_disbursements WHERE lan IS NOT NULL) WHERE _rn = 1)
   SELECT coalesce(reg.lan, pf.lan) AS lan,
          coalesce(reg.customer_id, pf.customer_id) AS customer_id,
          coalesce(reg.branch_code, pf.branch_code) AS branch_code,
@@ -179,17 +187,14 @@ CREATE OR REPLACE TEMP VIEW v_disb AS
          coalesce(reg.disbursement_amount, pf.disbursement_amount) AS disbursement_amount,
          reg.disbursement_mode, reg.old_lan, reg.lan IS NOT NULL AS in_register,
          last_day(coalesce(reg.disbursement_date, pf.disbursement_date)) AS tranche,
-         reg._row_no, reg._load_id
-  FROM reg FULL OUTER JOIN pf ON pf.lan = reg.lan;
+         -- the fee follows the product of the Portfolio file, as the balances of the tranche do
+         coalesce(pf.product_type, reg.product_type) AS fee_product,
+         pf.closing_pos, pf.dpd, pf.asset_class, reg._row_no, reg._load_id
+  FROM reg FULL OUTER JOIN v_last pf ON pf.lan = reg.lan;
 CREATE OR REPLACE TEMP VIEW v_profile AS
-  SELECT coalesce(d.lan, l.lan) AS lan,
-         coalesce(d.customer_id, l.customer_id) AS customer_id,
-         coalesce(d.branch_code, l.branch_code) AS branch_code,
-         coalesce(d.product_type, l.product_type) AS product_type,
-         coalesce(d.disbursement_date, l.disbursement_date) AS disbursement_date,
-         coalesce(d.disbursement_amount, l.disbursement_amount) AS disbursement_amount,
-         l.closing_pos, l.dpd, l.asset_class, coalesce(l.dpd, 0) > 90 AS npa_flag
-  FROM v_disb d FULL OUTER JOIN v_loan l ON l.lan = d.lan;
+  SELECT lan, customer_id, branch_code, product_type, disbursement_date, disbursement_amount,
+         closing_pos, dpd, asset_class, coalesce(dpd, 0) > 90 AS npa_flag
+  FROM v_disb;
 CREATE OR REPLACE TEMP VIEW v_coll AS
   SELECT *, last_day(receipt_date) AS month, coalesce(reversal_flag, FALSE) AS is_reversed
   FROM silver_collections;
@@ -219,7 +224,7 @@ CREATE OR REPLACE TEMP VIEW v_std_aum AS
   LEFT JOIN c p ON p.month = m.prev_month AND p.product_type = c.product_type;
 CREATE OR REPLACE TEMP VIEW v_tranche AS
   WITH t AS (
-    SELECT p.month, coalesce(p.product_type, d.product_type, 'NOT MAPPED') AS product_type,
+    SELECT p.month, coalesce(p.product_type, d.fee_product, 'NOT MAPPED') AS product_type,
            coalesce(d.branch_code, p.branch_code, '(blank)') AS branch_code, d.tranche,
            sum(CASE WHEN p.dpd > 90 AND p.is_live
                     THEN p.closing_pos ELSE 0 END) AS gnpa_pos,
@@ -238,7 +243,7 @@ CREATE OR REPLACE TEMP VIEW v_tranche AS
     LEFT JOIN v_extra x ON x._load_id = p._load_id AND x._row_no = p._row_no
     WHERE d.tranche IS NOT NULL GROUP BY ALL),
   amt AS (
-    SELECT coalesce(product_type, 'NOT MAPPED') AS product_type,
+    SELECT coalesce(fee_product, 'NOT MAPPED') AS product_type,
            coalesce(branch_code, '(blank)') AS branch_code, tranche,
            sum(disbursement_amount) AS disbursed, count(*) AS loans
     FROM v_disb WHERE tranche IS NOT NULL GROUP BY ALL)
@@ -520,7 +525,18 @@ CREATE OR REPLACE TEMP VIEW v_fee_compare AS
 
 #: Helper views that read every loan of every month, in the order they build on each other.
 #: On a large book each is worked out once and kept (see :func:`_keep`).
-KEPT = ("v_extra", "v_disb", "v_profile", "v_std_aum", "v_tranche", "v_mom", "v_moves")
+KEPT = ("v_extra", "v_last", "v_disb", "v_std_aum", "v_tranche", "v_mom", "v_moves")
+#: What each of them is called on the screen, and its usual share of the time.
+TABLES = {
+    "v_extra": ("repeated loans", 3),
+    "v_last": ("latest month of each loan", 6),
+    "v_disb": ("disbursements", 5),
+    "v_std_aum": ("Standard AUM", 1),
+    "v_tranche": ("tranches", 5),
+    "v_moves": ("month on month", 10),
+}
+#: Those that read the Disbursement register too: loading one leaves the others as they are.
+FROM_REGISTER = ("v_disb", "v_tranche")
 #: Those that compare two months: empty, and not worked out, with one.
 MONTHLY = ("v_mom", "v_moves")
 #: The figures of v_moves, which add up over its loans.
@@ -562,22 +578,30 @@ def _kept_files(e: Engagement) -> dict[str, Path]:
     loads = [r for r in Manifest.read(e).current_loads() if r.silver_path]
     if sum(r.rows_silver for r in loads if r.report == "portfolio") < KEEP_ROWS:
         return {}
-    made_from = [
-        sorted(r.silver_path for r in loads if r.report in ("portfolio", "disbursements")),
-        saved(e),
-        macros_sql(),
-    ]
+    paths = {
+        rep: sorted(r.silver_path for r in loads if r.report == rep)
+        for rep in ("portfolio", "disbursements")
+    }
+    maps = saved(e)
+    of = {
+        rep: {k: v for k, v in maps.items() if k.startswith(rep + ".")}
+        for rep in ("portfolio", "disbursements")
+    }
+    made_from = [paths["portfolio"], of["portfolio"], macros_sql()]
 
     def mark(name: str) -> str:
         # Views build on earlier ones only: one that changes leaves the files before it.
         upto = _VIEWS.index("CREATE OR REPLACE", _VIEWS.index(f"TEMP VIEW {name} AS"))
-        text = json.dumps([*made_from, _VIEWS[:upto]], sort_keys=True)
+        register = [paths["disbursements"], of["disbursements"]] if name in FROM_REGISTER else []
+        text = json.dumps([*made_from, register, _VIEWS[:upto]], sort_keys=True)
         return hashlib.sha256(text.encode()).hexdigest()[:16]
 
     return {name: e.root / "cache" / f"{name}-{mark(name)}.parquet" for name in KEPT}
 
 
-def prepare(e: Engagement) -> dict[str, Path]:
+def prepare(
+    e: Engagement, on_progress: Callable[[float, str], None] | None = None
+) -> dict[str, Path]:
     """Keep the :data:`KEPT` views of a large book as files in ``cache/``; returns the files.
 
     The fee queries read the tranches several times over; on crores of loans that repeats a
@@ -587,7 +611,8 @@ def prepare(e: Engagement) -> dict[str, Path]:
 
     Making them takes minutes on a full book, so it is done once: at the end of a load, and
     otherwise by whichever screen needs them first while the others wait. It does not open the
-    engagement's catalog, which other screens go on using."""
+    engagement's catalog, which other screens go on using. ``on_progress(share done, stage)``
+    is called before each table."""
     files = _kept_files(e)
     if all(p.exists() for p in files.values()):
         return files
@@ -606,13 +631,28 @@ def prepare(e: Engagement) -> dict[str, Path]:
             con.execute("SET preserve_insertion_order = false").fetchall()
             refresh_catalog(e, con=con)
             install(con)
+            monthly = not all(files[name].exists() for name in MONTHLY)
+            to_make = [n for n, p in files.items() if n not in MONTHLY and not p.exists()]
+            steps = [*to_make, *(["v_moves"] if monthly else [])]
+            size = [TABLES[n][1] for n in steps]
+
+            def say(name: str) -> None:
+                if on_progress:
+                    i = steps.index(name)
+                    on_progress(
+                        sum(size[:i]) / sum(size),
+                        f"Preparing the fee tables ({i + 1} of {len(steps)}): {TABLES[name][0]}",
+                    )
+
             for name, path in files.items():
-                if name not in MONTHLY and not path.exists():
+                if name in to_make:
+                    say(name)
                     _keep(con, name, path)
                     _read_kept(con, name, path)
                 elif path.exists():
                     _read_kept(con, name, path)
-            if not all(files[name].exists() for name in MONTHLY):
+            if monthly:
+                say("v_moves")
                 _keep_monthly(con, files, spill)
         finally:
             con.close()

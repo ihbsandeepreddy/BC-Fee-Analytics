@@ -1,0 +1,47 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DCI-12
+source_sheet: A4A
+source_row: 11.62
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: The same state, branch or customer class under two spellings is counted as two groups, and one branch
+  name under two codes can split a branch's loans.
+title: Labels and codes in the Disbursement register
+procedure: '1. Compare the labels of state, location, customer classification, purpose and scheme without
+  case, spaces and signs.
+
+
+  2. Compare each branch code with its name and state, and each branch name with its codes.
+
+
+  3. Count the villages given only as a number.
+
+
+  Flag if: two spellings of one label; a branch code with two names or states; a branch name with two
+  codes; villages with no name.'
+flag_if: two spellings of one label; a branch code with two names or states; a branch name with two codes;
+  villages with no name.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - state
+  - rural_urban
+  - customer_classification
+  - purpose
+  - scheme_name
+  - branch_code
+  - branch_name
+  - village
+data_source_raw: Disbursement register
+assertions:
+- Accuracy
+- Classification
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_12.sql
+  status: implemented

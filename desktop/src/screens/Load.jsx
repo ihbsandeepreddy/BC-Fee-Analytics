@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Header, Card, Btn, Field, Badge, Msg, NeedEngagement, plural } from "../ui.jsx";
-import { api, bytes, count, dmy } from "../api.js";
+import { api, bytes, count, dmy, monthName as month } from "../api.js";
 
 const MAX_IN_WINDOW = 200 * 1024 * 1024; // larger files are read by the engine, from disk
 const OK = /\.(csv|txt|tsv|xlsx|xlsm)$/i;
@@ -10,6 +10,9 @@ const KEY_NOTE = {
   match: ["lime", "Key matches this engagement."],
   mismatch: ["orange", "This is not the key this engagement was loaded with."],
 };
+
+// The last day of a month given as yyyy-mm, as yyyy-mm-dd.
+const monthEnd = (m) => m && `${m}-${new Date(+m.slice(0, 4), +m.slice(5), 0).getDate()}`;
 
 function Outcomes({ outs }) {
   if (!outs.length) return null;
@@ -21,7 +24,7 @@ function Outcomes({ outs }) {
         {outs.map((o, i) => (
           <div className="row" key={i}>
             <span className="grow left"><b>{o.file}</b><br />
-              {o.ok ? <span className="muted">{o.report} · as on {o.tape} · {count(o.rows)} rows · {count(o.rejected)} rejected{o.warnings.length ? " · " + o.warnings.join("; ") : ""}</span>
+              {o.ok ? <span className="muted">{o.report} · as on {o.tape} · {count(o.rows)} rows · {count(o.rejected)} rejected{(o.months || []).length > 1 ? " · " + o.months.map(([m, n]) => `${month(m)}: ${count(n)} rows`).join(", ") : ""}{o.warnings.length ? " · " + o.warnings.join("; ") : ""}</span>
                 : <span className="err">{o.error}{o.candidates.length ? ` Best matches: ${o.candidates.join(", ")}. Pick the report and load it again.` : ""}</span>}
             </span>
             <Badge tone={!o.ok ? "orange" : o.status === "silver" ? "lime" : "violet"}>{!o.ok ? "Failed" : o.status === "silver" ? "Loaded" : "Needs mapping"}</Badge>
@@ -56,7 +59,10 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
   const [folder, setFolder] = useState("");
   const [found, setFound] = useState([]);
   const [picked, setPicked] = useState([]);
+  const [several, setSeveral] = useState(false); // one month in the file, or several
   const [tape, setTape] = useState("");
+  const [first, setFirst] = useState(""); // first and last month (yyyy-mm) of a file of several
+  const [last, setLast] = useState("");
   const [report, setReport] = useState("");
   const [sheet, setSheet] = useState("");
   const [hdr, setHdr] = useState("");
@@ -103,10 +109,13 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
     setFiles((f) => [...f, ...picked.filter((x) => x.size <= MAX_IN_WINDOW)]);
   };
   const good = files.filter((f) => OK.test(f.name));
-  const opts = { tape, report, sheet, header_row: hdr, force: force ? "1" : "" };
+  const asOn = several ? monthEnd(last) : tape;
+  const opts = { tape: asOn, from_month: several ? first && first + "-01" : tape, report, sheet, header_row: hdr, force: force ? "1" : "" };
   const ks = overview?.key_status || "none";
   const ready = () => {
-    if (!tape) { setErr("Enter the as-on date of these files (the month or period end)."); return false; }
+    if (several && (!first || !last)) { setErr("Enter the first and the last month in the file."); return false; }
+    if (several && first >= last) { setErr("The last month must be after the first month. For one month, choose \"One month in the file\"."); return false; }
+    if (!asOn) { setErr("Enter the as-on date of these files (the month end)."); return false; }
     if (ks === "mismatch") { setErr("The PII key does not match this engagement. Check the key."); return false; }
     setErr(""); return true;
   };
@@ -173,7 +182,7 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
     setBusy(""); setSent((n) => n + 1);
   };
   const [tone, note] = KEY_NOTE[ks];
-  const sameDate = (disk?.files || []).filter((f) => f.as_on === tape);
+  const sameDate = (disk?.files || []).filter((f) => f.as_on === asOn);
   const free = async () => {
     setAsked(false); setErr("");
     try { setDisk(await api.freeSpace(engagement)); } catch (e) { setErr(e.message); }
@@ -264,8 +273,16 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
               {found.length > 0 && <label className="check"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I have checked the report of each selected file{picked.some((f) => !chosen[f]) ? ` (${picked.filter((f) => !chosen[f]).length} still to name: they will be detected on load)` : ""}</label>}
             </>
           )}
+          <div className="chips" role="radiogroup" aria-label="Months in the file">
+            <button role="radio" aria-checked={!several} className={"chip" + (several ? "" : " dark")} onClick={() => setSeveral(false)}>One month in the file</button>
+            <button role="radio" aria-checked={several} className={"chip" + (several ? " dark" : "")} onClick={() => setSeveral(true)}>Several months in the file</button>
+          </div>
+          {several && <p className="muted small" style={{ margin: 0 }}>Enter the first and last month. Each row is used in the month of its own date (the disbursement date in the Disbursement register, the month column in the Portfolio file), and after the load you see the months found with their rows.</p>}
           <div className="grid4">
-            <Field id="asof" label="As-on date (period end)"><input id="asof" type="date" value={tape} onChange={(e) => setTape(e.target.value)} /></Field>
+            {several ? <>
+              <Field id="m1" label="First month in the file"><input id="m1" type="month" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
+              <Field id="m2" label="Last month in the file"><input id="m2" type="month" value={last} onChange={(e) => setLast(e.target.value)} /></Field>
+            </> : <Field id="asof" label="As-on date (month end)"><input id="asof" type="date" value={tape} onChange={(e) => setTape(e.target.value)} /></Field>}
             <Field id="rep" label="Report">
               <select id="rep" value={report} onChange={(e) => setReport(e.target.value)}>
                 <option value="">Detect automatically</option>
@@ -276,12 +293,12 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
             <Field id="hr" label="Header row (optional)"><input id="hr" type="number" min="1" value={hdr} onChange={(e) => setHdr(e.target.value)} /></Field>
           </div>
           <label className="check"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />Reload even if this exact file was loaded before</label>
-          {sameDate.length > 0 && <Msg tone="info">Already loaded as on {dmy(tape)}: {sameDate.map((f) => `${f.name} (${f.file})`).join(", ")}. A different file for the same report and date replaces it. Files of another month need their own month end here, and are kept beside it.</Msg>}
+          {sameDate.length > 0 && <Msg tone="info">Already loaded as on {dmy(asOn)}: {sameDate.map((f) => `${f.name} (${f.file})`).join(", ")}. A different file for the same report and date replaces it. Files of another month need their own month end here, and are kept beside it.</Msg>}
           <Msg tone="err">{err}</Msg>
           {tab === "upload"
             ? <Btn disabled={!good.length || !!busy} onClick={loadUploads}>{busy || `Load ${good.length || ""} file${good.length === 1 ? "" : "s"}`}</Btn>
             : <Btn disabled={!picked.length || !!busy} onClick={loadFolder}>{busy || `Load ${picked.length} selected file${picked.length === 1 ? "" : "s"}`}</Btn>}
-          <p className="muted small">Load the 11 reports for the year with the period end as the as-on date (monthly files: one month at a time). The report, header row and column names are detected for you.</p>
+          <p className="muted small">A file of one month takes its month end as the as-on date. A file with more than one month (a quarter, the year) goes under "Several months in the file". The report, header row and column names are detected for you.</p>
         </Card>
       </div>
       {active.length > 0 && (
@@ -296,9 +313,9 @@ export default function Load({ go, engagement, overview, refresh, piiKey, change
         <h2>Loaded so far</h2>
         {loads === null ? <p className="muted">Loading…</p> : loads.length === 0 ? <p className="muted">Nothing loaded yet.</p> : (
           <div className="table-wrap"><table>
-            <thead><tr><th>Report</th><th>As on</th><th>File</th><th>Status</th><th className="r">Rows</th><th className="r">Rejected</th><th className="r">Duplicate keys</th><th>Missing required</th></tr></thead>
+            <thead><tr><th>Report</th><th>Months</th><th>File</th><th>Status</th><th className="r">Rows</th><th className="r">Rejected</th><th className="r">Duplicate keys</th><th>Missing required</th></tr></thead>
             <tbody>{loads.map((r) => (
-              <tr key={r.load_id}><td>{r.report}</td><td>{r.tape}</td><td>{r.file}</td><td><Badge tone={r.status === "silver" ? "lime" : "violet"}>{r.status === "silver" ? "Loaded" : "Needs mapping"}</Badge></td>
+              <tr key={r.load_id}><td>{r.report}</td><td>{(r.months || []).length > 1 ? r.months.map(month).join(", ") : month((r.months || [])[0] || r.tape)}</td><td>{r.file}</td><td><Badge tone={r.status === "silver" ? "lime" : "violet"}>{r.status === "silver" ? "Loaded" : "Needs mapping"}</Badge></td>
                 <td className="r">{count(r.rows)}</td><td className="r">{count(r.rejected)}</td><td className="r">{count(r.duplicate_keys)}</td><td>{r.missing_required.join(", ")}</td></tr>
             ))}</tbody>
           </table></div>

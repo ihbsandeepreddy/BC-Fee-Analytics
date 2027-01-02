@@ -1,0 +1,39 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: FEF-11
+source_sheet: A4B
+source_row: 45
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- All fees
+- Loss to customers or BFIL
+risk: 'A loan paid in cash with no staff ID or submission date cannot be traced to the person who handed
+  over the money (Fraud Risk Assessment: staff keep part of a loan paid in cash).'
+title: Loans with no staff ID, above all cash loans
+procedure: '1. List the loans with no staff ID or no submission date in the register.
+
+
+  2. Show whether they were paid in cash.
+
+
+  Flag if: no staff ID or submission date where the other loans have them. High when paid in cash.'
+flag_if: no staff ID or submission date where the other loans have them. High when paid in cash.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - submitted_by
+  - submission_date
+  - disbursement_mode
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Occurrence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_11.sql
+  status: implemented

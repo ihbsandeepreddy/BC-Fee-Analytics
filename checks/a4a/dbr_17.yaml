@@ -1,0 +1,36 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DBR-17
+source_sheet: A4A
+source_row: 56.73
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A new centre needs group training and a recognition test before the first loan. Money paid within
+  days of forming it is a sign of ghost borrowers.
+title: Loans soon after the centre was formed
+procedure: '1. Compute the days from the centre creation date to the disbursement date.
+
+
+  Flag if: fewer than min_days. High when paid on the day the centre was created.'
+flag_if: fewer than min_days. High when paid on the day the centre was created.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - village
+  - center_creation_date
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Existence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_17.sql
+  status: implemented

@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Card, Btn, Badge, Msg, plural } from "../ui.jsx";
-import { api, money, count, ist, dmy } from "../api.js";
+import { api, money, count, ist, dmy, monthName as month } from "../api.js";
 
-const month = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { month: "short", year: "numeric" });
 const months = (f) => {
   const m = f.months.length ? f.months : [f.as_on];
   return m.length > 2 ? `${month(m[0])} to ${month(m[m.length - 1])} (${m.length})` : m.map(month).join(", ");

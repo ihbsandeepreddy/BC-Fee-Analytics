@@ -1,0 +1,45 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DTL-10
+source_sheet: A4A
+source_row: 18.61
+group: 3. Date Logic
+group_code: DTL
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A loan paid out before it was submitted, or before its centre existed, was not processed in the
+  normal way. Dates decide the tranche.
+title: Dates in the Disbursement register
+procedure: '1. Compare the submission date with the disbursement date.
+
+
+  2. Compare the centre creation date with the disbursement date. Report a filler year (before 1990) as
+  one line.
+
+
+  3. Compare the disbursement month column with the month of the disbursement date.
+
+
+  Flag if: submitted after the payout or more than max_days before it; no submission date; centre created
+  after the payout; month does not agree.'
+flag_if: submitted after the payout or more than max_days before it; no submission date; centre created
+  after the payout; month does not agree.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - disbursement_date
+  - submission_date
+  - center_creation_date
+  - disbursement_month
+data_source_raw: Disbursement register
+assertions:
+- Cut-off
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dtl_10.sql
+  status: implemented

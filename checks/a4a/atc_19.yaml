@@ -1,0 +1,43 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: ATC-19
+source_sheet: A4A
+source_row: 30.62
+group: 4. Amount & Terms Consistency
+group_code: ATC
+fee_tests:
+- F4 Share of LPF & charges
+risk: The BC fee includes a share of processing fees, so a fee not charged, or charged at another rate,
+  changes it. RBI's priority sector Directions 2025 bar loan related charges on priority sector loans
+  up to Rs 50,000.
+title: Processing fee against similar loans
+procedure: '1. Work out the processing fee as a percentage of each loan.
+
+
+  2. Find the usual percentage of each product and loan size (steps of Rs 10,000).
+
+
+  3. List the loans up to small_loan that were charged a fee, where the priority sector tag is to be checked.
+
+
+  Flag if: the fee differs from the usual percentage by more than max_points, or is zero where similar
+  loans pay; a fee on a loan up to small_loan.'
+flag_if: the fee differs from the usual percentage by more than max_points, or is zero where similar loans
+  pay; a fee on a loan up to small_loan.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - product_type
+  - disbursement_amount
+  - processing_fee
+data_source_raw: Disbursement register
+assertions:
+- Accuracy
+- Completeness
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/atc_19.sql
+  status: implemented

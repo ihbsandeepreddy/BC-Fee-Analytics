@@ -36,6 +36,9 @@ LIKELY: dict[str, dict[str, str]] = {
             "NPA",
         ),
     },
+    "disbursements.disbursement_mode": {
+        **dict.fromkeys(("CASHLESS", "NEFT", "IMPS", "RTGS", "UPI", "BANK"), "BANK_TRANSFER"),
+    },
 }
 
 #: First choices by the wording of the value.

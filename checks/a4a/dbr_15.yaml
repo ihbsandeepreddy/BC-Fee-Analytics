@@ -1,0 +1,38 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DBR-15
+source_sheet: A4A
+source_row: 56.71
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: 'Loans split across accounts hide the real size of the borrowing, and two loans on one day can mean
+  a loan in the customer''s name without consent (Fraud Risk Assessment: Fraudulent Loans).'
+title: Several loans paid to one customer close together
+procedure: '1. For each customer of the register, sort the loans by disbursement date.
+
+
+  2. Count the loans paid within window_days of each other, and on the same day.
+
+
+  Flag if: two or more loans within window_days. High for three or more, or two on one day.'
+flag_if: two or more loans within window_days. High for three or more, or two on one day.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - customer_id
+  - disbursement_date
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Existence
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_15.sql
+  status: implemented

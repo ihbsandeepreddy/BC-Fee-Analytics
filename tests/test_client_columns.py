@@ -12,7 +12,7 @@ from bcfee.checks import run_checks
 from bcfee.checks import sql as sqlkit
 from bcfee.dictionary import load_dictionary
 from bcfee.intake.detect import detect_report
-from bcfee.intake.mapping import map_headers
+from bcfee.intake.mapping import map_headers, write_confirmed
 from bcfee.intake.pipeline import ingest_file
 from bcfee.reporting.portfolio import connect
 from bcfee.schemas import CheckStatus
@@ -298,6 +298,25 @@ def test_a_changed_view_leaves_the_files_before_it(tmp_path, monkeypatch):
     assert {n for n in before if before[n] != after[n]} == {"v_mom", "v_moves"}
 
 
+def test_a_disbursement_file_remakes_only_the_tables_that_read_it(tmp_path, monkeypatch):
+    svc = Service(tmp_path / "ws")
+    svc.create("eng")
+    e = svc.eng("eng")
+    ingest_file(e, _file(tmp_path / "A1.txt", {}), date(2026, 11, 30), report="portfolio")
+    monkeypatch.setattr(sqlkit, "KEEP_ROWS", 1)
+    before = sqlkit.prepare(e)
+    p = tmp_path / "disb.csv"
+    p.write_text("Loan Account No,Disbursement Date,Loan Amount\nL1,05-11-2026,1200\n")
+    ingest_file(e, p, date(2026, 11, 30), report="disbursements")
+    said = []
+    after = sqlkit.prepare(e, lambda share, stage: said.append((share, stage)))
+    assert {n for n in before if before[n] != after[n]} == set(sqlkit.FROM_REGISTER)
+    assert said == [
+        (0.0, "Preparing the fee tables (1 of 2): disbursements"),
+        (0.5, "Preparing the fee tables (2 of 2): tranches"),
+    ]
+
+
 def test_fee_tranches_are_sent_in_part_with_full_totals(tmp_path):
     svc = Service(tmp_path / "ws")
     svc.create("eng")
@@ -449,10 +468,16 @@ def test_settings_and_find_do_not_wait_for_the_fee_tables(tmp_path, monkeypatch)
     made = {p.name for p in cache.iterdir()}
     assert len(made) == len(sqlkit.KEPT)
 
-    # A load makes them before it ends, so no screen has to.
+    # Not while a heading (UCID) waits for the auditor: confirming it changes them again.
+    body = {"tape": "2026-11-30", "report": "portfolio", "background": True}
     src2 = _file(tmp_path / "A2.txt", {}, {"AgreementNo": "L3"})
-    body = {"paths": [str(src2)], "tape": "2026-11-30", "report": "portfolio", "background": True}
-    _wait(svc, svc.load_paths("eng", body, None))
+    _wait(svc, svc.load_paths("eng", {**body, "paths": [str(src2)]}, None))
+    assert {p.name for p in cache.iterdir()} == made
+
+    # Otherwise a load makes them before it ends, so no screen has to.
+    write_confirmed(e.mapping_path("portfolio"), "portfolio", {"UCID": None})
+    src3 = _file(tmp_path / "A3.txt", {}, {"AgreementNo": "L4"})
+    _wait(svc, svc.load_paths("eng", {**body, "paths": [str(src3)]}, None))
     after = {p.name for p in cache.iterdir()}
     assert len(after) == len(sqlkit.KEPT) and not after & made
     assert after == {p.name for p in sqlkit.prepare(e).values()}

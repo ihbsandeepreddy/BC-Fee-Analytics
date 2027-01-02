@@ -208,6 +208,15 @@ rec = restandardise(engagement, rec.load_id, pii_key=key)  # after editing mappi
   (rows would count twice); with `force` the load moves to the new date.
 - Portfolio and Customer master (`storage.files.SNAPSHOTS`): refused, before any copy is made,
   when the rows sampled from the file are all of one month and it is not the as-on date's.
+- **Months in a file.** `from_month` (a day of the first month; the last is that of the as-on
+  date) is what the auditor chose on Load data: the as-on month itself for *One month in the
+  file*, an earlier one for *Several months in the file*. With it, every report is checked: no
+  sampled row in those months, or a Portfolio / Customer master file of several months loaded as
+  one, is refused; rows outside, and months without rows, are `months in the file: ...` warnings.
+  Each row belongs to the month of its own date (`storage.files.month_column`);
+  `LoadRecord.months` holds the rows per month end for every report. Loading the same file again
+  with another choice only records it. `files.clashes` also finds two files of one register
+  (`files.REGISTERS`) covering a month, leaving out months below 5% of a file's rows.
 - `LoadRecord.included`: whether tests, screens and outputs use the load.
   `Manifest.current_loads()` = the loads in use; `kept_loads()` = also those left out.
 - Disk space (`storage.files`): files are written once and never changed. Earlier Silver
@@ -322,7 +331,8 @@ rest (`impl`, `builds_on`, `params`).
   `free_look_days()`.
 - **Helper views and macros** (installed per run, `bcfee.checks.sql`): `v_portfolio`
   (`month`, `is_live`, `is_standard`), `v_months(month, prev_month)`, `v_customer` / `v_customer_m`,
-  `v_loan`, `v_disb` (register joined to the portfolio, `tranche`), `v_coll` (`month`,
+  `v_loan`, `v_last` (each loan's latest month), `v_disb` (register joined to the portfolio, `tranche`,
+  `fee_product` = the Portfolio file's product, else the register's), `v_coll` (`month`,
   `is_reversed`), `v_events`, `v_complaints` (`quarter`), `v_std_aum` (average Standard AUM
   by product and month), `v_tranche` (per month and tranche = `product_type`, `branch_code`,
   disbursement month `tranche`, `tranche_id` = branch|YYYYMM: disbursed, opening / closing /
@@ -507,12 +517,13 @@ standard column names as headers and the programs' file names
 
 * API (5c): `POST /api/pick-files {initial}` -> `{files: [{path, name, size}]}` (the PC's own
   file dialog; 501 where there is none) and `POST /api/e/<e>/load-paths {paths, tape, report?,
-  sheet?, header_row?, force?}`: the engine reads the chosen files from disk. The app window
+  sheet?, header_row?, force?, from_month?}` (`from_month` also on `/upload` and `/load-folder`): the engine reads the chosen files from disk. The app window
   sends a file's bytes (`/upload`) only for dropped files, as it cannot read very large ones.
 * Loads in the background: `/upload?background=1`, `/load-paths` and `/load-folder` with
   `background: true` return a task at once (`state` queued | running | done | failed,
   `percent`, `stage`, `seconds`, `files`, `current`; `result` = the outcomes). Loads run one
-  after another; `GET /api/e/<e>/load-tasks` lists the engagement's loads since the app
+  after another (the last 40% of the percentage is the fee tables, made one by one; skipped while
+  headings wait for confirmation, as confirming rebuilds them); `GET /api/e/<e>/load-tasks` lists the engagement's loads since the app
   started. Closing the window during a load finishes it, then stops the engine.
 * `ingest_file(on_progress=fn(fraction, stage))`; stages in `bcfee.intake.progress`.
 * Large files with irregular rows are streamed row by row (`readers._row_stream`), not held

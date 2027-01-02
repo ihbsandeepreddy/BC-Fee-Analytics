@@ -2,8 +2,8 @@
 
 BC Fee Analytics audits the fees a bank pays its business correspondent (BC). You load the
 11 reports of the data request, the fee ledger and the Bank's control totals; it recomputes
-the BC fee under the fee grid (F1 to F9), runs the Basic Analytics program (103 tests) and
-the Fraud Risk Analytics program (34 tests), you review and dispose of the exceptions, and it writes the
+the BC fee under the fee grid (F1 to F9), runs the Basic Analytics program (119 tests) and
+the Fraud Risk Analytics program (36 tests), you review and dispose of the exceptions, and it writes the
 Excel working papers and a PDF summary.
 
 It is the same app as Lekhāparīkṣā Loans Analytics, with the BC fee programs. Everything
@@ -45,12 +45,14 @@ The left menu lists the steps in order; **Overview** shows which are done.
 
 1. **Start.** Create an engagement: one per client per year. To try the app first, press
    **Create demo engagement**: it builds a synthetic BC book with 99 planted cases, loads
-   it and runs all 137 tests (a few minutes).
+   it and runs all 155 tests (a few minutes).
 2. **PII key.** Type the engagement's secret before loading reports with names, PAN, phone
    or account numbers. These values are replaced by keyed tokens; the key is never saved.
    Use the same key for every load of the engagement and keep it somewhere safe.
 3. **Load data.** Upload files (CSV, TXT, TSV, XLSX) or pick a folder on this computer
-   (subfolders too), and give the as-on date (the period end). The report and header row
+   (subfolders too). Then choose **One month in the file** and give its month end, or **Several
+   months in the file** and give the first and last month. Each row is used in the month of its own
+   date, and the months found are shown after the load. The report and header row
    are detected; when they are not, pick the report and load again.
 4. **Column mapping.** Reports with headers to review are listed first. Pick the standard
    column for each header (or ignore it) and save; the data is rebuilt

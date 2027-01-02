@@ -1,0 +1,43 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: FEF-12
+source_sheet: A4B
+source_row: 46
+group: C. Employee fraud against customers and the Company
+group_code: FEF
+fee_tests:
+- All fees
+- Loss to customers or BFIL
+risk: 'One person who can both submit a loan and pay it out can create a loan alone (Fraud Risk Assessment:
+  different persons source, verify and approve).'
+title: Same staff ID submits and pays out the loan
+procedure: '1. Compare the staff ID that submitted each loan with the one that paid it out.
+
+
+  2. Read whether an approval is recorded.
+
+
+  3. Where most loans are like this, report one line for the month: the register then does not show a
+  second person at all.
+
+
+  Flag if: the same staff ID on both steps, or no approval recorded.'
+flag_if: the same staff ID on both steps, or no approval recorded.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - submitted_by
+  - disbursed_by
+  - employee_approval
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Occurrence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4b/fef_12.sql
+  status: implemented

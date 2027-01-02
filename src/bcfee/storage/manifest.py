@@ -66,7 +66,12 @@ class LoadRecord(BaseModel):
     superseded_by: str | None = None
     included: bool = Field(True, description="Whether the tests and outputs use this file.")
     months: dict[str, int] = Field(
-        default_factory=dict, description="Rows per month end, for reports with a month column."
+        default_factory=dict, description="Rows per month end, by the date of each row."
+    )
+    from_month: date | None = Field(
+        None,
+        description="First month the auditor said the file holds (the last is that of "
+        "as_on_date): the same month for a file of one month. None if not said.",
     )
     columns_checked_at: datetime | None = Field(
         None, description="When the auditor confirmed the columns of this file."

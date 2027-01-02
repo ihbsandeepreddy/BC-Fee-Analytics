@@ -1,0 +1,41 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DCI-13
+source_sheet: A4A
+source_row: 11.63
+group: 1. Data Completeness & Integrity
+group_code: DCI
+fee_tests:
+- All fees
+risk: A loan listed twice is counted twice in the tranche, and one application behind two loans can mean
+  one customer was lent to twice.
+title: Repeated or unusual loan and application numbers
+procedure: '1. Find loan numbers on more than one row, and say whether the rows are exact copies.
+
+
+  2. Find application numbers on more than one loan.
+
+
+  3. Compare the pattern of letters and digits of each loan number with the others.
+
+
+  Flag if: a loan number or application number is repeated; the pattern of the loan number is used by
+  few loans.'
+flag_if: a loan number or application number is repeated; the pattern of the loan number is used by few
+  loans.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - application_number
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Occurrence
+- Accuracy
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dci_13.sql
+  status: implemented

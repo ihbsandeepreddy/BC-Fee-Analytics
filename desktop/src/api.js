@@ -144,6 +144,7 @@ export const bytes = (v) => {
   return n.toLocaleString("en-IN", { maximumFractionDigits: i > 2 ? 1 : 0 }) + " " + u[i];
 };
 // 2026-10-31 as 31-10-2026
+export const monthName = (d) => new Date(String(d).slice(0, 10) + "T00:00:00").toLocaleDateString("en-GB", { month: "short", year: "numeric" });
 export const dmy = (d) => (d ? String(d).slice(0, 10).split("-").reverse().join("-") : "");
 export const pct = (v, d = 1) => (v === null || v === undefined || v === "" ? "-" : Number(v).toFixed(d) + "%");
 

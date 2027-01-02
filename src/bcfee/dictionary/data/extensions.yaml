@@ -116,3 +116,35 @@ client_columns:
     - {name: EMI_FREQUENCY, format: "Text", description: "Repayment frequency, such as M (monthly) or W (weekly).", aliases: ["Repayment Frequency", "Instalment Frequency"]}
     - {name: BALANCE_TENURE, format: "Whole number", description: "Instalments or periods left.", aliases: ["Remaining Tenure"]}
     - {name: ORIGINAL_TENURE, format: "Whole number", description: "Tenure at sanction.", aliases: ["Loan Tenure", "Tenure"]}
+  disbursements:
+    - {name: DISBURSEMENT_MONTH, format: "Text", description: "Month of disbursement as written in the file, such as 202610.", aliases: ["Disb Mnth", "Disb Month"]}
+    - {name: VILLAGE, format: "Text", description: "Village of the borrower.", aliases: ["Village Name"]}
+    - {name: CENTER_CREATION_DATE, format: "Date (DD-MM-YYYY)", description: "Date the borrower's centre was formed.", aliases: ["Centre Creation Date", "Center Creation Dt"]}
+    - {name: SUBMISSION_DATE, format: "Date (DD-MM-YYYY)", description: "Date the loan was submitted for disbursement.", aliases: ["Submitted Date", "Date of Submission"]}
+    - {name: SUBMITTED_BY, format: "Text", description: "Staff ID that submitted the loan.", aliases: ["Submitted By ID"]}
+    - {name: DISBURSED_BY, format: "Text", description: "Staff ID that paid out the loan.", aliases: ["Disbursement Made By"]}
+    - {name: AMOUNT_APPLIED, format: "Number, 2 decimals (₹)", description: "Loan amount applied for.", aliases: ["Loan Amount Applied", "Applied Amount"]}
+    - {name: APPROVED_AMOUNT, format: "Number, 2 decimals (₹)", description: "Loan amount approved.", aliases: ["Loan Amount Approved", "Amount Approved"]}
+    - {name: EMI_AMOUNT, format: "Number, 2 decimals (₹)", description: "Instalment amount.", aliases: ["EMI", "Instalment Amount"]}
+    - {name: CLI_PREMIUM, format: "Number, 2 decimals (₹)", description: "Credit life insurance premium taken with the loan.", aliases: ["Insurance Premium - CLI", "CLI Premium Amount"]}
+    - {name: HOSPICASH_PREMIUM, format: "Number, 2 decimals (₹)", description: "Hospital cash insurance premium taken with the loan.", aliases: ["Insurance Premium - Hospi Cash", "Hospi Cash Premium"]}
+    - {name: OLD_PRINCIPAL_OUTSTANDING, format: "Number, 2 decimals (₹)", description: "Principal due on the old loan that the new loan closes."}
+    - {name: OLD_INTEREST_OUTSTANDING, format: "Number, 2 decimals (₹)", description: "Interest due on the old loan that the new loan closes."}
+    - {name: OLD_NET_OF_INTEREST_REVERSAL, format: "Number, 2 decimals (₹)", description: "Old Net of Interest Paid Reversal, as reported.", aliases: ["Old Net of Interest Paid Reversal"]}
+    - {name: OLD_TOTAL_OUTSTANDING, format: "Number, 2 decimals (₹)", description: "Total due on the old loan that the new loan closes.", aliases: ["Old Loan Total Outstanding"]}
+    - {name: OLD_NET_PAYABLE, format: "Number, 2 decimals (₹)", description: "Amount paid to the customer after closing the old loan.", aliases: ["Old Net Payable Amount"]}
+    - {name: UTR_NUMBER, format: "Text", description: "Bank reference of the payout.", aliases: ["UTR No", "UTR"]}
+    - {name: IS_EXISTING_CLIENT, format: "Text", description: "Whether the customer is new or existing, as reported.", aliases: ["Existing Client", "New or Existing Client"]}
+    - {name: SCHEME_NAME, format: "Text", description: "Scheme, as reported.", aliases: ["Scheme Description"]}
+    - {name: PROCESSING_FEE, format: "Number, 2 decimals (₹)", description: "Loan processing fee.", aliases: ["Processing Fees", "LPF Amount"]}
+    - {name: OCCUPATION, format: "Text", description: "Occupation of the borrower."}
+    - {name: CUSTOMER_CLASSIFICATION, format: "Text", description: "Class or activity of the customer, as reported."}
+    - {name: DISBURSING_EMPLOYEE_ID, format: "Text", description: "Staff ID recorded for the payout.", aliases: ["Emp_Disburse_Id"]}
+    - {name: EMPLOYEE_NAME, format: "Text", description: "Name of the staff member recorded for the payout (kept as a token).", aliases: ["Emp_Disburse_Name"]}
+    - {name: EMPLOYEE_APPROVAL, format: "Text", description: "Approval recorded, as reported.", aliases: ["Emp_Approval"]}
+    - {name: EMPLOYEE_INCENTIVE, format: "Text", description: "Employee incentive, as reported.", aliases: ["Employee Incentive Amount"]}
+    - {name: APPLICATION_NUMBER, format: "Text", description: "Loan application number.", aliases: ["Application No"]}
+    - {name: PURPOSE, format: "Text", description: "Purpose of the loan.", aliases: ["Loan Purpose"]}
+    - {name: BRANCH_NAME, format: "Text", description: "Name of the branch.", aliases: ["Branch Name"]}
+    - {name: STATE, format: "Text", description: "State of the branch.", aliases: ["State Name"]}
+    - {name: RURAL_URBAN, format: "Text", description: "Rural or urban.", aliases: ["Location", "Area Type"]}

@@ -1,4 +1,4 @@
-"""Golden test: generate a synthetic BC book, run all 137 tests, score against the truth.
+"""Golden test: generate a synthetic BC book, run all 155 tests, score against the truth.
 
 The book (11 reports, fee ledger and control totals) comes from :mod:`bcfee.synthetic`,
 standard library only. The planted book has 109 known cases; the clean book has none.
@@ -33,6 +33,9 @@ DERIVED = {
     "DBR-08",
     "DBR-09",
     "DCI-05",
+    "DCI-11",
+    "DBR-15",
+    "RFR-11",
     "DBR-11",
     "DBR-12",
     "CTT-07",
@@ -47,6 +50,8 @@ LISTINGS = {
     "DBR-08",
     "DBR-09",
     "DCI-05",
+    "DCI-11",
+    "DBR-15",
     "DBR-11",
     "DBR-12",
     "CTT-07",
@@ -83,7 +88,7 @@ def clean(tmp_path_factory):
 
 def test_every_test_runs(planted):
     summary, _ = planted
-    assert len(summary.results) == 137
+    assert len(summary.results) == 155
     failed = {r: x.message for r, x in summary.results.items() if x.status is CheckStatus.FAILED}
     assert not failed
     not_run = {r for r, x in summary.results.items() if x.status is CheckStatus.NOT_RUN}

@@ -31,24 +31,9 @@ import duckdb
 from bcfee.dictionary import Dictionary, load_dictionary
 from bcfee.reporting.results import fit
 from bcfee.storage import Engagement, Manifest
+from bcfee.storage.files import PERIOD_DATE
 from bcfee.types import quote_ident, sql_str
 
-#: The date that places a record of each report in the period.
-PERIOD_DATE = {
-    "portfolio": "report_month",
-    "customer_master": "customer_creation_date",
-    "disbursements": "disbursement_date",
-    "collections": "receipt_date",
-    "loan_events": "event_date",
-    "charges": "charge_date",
-    "accounts_opened": "account_opening_date",
-    "cash_transactions": "transaction_date",
-    "insurance": "insurance_date",
-    "scheme_enrolments": "scheme_date",
-    "complaints": "complaint_date",
-    "fee_ledger": "fee_month",
-    "control_totals": "report_month",
-}
 #: Entity types that are one client record (or a few); the rest are groups.
 RECORD_KEYS = {
     "lan": "lan",
@@ -420,7 +405,7 @@ def write_files(
                 {base}
                 LEFT JOIN _xlink l ON l.xid = x.xid AND l.report = '{slug}'
                 LEFT JOIN ({sql}) rec ON rec._lid = l._lid AND rec._rno = l._rno
-                {order}"""
+                {order}, l._lid, l._rno"""
         path = fit(out_dir / folder, _slug(name))
         n = write(q, path, where, slug)
         high = con.execute(

@@ -1,0 +1,39 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: DBR-16
+source_sheet: A4A
+source_row: 56.72
+group: 9. Disbursement & Borrower Red Flags
+group_code: DBR
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: One person cannot source and check dozens of loans a day or work in many branches. It points to
+  a shared login or to loans entered without meeting the customer.
+title: One staff ID behind too many loans
+procedure: '1. Count the loans submitted by each staff ID on each day.
+
+
+  2. Count the branches of each staff ID.
+
+
+  Flag if: more than max_loans in one day; loans in min_branches branches or more.'
+flag_if: more than max_loans in one day; loans in min_branches branches or more.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - lan
+  - submitted_by
+  - submission_date
+  - branch_code
+  - disbursement_amount
+data_source_raw: Disbursement register
+assertions:
+- Existence
+- Fraud (SA 240)
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/dbr_16.sql
+  status: implemented

@@ -14,7 +14,7 @@ import os
 import shutil
 import stat
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
@@ -43,6 +43,10 @@ from bcfee.types import DataType, cast_sql, detect_date_format, quote_ident, sql
 #: DuckDB working memory for one load (override with ``BCFEE_MEMORY_LIMIT=4GB``). Beyond
 #: it work spills to the engagement's ``.tmp`` folder. Measured on 2 crore rows: 2 GB keeps
 #: memory flat (1.9 GB peak, against 3.9 GB uncapped) for 8% more time; 1 GB is much slower.
+
+
+#: How the warning about headings the auditor has yet to confirm starts.
+WAITING = "headers awaiting confirmation"
 
 
 def _connect(e: Engagement) -> duckdb.DuckDBPyConnection:
@@ -152,9 +156,10 @@ def _run_silver(
     pending = [m.source for m in rec.mapping if m.method in ("fuzzy", "conflict")]
     rec.warnings = list(res.warnings)
     if pending:
-        rec.warnings.append(f"headers awaiting confirmation: {', '.join(pending)}")
+        rec.warnings.append(f"{WAITING}: {', '.join(pending)}")
     rec.blank_columns = res.blank_columns + missing_keys
-    rec.months = files.month_rows(e, rec.silver_path) if report.slug in files.SNAPSHOTS else {}
+    rec.months = files.month_rows(e, rec.silver_path, report.slug)
+    rec.warnings += _month_notes(rec)
     if missing_keys:
         rec.warnings.append(
             f"key column(s) not mapped: {', '.join(missing_keys)}. The tests that need them "
@@ -166,15 +171,66 @@ def _run_silver(
     return rec
 
 
+def _span(first: date, last: date) -> str:
+    a, b = f"{first:%b %Y}", f"{last:%b %Y}"
+    return a if a == b else f"{a} to {b}"
+
+
+#: How a note about the months of a file starts.
+MONTHS_NOTE = "months in the file"
+
+
+def _month_notes(rec: LoadRecord) -> list[str]:
+    """What the months found in the rows say about the months the auditor entered."""
+    if rec.from_month is None:
+        return []
+    if not rec.months:
+        return [f"{MONTHS_NOTE}: none read, as no date column of this report is mapped yet"]
+    first, last = rec.from_month.replace(day=1), rec.as_on_date.replace(day=1)
+    found = {date.fromisoformat(m).replace(day=1): n for m, n in rec.months.items()}
+    out = {m: n for m, n in found.items() if not first <= m <= last}
+    notes = []
+    if out:
+        many = {m: n for m, n in out.items() if n >= files.MAIN_MONTH * sum(found.values())}
+        if first == last and many:
+            listed = ", ".join(f"{m:%b %Y} ({n:,} rows)" for m, n in many.items())
+            notes.append(
+                f"{MONTHS_NOTE}: it was loaded as one month ({last:%b %Y}) but also holds "
+                f"{listed}. Every row is used in the month of its own date. Load it again as "
+                '"Several months in the file" to record this'
+            )
+        else:
+            notes.append(f"{MONTHS_NOTE}: {sum(out.values()):,} rows are dated outside "
+                         f"{_span(first, last)}")  # fmt: skip
+    gone, m = [], first
+    while m <= last:
+        if m not in found:
+            gone.append(f"{m:%b %Y}")
+        m = (m + timedelta(days=32)).replace(day=1)
+    if gone:
+        notes.append(f"{MONTHS_NOTE}: no row is dated {', '.join(gone)}")
+    return notes
+
+
 class LoadRefused(ValueError):
     """A file not loaded because its rows would count twice or replace another month."""
 
 
-def _check_month(src: Path, raw, column: str | None, as_on_date: date) -> None:
-    """Stop before a long load when every row looked at (the start, middle and end of the
-    file) is of one month and it is not the as-on date's: the date is a slip, and the file
-    would replace that other month's."""
+def _check_month(
+    src: Path, raw, report: str, column: str | None, as_on_date: date, from_month: date | None
+) -> None:
+    """Stop before a long load when the rows looked at (the start, middle and end of the
+    file) are not of the month or months entered: the date is a slip, and the file would
+    replace that other month's."""
+    book = report in files.SNAPSHOTS
+    last = as_on_date.replace(day=1)
+    first = min(from_month or last, last).replace(day=1)
     if column is None:
+        if book and first < last:
+            raise LoadRefused(
+                "This file has no month column, so the app cannot tell its months apart. It was "
+                "not loaded. Ask for a file with the month on every row, or load one file a month."
+            )
         return
     values = sample_column(src, raw, column)
     con = duckdb.connect()
@@ -187,8 +243,20 @@ def _check_month(src: Path, raw, column: str | None, as_on_date: date) -> None:
         ).fetchall()
     finally:
         con.close()
-    seen = {m for (m,) in found if m}
-    if len(seen) == 1 and (m := seen.pop()).replace(day=1) != as_on_date.replace(day=1):
+    seen = sorted({m for (m,) in found if m})
+    if first < last:
+        if seen and not any(first <= m.replace(day=1) <= last for m in seen):
+            raise LoadRefused(
+                f"The rows of this file are for {_span(seen[0], seen[-1])}, but the months entered "
+                f"are {_span(first, last)}. It was not loaded. Correct the months and load again."
+            )
+        return
+    if book and from_month and len(seen) > 1:
+        raise LoadRefused(
+            f"This file holds several months ({', '.join(f'{m:%b %Y}' for m in seen)}). It was not "
+            'loaded. Choose "Several months in the file" and load it again.'
+        )
+    if len(seen) == 1 and (m := seen[0]).replace(day=1) != last:
         raise LoadRefused(
             f"The rows of this file are for {m:%B %Y}, but the as-on date entered is "
             f"{as_on_date:%d-%m-%Y}. It was not loaded. Enter {m:%d-%m-%Y} and load it again."
@@ -207,9 +275,13 @@ def ingest_file(
     dictionary: Dictionary | None = None,
     refresh: bool = True,
     on_progress: Callable[[float, str], None] | None = None,
+    from_month: date | None = None,
 ) -> LoadRecord:
     """Land, Bronze and Silver one client file. Returns its manifest record.
     ``on_progress(fraction, stage)`` is called as the load moves on.
+
+    ``from_month`` is a day of the first month the file holds; the last is that of
+    ``as_on_date``. The rows are then checked against those months.
 
     ``refresh=False`` leaves the catalog views alone: a caller loading many files refreshes
     once at the end (:func:`bcfee.storage.catalog.refresh_catalog`)."""
@@ -227,8 +299,15 @@ def ingest_file(
     manifest = Manifest.read(e)
     existing = manifest.find_hash(spec.slug, as_on_date, sha)
     if existing and not force:
-        if not existing.included:  # left out of the runs earlier: loading it is to use it
+        # Left out of the runs earlier: loading it is to use it.
+        if not existing.included or (from_month and existing.from_month != from_month):
             existing.included = True
+            if from_month:
+                existing.from_month = from_month
+                existing.months = files.months(e, existing)
+                existing.warnings = [
+                    w for w in existing.warnings if not w.startswith(MONTHS_NOTE)
+                ] + _month_notes(existing)
             manifest.write(e)
         return existing
     twin = manifest.find_same_file(spec.slug, sha)
@@ -244,8 +323,9 @@ def ingest_file(
         d, spec, raw.headers, read_confirmed(e.mapping_path(spec.slug), as_on_date)
     )
 
-    if spec.slug in files.SNAPSHOTS and not force:
-        _check_month(src, raw, loaded_columns(mapping).get("report_month"), as_on_date)
+    if (spec.slug in files.SNAPSHOTS or from_month) and not force:
+        column = loaded_columns(mapping).get(files.month_column(spec.slug))
+        _check_month(src, raw, spec.slug, column, as_on_date, from_month)
 
     loaded_at = datetime.now(UTC).replace(tzinfo=None)
     load_id = f"{loaded_at:%Y%m%dT%H%M%S%f}-{sha[:8]}"
@@ -307,6 +387,7 @@ def ingest_file(
             header_row=raw.header_row,
             rows_bronze=rows_bronze,
             mapping=mapping,
+            from_month=from_month,
             loaded_at=loaded_at,
         )
         rec = _run_silver(con, e, spec, rec, pii_key, progress)

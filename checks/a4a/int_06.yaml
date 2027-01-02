@@ -1,0 +1,51 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: INT-06
+source_sheet: A4A
+source_row: 38.61
+group: 6. Interest Income
+group_code: INT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: An instalment that gives a higher rate than the one recorded means the customer is overcharged;
+  a lower one understates interest income.
+title: Instalment against the interest rate
+procedure: '1. Count the instalments from the disbursement date to the maturity date and the repayment
+  frequency.
+
+
+  2. Work out the yearly rate that the instalment gives on the loan amount (direct ratio method, within
+  about half a point).
+
+
+  3. Compare it with the accounting IRR in the Portfolio file.
+
+
+  Flag if: the instalments do not repay the loan; the rate they give differs from the accounting IRR by
+  more than max_points.'
+flag_if: the instalments do not repay the loan; the rate they give differs from the accounting IRR by
+  more than max_points.
+reports:
+- number: '1'
+  name: Portfolio file
+- number: '3'
+  name: Disbursement register
+columns:
+  Portfolio file:
+  - maturity_date
+  - emi_frequency
+  - accounting_irr
+  Disbursement register:
+  - lan
+  - disbursement_date
+  - disbursement_amount
+  - emi_amount
+data_source_raw: Portfolio file, Disbursement register
+assertions:
+- Accuracy
+- Classification
+priority: Core
+impl:
+  kind: sql
+  file: checks/a4a/int_06.sql
+  status: implemented

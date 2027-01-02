@@ -1,0 +1,43 @@
+# Disbursement register test added in the app (Jan 2027), not in the program workbook.
+ref: CTT-14
+source_sheet: A4A
+source_row: 61.71
+group: 10. Cut-off & Trend
+group_code: CTT
+fee_tests:
+- F1 MFI & BMS AUM fee
+- F3 BSS AUM fee
+risk: A sudden change in loan size, new customers, cash payouts or loans without a fee shows a change
+  in how the branch lends.
+title: Change in the loan mix of a branch
+procedure: '1. For each branch and month of the register, compute the average loan, and the share of new
+  customers, cash payouts and loans without a processing fee.
+
+
+  2. Compare each with the month before.
+
+
+  Flag if: average loan changes by more than max_change_pct, or a share by more than max_points; both
+  months with min_loans loans.'
+flag_if: average loan changes by more than max_change_pct, or a share by more than max_points; both months
+  with min_loans loans.
+reports:
+- number: '3'
+  name: Disbursement register
+columns:
+  Disbursement register:
+  - branch_code
+  - disbursement_date
+  - disbursement_amount
+  - is_existing_client
+  - disbursement_mode
+  - processing_fee
+data_source_raw: Disbursement register
+assertions:
+- Classification
+- Cut-off
+priority: Non Core
+impl:
+  kind: sql
+  file: checks/a4a/ctt_14.sql
+  status: implemented
